@@ -1880,6 +1880,7 @@
     document.querySelector('th[data-col="area"]').textContent = 'Responsable';
     $('label[for="fArea"]').firstChild.textContent = 'Responsable ';
     $('#flArea').setAttribute('aria-label', 'Filtrar por responsable');
+    $('label[for="fDesc"]').textContent = 'Descripción (Qué se necesita y en qué afecta)';
     if (!estado.meta.puedeConfigurarAreas || !Responsables) return;
     const dlg = $('#dlgResp');
     const ui = Responsables.crearUI({
