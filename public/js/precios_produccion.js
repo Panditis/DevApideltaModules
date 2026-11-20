@@ -22,6 +22,7 @@ function parsearHashProduccion(hash) {
   if (h === 'produccion') return { vista: 'selector' };
   if (h === 'produccion/recetas') return { vista: 'recetas' };
   if (h === 'produccion/envasado') return { vista: 'envasado' };
+  if (h === 'produccion/envasado/presentaciones') return { vista: 'envasadoPres' };
   if (h === 'produccion/envasado/nuevo') return { vista: 'envasadoNuevo' };
   if (!h.startsWith('produccion/')) return null;
   const dec = s => { try { return decodeURIComponent(s); } catch { return ''; } };
@@ -32,14 +33,15 @@ function parsearHashProduccion(hash) {
 
 // Toggle "Presentaciones | Recetas" (#prodVistas): vista que marca según la ruta (detalle → null: se oculta) y hash al
 // entrar a la tab con la última vista elegida en la sesión.
-const VISTA_TOGGLE_PROD = { selector: 'presentaciones', recetas: 'recetas' };
+// Envasado: Recetas = el editor (familia › variedad › Granel | Códigos); Presentaciones = el listado de precios con el esquema por canal.
+const VISTA_TOGGLE_PROD = { selector: 'presentaciones', recetas: 'recetas', envasadoPres: 'presentaciones', envasado: 'recetas', envasadoNuevo: 'recetas' };
 const vistaToggleProduccion = r => (r && VISTA_TOGGLE_PROD[r.vista]) || null;
-// Sub-tabs "Con receta | Envasado Apidelta" (#prodClases): clase de cada listado (detalle → null: se ocultan; el alta de
-// un producto base es el listado de Envasado con su modal). Al entrar a la tab: el último sub-tab de la sesión y, en Con
+// Sub-tabs "Con receta | Envasado Apidelta" (#prodClases): clase de cada vista (detalle → null: se ocultan; el alta de
+// una familia es el editor de Envasado con su diálogo). Al entrar a la tab: el último sub-tab de la sesión y, en Con
 // receta, la última vista del toggle.
-const CLASE_PROD = { selector: 'receta', recetas: 'receta', envasado: 'envasado', envasadoNuevo: 'envasado' };
+const CLASE_PROD = { selector: 'receta', recetas: 'receta', envasado: 'envasado', envasadoPres: 'envasado', envasadoNuevo: 'envasado' };
 const claseProduccion = r => (r && CLASE_PROD[r.vista]) || null;
-const hashEntradaProduccion = (guardada, clase = null) => (clase === 'envasado' ? '#produccion/envasado'
+const hashEntradaProduccion = (guardada, clase = null) => (clase === 'envasado' ? (guardada === 'presentaciones' ? '#produccion/envasado/presentaciones' : '#produccion/envasado')
   : guardada === 'recetas' ? '#produccion/recetas' : '#produccion');
 
 // Qué pasos (1..3) arrancan abiertos: sólo el primero incompleto (ni 'ok' ni 'opcional'); si están todos, el 3.
@@ -310,12 +312,7 @@ const columnasPresProd = ({ estadoFila, nombreVariedad, kgDe }) => ({
   estado: p => rango(RANGO_ESTADO_PROD, estadoFila(p)), fecha: p => p.fechaPrecio,
 });
 // Estado del orden (vive mientras dure la página): selector y tabla de presentaciones del paso 3.
-let ordenSelectorProd = null, ordenPresProd = null;
-const ordenarSelectorProd = filas => ordenarCon(filas, ordenSelectorProd, columnasSelectorProd());
-function montarOrdenSelectorProd() {
-  montarOrden(document.querySelector('#prCuerpo') && document.querySelector('#prCuerpo').closest('table').tHead,
-    ordenSelectorProd, o => { ordenSelectorProd = o; montarOrdenSelectorProd(); pintarFilasSelector(); });
-}
+let ordenPresProd = null;
 const ordenarPresProd = pres => ordenarCon(pres, ordenPresProd, columnasPresProd({
   estadoFila,
   nombreVariedad: p => { const r = prodDet.recetas[p.recetaId]; return r ? r.nombre : p.recetaId; },
@@ -340,8 +337,6 @@ if (typeof module === 'object' && module.exports) {
 
 // ── Estado y API ────────────────────────────────────────────────────────────────
 const API_PROD = '/api/precios/produccion';
-let prodLista = null;          // filas del selector
-let prodBusqueda = '';
 let prodSoloCambios = false;
 let prodDet = null;            // detalle del producto abierto, tal como vino del server
 let prodSeccionesElegidas = {}; // paso → abierto/cerrado a mano por el usuario (se resetea al cambiar de producto)
@@ -552,7 +547,7 @@ function rutearProduccion() {
   marcarToggleProduccion(r);
   if (r.vista === 'detalle') cargarDetalleProduccion(r.id, { abrirPlu: r.plu || null });
   else if (r.vista === 'recetas') montarRecetasProd(); // precios_prod_recetas.js: master-detail Recetas | Códigos
-  else if (r.vista === 'envasadoNuevo') abrirEnvasadoNuevo(); // precios_produccion_envasado.js: listado + modal de alta
+  else if (r.vista === 'envasado' || r.vista === 'envasadoNuevo') montarEnvasadoProd({ nuevo: r.vista === 'envasadoNuevo' }); // precios_prod_envasado.js: familia › variedad › Granel | Códigos
   else cargarListado('produccion'); // precios_listados.js: precios de Producción con el esquema por canal (filtra por prodClase)
 }
 // Sin id (entrar a la tab, volver de un borrado) → el último sub-tab y vista del toggle.
@@ -565,126 +560,7 @@ function salirDeProduccion() {
   if (parsearHashProduccion(location.hash)) history.pushState(null, '', location.pathname + location.search);
 }
 
-// ── Vista 1: selector de productos ──────────────────────────────────────────────
-async function cargarSelectorProduccion() {
-  prodDet = null;
-  const panel = panelProd();
-  panel.innerHTML = htmlSelectorMarco();
-  conectarSelector();
-  try {
-    prodLista = await getJson(API_PROD + '/productos');
-    pintarListadoProd();
-  } catch (e) {
-    const tbody = document.getElementById('prCuerpo');
-    if (tbody) tbody.innerHTML = `<tr><td colspan="${COLS_SELECTOR}" class="p-8 text-center text-crit">No se pudo cargar: ${esc(e.message)}</td></tr>`;
-  }
-}
-const COLS_SELECTOR = 7;
-const pintarListadoProd = () => pintarFilasSelector();
-const htmlTablaSelector = () => `<table class="pr-tabla pr-sel">
-        <thead><tr><th class="text-left" data-orden="nombre">Producto</th><th class="num" data-orden="variantes">Variedades</th>
-          <th class="num" data-orden="presentaciones">Presentaciones</th><th class="num" data-orden="costo">Costo/kg base</th>
-          <th data-orden="fecha" title="Último cambio de precio en SIGA: el de la presentación más desactualizada">Act. precio</th><th class="text-left" data-orden="estado">Estado</th><th class="w-10"><span class="sr-only">Abrir</span></th></tr></thead>
-        <tbody id="prCuerpo"><tr><td colspan="${COLS_SELECTOR}">${cargandoHtml('Cargando…')}</td></tr></tbody>
-      </table>`;
-// Listado: encabezado con CTA, tiras de resumen, buscador y tabla por producto.
-function htmlSelectorMarco() {
-  const filtro = `<button id="prSoloCambios" class="fbtn${prodSoloCambios ? ' on' : ''}" aria-pressed="${prodSoloCambios}"><span class="text-warn">●</span> Con cambios de componentes <span id="prNCambios"></span></button>`;
-  const ph = 'Buscar producto…';
-  return `
-    <div class="pr-cab">
-      <div><h2 class="pr-tit">Productos de producción</h2>
-        <p class="cfg-cab !mb-0">Cada producto se costea en 3 pasos: <b>receta base → variedades → presentaciones y precios</b>. Abrí uno para ver su costo y precio sugerido.</p></div>
-      <span class="flex gap-2 shrink-0"><button id="prNuevoSiga" class="cfg-btn2" title="Crea el producto con la receta base de la fórmula de un producto de SIGA">Nuevo desde fórmula SIGA</button>
-        <button id="prNuevo" class="cfg-btn pr-cta">+ Nuevo producto</button></span>
-    </div>
-    <div id="prKpis" class="pr-kpis" aria-live="polite"></div>
-    <div class="pr-filtros">
-      <input id="prBuscar" type="search" placeholder="${ph}" value="${esc(prodBusqueda)}" aria-label="${ph.slice(0, -1)}" class="campo-t w-80">
-      ${filtro}
-      <span id="prConteo" class="ml-auto text-sm text-gris"></span>
-    </div>
-    <div class="pr-tabla-caja">
-      ${htmlTablaSelector()}
-    </div>`;
-}
-// Fecha de precio más vieja del producto, si pasó DIAS_PRECIO_VIEJO (precios_comun.js).
-const precioViejoProd = p => { const r = rangoFechas((p.exportables || []).map(e => e.fechaPrecio)); return !!(r && esPrecioViejo(r.min)); };
-function htmlKpisSelector() {
-  const l = prodLista || [];
-  const kpi = (n, txt, cls, tip) => `<div class="pr-kpi ${n ? cls : 'k-cero'}" title="${esc(tip)}"><b>${n}</b><span>${txt}</span></div>`;
-  return kpi(l.length, l.length === 1 ? 'producto' : 'productos', 'k-neutro', 'Productos de producción cargados')
-    + kpi(l.reduce((s, p) => s + p.presentaciones, 0), 'presentaciones', 'k-neutro', 'PLUs vendibles en total')
-    + kpi(l.filter(p => p.alertas > 0).length, 'con costos que cambiaron', 'k-warn', TIT_CAMBIO)
-    + kpi(l.filter(p => p.faltantes > 0).length, 'con datos faltantes', 'k-crit', 'Recetas o presentaciones que no se pueden costear')
-    + kpi(l.filter(precioViejoProd).length, `con precio de más de ${DIAS_PRECIO_VIEJO} días`, 'k-warn', 'Alguna presentación sin cambio de precio en SIGA hace mucho');
-}
-function pintarKpisProd() {
-  const k = document.getElementById('prKpis');
-  if (k) k.innerHTML = prodLista && prodLista.length ? htmlKpisSelector() : '';
-}
-function conectarSelector() {
-  document.getElementById('prBuscar').addEventListener('input', e => { prodBusqueda = e.target.value; pintarListadoProd(); });
-  const filtro = document.getElementById('prSoloCambios');
-  filtro.onclick = () => {
-    const on = (prodSoloCambios = !prodSoloCambios);
-    filtro.classList.toggle('on', on);
-    filtro.setAttribute('aria-pressed', String(on));
-    pintarListadoProd();
-  };
-  document.getElementById('prNuevo').onclick = nuevoProducto;
-  document.getElementById('prNuevoSiga').onclick = abrirNuevoDesdeSiga; // precios_produccion_formula.js
-  montarOrdenSelectorProd();
-}
-// Estado del producto: chips accionables a simple vista (cambios, faltantes, precio viejo) o "al día".
-function htmlEstadoSelector(p) {
-  const partes = [];
-  if (p.alertas) partes.push(chip(`● ${p.alertas} ${p.alertas === 1 ? 'costo cambió' : 'costos cambiaron'}`, 'bg-warn/15 text-warn'));
-  if (p.faltantes) partes.push(chip(`${p.faltantes} con faltantes`, 'bg-crit/10 text-crit'));
-  if (precioViejoProd(p)) partes.push(chip(`precio +${DIAS_PRECIO_VIEJO} días`, 'bg-amarillo/30 text-ink'));
-  if (!p.presentaciones) partes.push(chip('sin presentaciones', 'bg-gris/15 text-gris'));
-  return partes.join(' ') || chip('✓ al día', 'bg-ok/15 text-ok');
-}
-// Presentaciones: total (los precios salen del esquema: listado de Producción).
-const htmlPresSelector = p => (p.presentaciones ? `<b>${p.presentaciones}</b>` : '<span class="text-gris">—</span>');
-function pintarFilasSelector() {
-  const tbody = document.getElementById('prCuerpo');
-  if (!tbody || !prodLista) return;
-  const q = normTxt(prodBusqueda.trim());
-  const filas = ordenarSelectorProd(prodLista.filter(p => (!q || normTxt(p.nombre).includes(q)) && (!prodSoloCambios || p.alertas > 0)));
-  pintarKpisProd();
-  document.getElementById('prConteo').textContent = prodLista.length ? `${filas.length} de ${prodLista.length} productos` : '';
-  document.getElementById('prNCambios').textContent = `(${prodLista.filter(p => p.alertas > 0).length})`;
-  if (!prodLista.length) { tbody.innerHTML = `<tr><td colspan="${COLS_SELECTOR}">${htmlSelectorVacio()}</td></tr>`; conectarSelectorVacio(); return; }
-  if (!filas.length) { tbody.innerHTML = `<tr><td colspan="${COLS_SELECTOR}" class="p-10 text-center text-ink/50">Ningún producto coincide</td></tr>`; return; }
-  tbody.innerHTML = filas.map(p => `
-    <tr class="pr-fila-prod${p.alertas > 0 ? ' pr-cambio' : ''}" data-id="${esc(p.id)}">
-      <td><a href="#produccion/${esc(encodeURIComponent(p.id))}" class="pr-nombre-prod">${esc(p.nombre)}</a></td>
-      <td class="num">${p.variantes || '<span class="text-gris">—</span>'}</td>
-      <td class="num">${htmlPresSelector(p)}</td>
-      <td class="num">${p.costoKgBase != null ? '<b>$ ' + fmtMoney(p.costoKgBase) + '</b><span class="pr-sub">por kg</span>' : '<span class="text-gris">—</span>'}</td>
-      ${htmlFechaPrecio((p.exportables || []).map(e => e.fechaPrecio), 'pr-td')}
-      <td><div class="flex flex-wrap gap-1">${htmlEstadoSelector(p)}</div></td>
-      <td class="text-right"><span class="pr-abrir" aria-hidden="true">›</span></td>
-    </tr>`).join('');
-  tbody.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = e => { if (!e.target.closest('a')) irAProduccion(tr.dataset.id); });
-}
-// Selector vacío: el flujo en 3 pasos + CTA.
-const PASOS_FLUJO = [
-  ['Receta base', 'ingredientes de una tanda de máquina y cuántos kg rinde'],
-  ['Variedades (opcional)', 'la sin extras se crea sola con la receta base; agregá otras solo si tiene sabores, ej. Pepas de membrillo'],
-  ['Presentaciones', 'cada PLU vendible (250 g, 500 g, 1 kg…) con su precio sugerido'],
-];
-function htmlSelectorVacio() {
-  return `<div class="p-6 sm:p-10 max-w-xl mx-auto text-left">
-    <h3 class="font-disp text-lg font-bold text-ink">Todavía no hay productos de producción</h3>
-    <p class="text-sm text-gris mt-1">Un producto (Granola, Pepas…) se arma en 3 pasos y el módulo calcula costo y precio sugerido. Si ya existe en SIGA, usá <b>Nuevo desde fórmula SIGA</b>.</p>
-    <ol class="mt-4 space-y-2">${PASOS_FLUJO.map(([t, d], i) => `<li class="flex gap-3 text-sm">
-      <span class="w-6 h-6 shrink-0 rounded-full bg-verde/10 text-verde font-bold grid place-items-center text-xs">${i + 1}</span>
-      <span><b>${t}</b> <span class="text-gris">— ${d}</span></span></li>`).join('')}</ol>
-    <button id="prPrimerProducto" class="mt-5 ${btnPrim}">Crear tu primer producto</button></div>`;
-}
-function conectarSelectorVacio() { document.getElementById('prPrimerProducto').onclick = nuevoProducto; }
+// ── Alta de producto (lo llama precios_listados.js desde "+ Nuevo") ──
 async function nuevoProducto() {
   const v = await pedirCampos('Nuevo producto', [{ name: 'nombre', label: 'Nombre (ej. Granola, Pepas)', required: true }], 'Crear');
   if (!v) return;
@@ -703,7 +579,7 @@ async function cargarDetalleProduccion(id, { silencioso = false, abrirPlu = null
     const d = await getJson(urlProd(id));
     const mismo = prodDet && prodDet.id === d.id;
     prodDet = d;
-    if (d.definicion && d.definicion.tipo === 'envasado') { pintarDetalleEnvasado(abrirPlu); return; } // precios_produccion_envasado.js: modal de su producto base
+    if (d.definicion && d.definicion.tipo === 'envasado') { abrirEnvasadoVariedad(id, abrirPlu); return; } // precios_prod_envasado.js: esa variedad en el editor
     if (!mismo) prodSeccionesElegidas = {};
     iniciarEdicionesProd(mismo); // precios_produccion_detalle.js
     pintarDetalleProduccion();
@@ -809,7 +685,7 @@ function iniciarProduccion() {
   window.addEventListener('hashchange', rutearProduccion);
   document.getElementById('prodVistas').addEventListener('click', e => {
     const b = e.target.closest('[data-vista]');
-    if (b) location.hash = b.dataset.vista === 'recetas' ? '#produccion/recetas' : '#produccion';
+    if (b) location.hash = hashEntradaProduccion(b.dataset.vista, prodClase);
   });
   document.getElementById('prodClases').addEventListener('click', e => {
     const b = e.target.closest('[data-clase]');

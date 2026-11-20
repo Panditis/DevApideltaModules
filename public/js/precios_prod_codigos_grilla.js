@@ -95,11 +95,14 @@ const prcCache = new Map(); // `${plu}|${recetaId}` → { t, r }  (el server cac
 const PRC_CACHE_MS = 60 * 1000;
 const PRC_DEBOUNCE_MS = 400;
 const PRC_MSG_SIGA = 'No se pudo verificar en SIGA, reintentá';
+// Envasado comparte esta grilla: sin recetaId (una variedad = un producto) y con precarga desde la fórmula de SIGA.
+const prcEsEnv = () => prr.clase === 'envasado';
+const prcQsReceta = (id, sep) => (prcEsEnv() ? '' : `${sep}recetaId=${encodeURIComponent(id)}`);
 const filaDe = (g, rid) => g.filas.find(f => f.rid === rid);
 
 async function prcCargar(id) {
   const g = prr.grids[id] = { id, filas: null, actualizado: '', sucio: false, caido: false, error: null, pegar: false, foco: null };
-  const r = await prrPedir('GET', urlProd(prr.id, `/codigos?recetaId=${encodeURIComponent(id)}`));
+  const r = await prrPedir('GET', urlProd(prr.id, '/codigos' + prcQsReceta(id, '?')));
   if (!r.ok) g.error = r.datos.error || 'No se pudo cargar los códigos';
   else prcAplicar(g, r.datos);
   if (prr.tab === id && prr.sub === 'codigos') { $prr('prrPanel').innerHTML = htmlGrillaCodigos(id); conectarGrillaCodigos(id); prcActualizarContador(g); }
@@ -140,8 +143,8 @@ function htmlGrillaCodigos(id) {
   if (!g) { prcCargar(id); g = prcGrid(id); }
   if (g.error) return `<div class="prr-caja prr-vacio"><p class="text-crit mb-2">${esc(g.error)}</p><button type="button" class="${btnCls}" id="prcReint">Reintentar</button></div>`;
   if (!g.filas) return '<div class="prr-caja prr-vacio"><span class="spin"></span> Cargando códigos…</div>';
-  const nombreVar = (prr.det.definicion.recetas[id] || {}).nombre || '';
-  const vacio = !g.filas.length ? '<tr><td colspan="9" class="prr-vacio">Esta variante todavía no tiene códigos. Agregá una fila o pegá desde Excel.</td></tr>' : '';
+  const nombreVar = ((prr.det.definicion.recetas || {})[id] || {}).nombre || prr.det.definicion.nombre || '';
+  const vacio = !g.filas.length ? '<tr><td colspan="9" class="prr-vacio">Todavía no hay códigos cargados. Agregá una fila o pegá desde Excel.</td></tr>' : '';
   return `<div class="prr-caja" data-grilla="${esc(id)}">
     <div class="prr-barra">
       <button type="button" class="${btnCls}" id="prcMas">+ Fila</button>
@@ -174,7 +177,7 @@ function prcPintarFilaEstado(g, f) {
   tr.querySelectorAll('[data-e]').forEach(e => {
     const k = e.dataset.e;
     if (k === 'estado') { const b = e.querySelector('button'); e.innerHTML = htmlEstadoFila(f); e.appendChild(b); }
-    else if (k === 'nom') e.textContent = f.nombre || '';
+    else if (k === 'nom') e.textContent = (f.nombre || '') + (f.aviso ? ` · ${f.aviso}` : '');
     else e.textContent = f.err[k] || '';
   });
   tr.querySelectorAll('input[data-c]').forEach(i => {
@@ -207,7 +210,7 @@ async function prcChequear(g, f) {
   if (previo && Date.now() - previo.t < PRC_CACHE_MS) r = previo.r;
   else {
     f.estado = { t: 'chk', m: 'Verificando…' }; prcPintarFilaEstado(g, f);
-    r = await prrPedir('GET', `${API_PROD}/plu/${plu}/chequeo?productoId=${encodeURIComponent(prr.id)}&recetaId=${encodeURIComponent(g.id)}`); // no lanza: sin red → status 0
+    r = await prrPedir('GET', `${API_PROD}/plu/${plu}/chequeo?productoId=${encodeURIComponent(prr.id)}${prcQsReceta(g.id, '&')}`); // no lanza: sin red → status 0
     if (token !== f._tok) return; // el usuario siguió tipeando: manda la última consulta
     if (r.ok) prcCache.set(clave, { t: Date.now(), r });
   }
@@ -221,6 +224,22 @@ async function prcChequear(g, f) {
     else if (otra) { f.estado = { t: 'err', m: 'Repetido' }; f.err.plu = 'Repetido en la grilla'; f.nombre = d.nombre; }
     else { f.estado = { t: 'ok', m: 'En SIGA' }; f.nombre = d.nombre; }
   }
+  prcPintarFilaEstado(g, f);
+  if (f.estado.t === 'ok' && f.estado.m) prcPrecargar(g, f);
+}
+// Envasado: fila nueva con código válido y vacía → peso del granel y resto de la fórmula SIGA en "Otros" (los roles los asigna el usuario).
+function prcDesdePrecarga(pre, granelPlu, plu) {
+  const otros = (pre.componentes || []).filter(c => String(c.plu) !== String(granelPlu) && String(c.plu) !== String(plu)).map(c => prcInsumoTxt({ plu: String(c.plu), cantidad: c.cantidad }));
+  return { kg: pre.kgPorUnidad > 0 ? prrTxt(pre.kgPorUnidad) : '', otros: otros.join(', '), aviso: pre.avisoGranel || pre.mensaje || '' };
+}
+async function prcPrecargar(g, f) {
+  if (!prcEsEnv() || !f.editada || f.kg.trim() || f.otros.trim() || f.env || f.tapa || f.etq) return;
+  const plu = f.plu.trim(), granel = prr.det.definicion.granelPlu;
+  const r = await prrPedir('GET', `${API_PROD}/envasado/precarga/${encodeURIComponent(plu)}?granel=${encodeURIComponent(granel)}`);
+  if (!r.ok || f.plu.trim() !== plu || f.kg.trim() || f.otros.trim()) return; // sin fórmula o el usuario ya siguió: nada
+  Object.assign(f, prcDesdePrecarga(r.datos, granel, plu));
+  const tr = document.querySelector(`#prcFilas tr[data-rid="${f.rid}"]`);
+  if (tr) { tr.querySelector('[data-c=kg]').value = f.kg; tr.querySelector('[data-c=otros]').value = f.otros; }
   prcPintarFilaEstado(g, f);
 }
 
@@ -298,7 +317,7 @@ async function prcGuardar(id) {
   errores.forEach(x => { g.filas[x.i].err[x.campo] = x.error; g.filas[x.i].estado = { t: 'err', m: x.error }; });
   if (errores.length) { g.filas.forEach(f => prcPintarFilaEstado(g, f)); const p = document.querySelector('#prcFilas [aria-invalid=true]'); if (p) p.focus(); return; }
   $prr('prcGuardar').disabled = true;
-  const r = await prrPedir('PUT', urlProd(prr.id, '/codigos'), { actualizado: g.actualizado, recetaId: id, codigos });
+  const r = await prrPedir('PUT', urlProd(prr.id, '/codigos'), { actualizado: g.actualizado, ...(prcEsEnv() ? {} : { recetaId: id }), codigos });
   if (r.ok) {
     const quitados = r.datos.quitados || [];
     await prrRecargarProducto(); // costos nuevos y contadores; la grilla se rearma con la respuesta
@@ -344,5 +363,5 @@ async function prcEliminar(id, f) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { prcParseInsumo, prcParseOtros, prcFilaDeCodigo, prcArmarLote, prcParsearPegado, prcCampoDeError, prcNuevaFila };
+  module.exports = { prcDesdePrecarga, prcParseInsumo, prcParseOtros, prcFilaDeCodigo, prcArmarLote, prcParsearPegado, prcCampoDeError, prcNuevaFila };
 }

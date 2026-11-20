@@ -7,7 +7,7 @@
 
 const prr = {
   lista: null, errorLista: null, q: '', id: null, det: null, cargandoDet: false, errorDet: null,
-  tab: null, sub: 'receta', eds: {}, grids: {},
+  tab: null, sub: 'receta', eds: {}, grids: {}, clase: 'receta', // clase 'envasado': lo maneja precios_prod_envasado.js con este mismo estado
 };
 const CLAVE_SUB_RECETAS = 'precios.produccion.recetas.sub';
 const $prr = id => document.getElementById(id);
@@ -126,6 +126,8 @@ const prrGuardarSub = s => { try { sessionStorage.setItem(CLAVE_SUB_RECETAS, s);
 // ── Montaje ─────────────────────────────────────────────────────────────────────
 async function montarRecetasProd() {
   prrEstilos();
+  if (prr.clase !== 'receta') { prr.id = null; prr.det = null; prr.eds = {}; prr.grids = {}; prr.tab = null; }
+  prr.clase = 'receta';
   prr.sub = prrLeerSub();
   panelProd().innerHTML = `<div class="prr"><nav class="prr-lista" aria-label="Productos con receta" id="prrLista"></nav>
     <section id="prrDer" aria-live="polite"></section></div>`;
@@ -168,6 +170,7 @@ async function prrCargarDetalle() {
 }
 // Re-GET después de un guardado: costos y estados del server; las ediciones sucias de otras pestañas se conservan.
 async function prrRecargarProducto() {
+  if (prr.clase === 'envasado') { await preRecargar(); return; } // precios_prod_envasado.js
   await prrCargarDetalle();
   try { prr.lista = await getJson(API_PROD + '/productos'); } catch { /* la lista queda como estaba */ }
   prrPintarLista();
@@ -238,12 +241,14 @@ function conectarTabsProd(est) {
 }
 // Marca/desmarca "cambios sin guardar" en las pestañas sin repintar (no pierde el foco del campo).
 function prrMarcarSucio() {
+  if (prr.clase === 'envasado') { preMarcarSucio(); return; }
   document.querySelectorAll('#prrTabs [role=tab]').forEach(b => {
     const id = b.dataset.tab, s = (prr.eds[id] && prr.eds[id].sucio) || (prr.grids[id] && prr.grids[id].sucio);
     if (s) b.setAttribute('data-sucio', ''); else b.removeAttribute('data-sucio');
   });
 }
 function prrPintarPanel() {
+  if (prr.clase === 'envasado') { prePintarPanel(); return; }
   const panel = $prr('prrPanel');
   if (!panel || !prr.det) return;
   const est = estructuraProducto(prr.det);

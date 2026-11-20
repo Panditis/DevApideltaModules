@@ -322,8 +322,6 @@ if (typeof module === 'object' && module.exports) module.exports = { htmlSelectD
 const LST_CONT = { almacen: 'lstAlmacen', fraccionado: 'lstFracc', produccion: 'prodContenido' };
 const lstCols = tipo => (tipo === 'produccion' ? 8 : tipo === 'almacen' ? 11 : 9); // Reventa suma Proveedor y Tipo
 let lstDatos = {};                                                  // tipo → filas del server
-let lstVariedadesEnv = [];                                          // variedades envasadas (tarjetas de producto base, resumenBases)
-let lstCostoFamiliaEnv = {};                                        // producto base → precio de materia prima $/kg (GET /envasado/opciones)
 let lstOrden = { almacen: ORDEN_LST_DEFECTO, fraccionado: ORDEN_LST_DEFECTO, produccion: ORDEN_LST_DEFECTO }; // orden por tab (sobrevive recargas y filtros)
 const lstFiltros = { almacen: {}, fraccionado: {}, produccion: {}, envasado: {} }; // estado de los filtros por tab (sobrevive recargas)
 const abiertosLst = new Map(); // ponytail: Fraccionado, grupos abiertos/cerrados con ▸/▾ (abiertoLst); estado de UI que se muta en el lugar
@@ -419,7 +417,6 @@ function filaHtml(f, tipo, abierto = false) {
 
 function htmlMarcoListado(tipo) {
   const f = filtrosLst(tipo), prod = tipo === 'produccion', fracc = tipo === 'fraccionado', alm = tipo === 'almacen';
-  if (claseLst(tipo) === 'envasado') return htmlMarcoBases(f); // precios_produccion_envasado.js: tarjetas de producto base
   // [texto, clave de orden]. En Fraccionado vigente y sugeridos son de las presentaciones, no del granel: no se ordenan.
   const ths = prod ? [['Código', 'plu'], ['Producto', 'nombre'], ['Costo', 'costoSistema'], ['Vigente', 'vigente'], ['Sugerido', 'sugeridoSistema'], ['A revisar'], ['Decisión'], ['']]
     : [['Código', 'plu'], [fracc ? 'Granel / presentación' : 'Producto', 'nombre'],
@@ -467,16 +464,14 @@ function conectarListado(tipo, cont) {
     archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ''; if (f) importarPlanilla(f); };
   }
   cont.querySelector('.lst-quitar').onclick = quitarDecisiones;
-  const nuevo = cont.querySelector('.lst-nuevo'); // precios_produccion.js / precios_produccion_envasado.js
-  if (nuevo) nuevo.onclick = () => (prodClase === 'envasado' ? abrirBaseNueva() : nuevoProducto());
+  const nuevo = cont.querySelector('.lst-nuevo'); // Con receta: precios_produccion.js · Envasado: alta de familia en el editor
+  if (nuevo) nuevo.onclick = () => (prodClase === 'envasado' ? (location.hash = '#produccion/envasado/nuevo') : nuevoProducto());
   const cuerpo = cont.querySelector('.lst-cuerpo');
   cuerpo.addEventListener('change', e => { const s = e.target.closest('.lst-decision'); if (s) cambiarDecisionLst(tipo, s); });
   cuerpo.addEventListener('click', e => {
     const d = e.target.closest('.lst-desplegar'); if (d) desplegarLst(tipo, d);
     const m = e.target.closest('.lst-may'); if (m) cambiarMayoristaLst(tipo, m);
     const b = e.target.closest('.lst-abrir'); if (b && b.dataset.plu) abrirModalEsquema(tipo, b.dataset.plu);
-    // Envasado Apidelta: tarjeta de producto base → su modal; la tarjeta "Nuevo producto base" → alta.
-    const t = e.target.closest('.eb-tarjeta'); if (t) (t.classList.contains('lst-nuevo') ? abrirBaseNueva() : abrirBaseEnvasado(t.dataset.familia));
   });
 }
 // ▸/▾ de un granel de Fraccionado: invierte lo que se ve, repinta y devuelve el foco al botón nuevo.
@@ -564,11 +559,8 @@ async function cargarListado(tipo) {
   conectarListado(tipo, cont);
   try {
     await decisionesPropiasBorradas; // precios_comun.js
-    // Producción: también las variedades envasadas (el listado de Envasado muestra las que todavía no tienen PLUs).
-    const opciones = tipo === 'produccion' ? getJson(API_PROD + '/envasado/opciones').catch(() => ({})) : null;
     const j = await (await fetch(`/api/precios/esquema/listado?tipo=${tipo}`)).json();
     if (j.error) throw new Error(j.error);
-    if (opciones) { const o = await opciones; lstVariedadesEnv = o.variedades || []; lstCostoFamiliaEnv = o.costoKgFamilias || {}; }
     lstDatos = { ...lstDatos, [tipo]: j.filas };
     cont.querySelector('.lst-aviso').classList.toggle('hidden', j.migrado);
     const avisoAct = cont.querySelector('.lst-aviso-act'); // sólo Fraccionado: avisoActividad = falló la consulta de movimientos (frase completa del server)
@@ -576,8 +568,7 @@ async function cargarListado(tipo) {
     renderListado(tipo);
   } catch (e) {
     const msg = `No se pudo cargar: ${esc(e.message)}`;
-    cont.querySelector('.lst-cuerpo').innerHTML = claseLst(tipo) === 'envasado' ? `<div class="eb-vacio text-crit">${msg}</div>`
-      : `<tr><td colspan="${lstCols(tipo)}" class="p-8 text-center text-crit">${msg}</td></tr>`;
+    cont.querySelector('.lst-cuerpo').innerHTML = `<tr><td colspan="${lstCols(tipo)}" class="p-8 text-center text-crit">${msg}</td></tr>`;
   }
 }
 
@@ -586,10 +577,6 @@ function renderListado(tipo) {
   const cuerpo = cont && cont.querySelector('.lst-cuerpo');
   if (!cuerpo || !lstDatos[tipo]) return;
   const todas = filasDeClase(lstDatos[tipo], claseLst(tipo));
-  if (claseLst(tipo) === 'envasado') { // una tarjeta por producto base (precios_produccion_envasado.js)
-    cont.querySelector('.lst-conteo').textContent = pintarBases(cuerpo, todas, lstVariedadesEnv, lstCostoFamiliaEnv, filtrosLst(tipo).texto);
-    return;
-  }
   const filas = ordenarListado(filtrarFilas(todas, filtrosBusqueda(tipo)), lstOrden[tipo]);
   const nHoy = cont.querySelector('.lst-hoy-n'); // filas del tab con compra cargada hoy (vacío = badge oculto)
   if (nHoy) nHoy.textContent = todas.filter(f => f.ingresoHoy).length || '';

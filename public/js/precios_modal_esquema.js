@@ -780,14 +780,10 @@ async function guardarCostoEsq(url, body, metodo = 'PUT', msgId = 'mdMsg') {
   } catch (e) { error(`Se guardó, pero no se pudo recargar: ${e.message}`); }
   return true;
 }
-// El modal pudo abrirse encima del modal del producto base (Envasado) o del panel de presentaciones de una receta: también
-// se recargan sus precios. ebEd / recargarBase / pintarBase (precios_produccion_envasado.js), prodDet / recargarDetalleProd
-// (precios_produccion.js). Para abrir el modal desde el producto base no puede haber cambios sin guardar: recargar no pisa nada.
+// El modal pudo abrirse encima del panel de presentaciones de una receta: también se recargan sus precios
+// (prodDet / recargarDetalleProd, precios_produccion.js).
 function refrescarPanelProduccionMd() {
-  const base = document.getElementById('mBase');
-  if (typeof ebEd !== 'undefined' && ebEd && base && !base.classList.contains('hidden')) {
-    recargarBase(ebEd.familia).then(pintarBase).catch(e => avisar(`No se pudieron recargar los precios del producto base: ${e.message}`)); // precios_config.js
-  } else if (typeof prodDet !== 'undefined' && prodDet && document.getElementById('prPres')) recargarDetalleProd();
+  if (typeof prodDet !== 'undefined' && prodDet && document.getElementById('prPres')) recargarDetalleProd();
 }
 function conectarEdicionCostos() {
   const plu = encodeURIComponent(mdEsq.fila.plu);
