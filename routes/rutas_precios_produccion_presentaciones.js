@@ -109,6 +109,7 @@ module.exports = function crearRutasCodigos(deps) {
     return recetaId;
   }
 
+  router.use(require('./rutas_precios_produccion_global')(deps)); // F3: vista global Presentaciones
   return router;
 };
 

@@ -369,9 +369,9 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   }));
 
   // Rediseño 2026-11-20 (Códigos, chequeo de PLU): router propio con los helpers de este archivo inyectados.
-  const comunes = { ruta, entrada, esObjeto, leer, guardar, mutarProducto, costosPorPlu, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA };
+  const comunes = { ruta, entrada, esObjeto, leer, guardar, mutarProducto, costosPorPlu, costearProductos, aplicarValidacion, hoy, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA };
   router.use(require('./rutas_precios_produccion_presentaciones')(comunes));
-  router.use(require('./rutas_precios_produccion_envasado')({ ...comunes, costeoVigente, armarCostoDe, hoy, idNuevo: (limpio, ps) => idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, ps) }));
+  router.use(require('./rutas_precios_produccion_envasado')({ ...comunes, costeoVigente, armarCostoDe, idNuevo: (limpio, ps) => idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, ps) }));
   router.get('/api/precios/produccion/alertas', ruta(async () => {
     const datos = leer();
     const { costeados } = await costearProductos(datos, Object.keys(datos.productos));
