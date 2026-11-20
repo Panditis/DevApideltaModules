@@ -551,7 +551,7 @@ function rutearProduccion() {
   activarTab('produccion');
   marcarToggleProduccion(r);
   if (r.vista === 'detalle') cargarDetalleProduccion(r.id, { abrirPlu: r.plu || null });
-  else if (r.vista === 'recetas') cargarSelectorProduccion();
+  else if (r.vista === 'recetas') montarRecetasProd(); // precios_prod_recetas.js: master-detail Recetas | Códigos
   else if (r.vista === 'envasadoNuevo') abrirEnvasadoNuevo(); // precios_produccion_envasado.js: listado + modal de alta
   else cargarListado('produccion'); // precios_listados.js: precios de Producción con el esquema por canal (filtra por prodClase)
 }

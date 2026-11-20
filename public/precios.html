@@ -837,7 +837,7 @@
     <!-- Sub-tabs: Con receta (pepas, granola…) y Envasado Apidelta (producto base › variedades › códigos: granel + envase,
          tapa, etiqueta; ej. Miel; tarjetas y modal en /js/precios_produccion_envasado.js). El toggle
          Presentaciones | Recetas es sólo de Con receta (precios_produccion.js marcarToggleProduccion). -->
-    <div class="flex items-center gap-3 flex-wrap mb-3">
+    <div id="prodToolbar" class="flex items-center gap-3 flex-wrap mb-3 py-2 sticky z-10 bg-bg" style="top:var(--pr-top)">
     <div id="prodClases" class="seg seg-sub" role="group" aria-label="Tipo de producto de Producción">
       <button type="button" class="seg-opt" data-clase="receta" aria-pressed="true">Con receta</button>
       <button type="button" class="seg-opt" data-clase="envasado" aria-pressed="false">Envasado Apidelta</button>
@@ -992,6 +992,10 @@
 <script src="/js/precios_produccion_modal.js"></script>
 <script src="/js/precios_produccion_formula.js"></script>
 <script src="/js/precios_produccion_envasado.js"></script>
+<script src="/js/precios_prod_recetas.js"></script>
+<script src="/js/precios_prod_lista.js"></script>
+<script src="/js/precios_prod_receta_editor.js"></script>
+<script src="/js/precios_prod_codigos_grilla.js"></script>
 <script src="/js/precios_pack_bulto.js"></script>
 <script src="/js/precios_esquema.js"></script>
 <script src="/js/precios_config_esquema.js"></script>
