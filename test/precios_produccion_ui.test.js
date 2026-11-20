@@ -19,12 +19,18 @@ test('parsearHashProduccion: selector, detalle, id inválido y otras tabs', () =
   assert.strictEqual(ui.parsearHashProduccion('#produccionX'), null);
 });
 
-test('toggle Presentaciones | Recetas: vista de cada hash y entrada a la tab con la última elegida', () => {
-  assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion')), 'presentaciones');
+test('toggle Precios | Presentaciones | Recetas: vista de cada hash y entrada a la tab con la última elegida', () => {
+  assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion')), 'precios');
   assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion/recetas')), 'recetas');
   assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion/p-granola')), null); // detalle: sin toggle
   assert.strictEqual(ui.hashEntradaProduccion('recetas'), '#produccion/recetas');
-  assert.strictEqual(ui.hashEntradaProduccion('presentaciones'), '#produccion');
+  assert.strictEqual(ui.hashEntradaProduccion('precios'), '#produccion');
+  assert.strictEqual(ui.hashEntradaProduccion('presentaciones'), '#produccion'); // valor viejo de sesión: cae en Precios
+  assert.strictEqual(ui.hashEntradaProduccion('global'), '#produccion/presentaciones');
+  assert.strictEqual(ui.hashEntradaProduccion('global', 'envasado'), '#produccion/presentaciones'); // la vista global no depende de la clase
+  assert.deepStrictEqual(ui.parsearHashProduccion('#produccion/presentaciones'), { vista: 'global' });
+  assert.strictEqual(ui.vistaToggleProduccion({ vista: 'global' }), 'global');
+  assert.strictEqual(ui.claseProduccion({ vista: 'global' }), null); // sin selector de clase: la grilla trae las dos
   assert.strictEqual(ui.hashEntradaProduccion(null), '#produccion'); // primera vez o sin storage
 });
 
@@ -396,11 +402,11 @@ test('sub-tabs de Producción: rutas de Envasado, clase de cada vista y entrada 
   assert.strictEqual(ui.claseProduccion(ui.parsearHashProduccion('#produccion/p-miel')), null); // detalle: sin sub-tabs
   assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion/envasado')), 'recetas'); // el editor de Envasado
   assert.deepStrictEqual(ui.parsearHashProduccion('#produccion/envasado/presentaciones'), { vista: 'envasadoPres' });
-  assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion/envasado/presentaciones')), 'presentaciones');
+  assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion/envasado/presentaciones')), 'precios');
   assert.strictEqual(ui.claseProduccion(ui.parsearHashProduccion('#produccion/envasado/presentaciones')), 'envasado');
   assert.strictEqual(ui.hashEntradaProduccion('recetas', 'envasado'), '#produccion/envasado');
   assert.strictEqual(ui.hashEntradaProduccion(null, 'envasado'), '#produccion/envasado'); // sin vista guardada: el editor
-  assert.strictEqual(ui.hashEntradaProduccion('presentaciones', 'envasado'), '#produccion/envasado/presentaciones');
+  assert.strictEqual(ui.hashEntradaProduccion('precios', 'envasado'), '#produccion/envasado/presentaciones');
   assert.strictEqual(ui.hashEntradaProduccion('recetas', 'receta'), '#produccion/recetas');
   assert.strictEqual(ui.hashEntradaProduccion(null, null), '#produccion');
 });

@@ -7,7 +7,7 @@
 
 const prr = {
   lista: null, errorLista: null, q: '', id: null, det: null, cargandoDet: false, errorDet: null,
-  tab: null, sub: 'receta', eds: {}, grids: {}, clase: 'receta', // clase 'envasado': lo maneja precios_prod_envasado.js con este mismo estado
+  tab: null, sub: 'receta', eds: {}, grids: {}, clase: 'receta', abrir: null, // clase 'envasado': lo maneja precios_prod_envasado.js con este mismo estado
 };
 const CLAVE_SUB_RECETAS = 'precios.produccion.recetas.sub';
 const $prr = id => document.getElementById(id);
@@ -135,6 +135,8 @@ async function montarRecetasProd() {
   prrPintarDerecha();
   await prrCargarLista();
   if (prr.id && !(prr.lista || []).some(p => p.id === prr.id)) { prr.id = null; prr.det = null; }
+  const abrir = prr.abrir; prr.abrir = null; // pedido desde la vista global (precios_prod_global.js): producto y pestaña de variedad
+  if (abrir && (prr.lista || []).some(p => p.id === abrir.id)) { await prrElegirProducto(abrir.id, abrir.tab ? { id: abrir.tab, sub: 'receta' } : null); return; }
   if (prr.id) prrPintarLista();
   prrPintarDerecha();
 }
