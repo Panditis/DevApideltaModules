@@ -2,6 +2,7 @@
 const express = require('express');
 const produccion = require('../lib/precios_produccion');
 const { insumosDe } = require('../lib/precios_produccion_herencia');
+const { crearEnSiga } = require('./rutas_precios_produccion_envasado');
 
 // ── Precios › Producción, rediseño 2026-11-20 (F1): grilla de Códigos por variedad y chequeo de PLU ──────────────────
 // Lo monta routes/rutas_precios_produccion.js con sus helpers (leer, mutarProducto, ruta…): mismo archivo de datos, misma
@@ -11,22 +12,14 @@ const { insumosDe } = require('../lib/precios_produccion_herencia');
 
 const CODIGOS_MAX = 100;
 const CACHE_MS = 60 * 1000;
-const MSG_SIGA = 'No se pudo verificar en SIGA, reintentá';
 
 module.exports = function crearRutasCodigos(deps) {
   const { ruta, leer, mutarProducto, costosPorPlu, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA } = deps;
   const router = express.Router();
 
-  // PLUs → Map plu → nombre (sólo los que existen). Falla la consulta → 503.
-  async function enSiga(plus) {
-    try {
-      const filas = await costosPorPlu(plus);
-      return new Map([...filas].map(([plu, f]) => [plu, f.nombre || null]));
-    } catch (err) {
-      console.error('[precios produccion] chequeo SIGA:', err.message);
-      throw new ErrorEntrada(MSG_SIGA, 503);
-    }
-  }
+  // PLUs → Map plu → nombre (sólo los que existen). Falla la consulta → 503 (crearEnSiga, compartido con Envasado).
+  const filasSiga = crearEnSiga(costosPorPlu, ErrorEntrada);
+  const enSiga = async plus => new Map([...(await filasSiga(plus))].map(([plu, f]) => [plu, f.nombre || null]));
   // Caché corta sólo para el chequeo por celda (el guardado consulta siempre).
   // ponytail: Map sin tope, se limpia por vencimiento al consultar; alcanza para decenas de PLUs tipeados.
   const cache = new Map();
@@ -45,7 +38,7 @@ module.exports = function crearRutasCodigos(deps) {
     const productoId = req.query.productoId ? validarId(req.query.productoId, ID_PRODUCTO, 'productoId') : null;
     const recetaId = req.query.recetaId ? validarId(req.query.recetaId, ID_RECETA, 'recetaId') : null;
     const { existe, nombre } = await enSigaCacheado(plu);
-    return { plu, existe, nombre, duenio: duenioDe(leer().productos, plu, productoId, recetaId) };
+    return { plu, existe, nombre, duenio: produccion.duenioDe(leer().productos, plu, productoId, recetaId) };
   }));
 
   router.get('/api/precios/produccion/productos/:id/codigos', ruta(async (req) => {
@@ -130,16 +123,5 @@ function vistaCodigos(id, p, recetaId) {
   return { id, tipo: p.tipo === 'envasado' ? 'envasado' : 'receta', recetaId, actualizado: p.actualizado || '', codigos };
 }
 
-// Dueño de un PLU de venta fuera de quien edita (otro producto, u otra variedad del mismo producto Con receta). null = libre.
-function duenioDe(productos, plu, productoId, recetaId) {
-  for (const [id, p] of Object.entries(productos || {})) {
-    const pr = p && (p.presentaciones || {})[plu];
-    if (!pr) continue;
-    const mismo = id === productoId && (p.tipo === 'envasado' || pr.recetaId === recetaId);
-    if (!mismo) return { productoId: id, producto: produccion.nombreProducto(p), recetaId: pr.recetaId || null };
-  }
-  return null;
-}
-
-module.exports.duenioDe = duenioDe;
+module.exports.duenioDe = produccion.duenioDe; // compat: la fuente es lib/precios_produccion
 module.exports.vistaCodigos = vistaCodigos;

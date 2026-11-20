@@ -349,24 +349,6 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   }
   router.get('/api/precios/produccion/formula-siga/:plu', ruta(async (req) => formulaSiga(validarId(req.params.plu, PLU, 'plu'))));
 
-  // ── Envasado Apidelta: Familia › Variedad › PLUs (lib/precios_produccion costearEnvasado, un producto por variedad) ──
-  // El granel y los PLUs de venta tienen que existir en SIGA (se consulta antes de leer el archivo: escritura sin await en el medio).
-  // Varias variedades (producto base) en una sola consulta.
-  async function envasadosEnSiga(lista) {
-    const pares = lista.flatMap(body => {
-      const b = esObjeto(body) ? body : {};
-      const granel = validarId(b.granelPlu, PLU, 'granelPlu');
-      return [[granel, 'granelPlu'], ...Object.keys(esObjeto(b.presentaciones) ? b.presentaciones : {}).filter(esPlu).map(plu => [plu, 'plu'])];
-    });
-    const siga = await costosPorPlu([...new Set(pares.map(([plu]) => plu))]);
-    const falta = pares.find(([plu]) => !siga.has(plu));
-    if (falta) fallar(`${falta[1]}: el PLU ${falta[0]} no existe en SIGA`);
-  }
-  const envasadoEnSiga = body => envasadosEnSiga([body]);
-
-  // Familias (sugerencias), dueño de cada PLU de venta (la búsqueda los muestra deshabilitados) y las variedades.
-  router.get('/api/precios/produccion/envasado/opciones', ruta(async () => { const d = leer(); return opcionesEnvasado(d.productos, d.familias); }));
-
   // Precio de materia prima de una familia ($/kg, ej. el granel de todas las mieles): reemplaza el costo de cada granel en
   // los PLUs de sus variedades. Persistente (no es una decisión temporal). costoKg null lo borra. Mismo permiso que editar
   // Producción (no es configuración del esquema).
@@ -386,90 +368,10 @@ module.exports = function crearRutasPreciosProduccion(deps) {
     return envasadoDesdeFormula(await formulaSiga(validarId(req.params.plu, PLU, 'plu')), { granelPlu });
   }));
 
-  router.post('/api/precios/produccion/envasado', ruta(async (req) => {
-    await envasadoEnSiga(req.body);
-    const datos = leer();
-    const limpio = entrada(() => produccion.validarEnvasado(req.body, datos.productos));
-    const id = idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, datos.productos);
-    const producto = { ...limpio, creado: hoy() };
-    guardar({ ...datos, productos: { ...datos.productos, [id]: producto } });
-    return { id, producto };
-  }));
-
-  // Edición: NO re-valida (conserva el validado de cada PLU), ni toca creado ni el margen especial.
-  router.put('/api/precios/produccion/productos/:id/envasado', ruta(async (req) => {
-    const id = idProducto(req);
-    await envasadoEnSiga(req.body);
-    const producto = mutarProducto(id, (p, datos) => {
-      if (p.tipo !== 'envasado') fallar('el producto no es de envasado');
-      return conservarEnvasado(entrada(() => produccion.validarEnvasado(req.body, datos.productos, { productoId: id })), p);
-    });
-    return { id, producto };
-  }));
-
-  // Vista previa del editor (costo en vivo de cada PLU): valida igual que el alta/edición y costea en memoria con el mismo
-  // detalleConPrecios que el GET. NO escribe. body.id = variedad que se edita (conserva validados y margen especial).
-  // ponytail: el alta se costea bajo la clave '_nuevo' (no matchea ID_PRODUCTO: nunca pisa uno real).
-  router.post('/api/precios/produccion/envasado/preview', ruta(async (req) => {
-    const b = esObjeto(req.body) ? req.body : {};
-    const id = b.id == null ? '_nuevo' : validarId(b.id, ID_PRODUCTO, 'id de producto');
-    const datos = leer();
-    const previo = id === '_nuevo' ? {} : productoDe(datos, id);
-    const limpio = conservarEnvasado(entrada(() => produccion.validarEnvasado(b, datos.productos, { productoId: id })), previo);
-    const det = await detalleConPrecios({ ...datos, productos: { ...datos.productos, [id]: limpio } }, id, req);
-    return mapaPublico(det.presentaciones, conDesgloseDe(req));
-  }));
-
-  // ── Producto base (= familia en los datos): el modal trae y guarda todas sus variedades de una ──
-  // ?familia = el nombre del producto base ('' = variedades sin producto base).
-  const familiaQuery = req => {
-    const f = req.query.familia;
-    if (typeof f !== 'string' || f.length > TEXTO_MAX) fallar('familia inválida');
-    return f.trim();
-  };
-  // Todas sus variedades costeadas (mismas consultas para todas), con el nombre del granel y su precio de materia prima.
-  router.get('/api/precios/produccion/envasado/base', ruta(async (req) => {
-    const familia = familiaQuery(req);
-    const datos = leer();
-    const ids = produccion.idsDeFamilia(datos.productos, familia);
-    if (!ids.length) fallar(`producto base "${familia}" no encontrado`);
-    const { detalles, costos } = await detallesConPrecios(datos, ids, req);
-    return baseEnvasado({ datos, ids, detalles, costos, conDesglose: conDesgloseDe(req) });
-  }));
-
-  // Alta (POST) o edición (PUT ?familia=) del producto base entero en una escritura: renombrar (variedades + su precio de
-  // materia prima), variedades nuevas/editadas/quitadas y sus PLUs. Editar NO re-valida (conserva validados, creado y margen).
-  async function guardarBase(req, anterior) {
-    const b = esObjeto(req.body) ? req.body : {};
-    await envasadosEnSiga(Array.isArray(b.variedades) ? b.variedades : []);
-    const datos = leer();
-    const { familia, variedades, quitados } = entrada(() => produccion.validarBaseEnvasado(b, datos.productos, anterior));
-    const resto = Object.fromEntries(Object.entries(datos.productos).filter(([id]) => !quitados.includes(id)));
-    const { productos, ids } = variedades.reduce((acc, { id, limpio }) => {
-      const nuevoId = id || idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, acc.productos);
-      const producto = id ? conservarEnvasado(limpio, datos.productos[id]) : { ...limpio, creado: hoy() };
-      return { productos: { ...acc.productos, [nuevoId]: producto }, ids: [...acc.ids, nuevoId] };
-    }, { productos: resto, ids: [] });
-    const familias = anterior == null ? datos.familias : produccion.conFamiliaRenombrada(datos.familias, anterior, familia);
-    guardar({ ...datos, productos, familias });
-    return { familia, ids, quitados };
-  }
-  router.post('/api/precios/produccion/envasado/base', ruta(req => guardarBase(req, null)));
-  router.put('/api/precios/produccion/envasado/base', ruta(req => guardarBase(req, familiaQuery(req))));
-
-  // Eliminar el producto base: sus variedades (con sus PLUs) y su precio de materia prima.
-  router.delete('/api/precios/produccion/envasado/base', ruta(async (req) => {
-    const familia = familiaQuery(req);
-    const datos = leer();
-    const ids = produccion.idsDeFamilia(datos.productos, familia);
-    if (!ids.length) fallar(`producto base "${familia}" no encontrado`);
-    const productos = Object.fromEntries(Object.entries(datos.productos).filter(([id]) => !ids.includes(id)));
-    guardar({ ...datos, productos, familias: produccion.conCostoFamilia(datos.familias, familia, null) });
-    return { familia, borrados: ids };
-  }));
-
   // Rediseño 2026-11-20 (Códigos, chequeo de PLU): router propio con los helpers de este archivo inyectados.
-  router.use(require('./rutas_precios_produccion_presentaciones')({ ruta, leer, mutarProducto, costosPorPlu, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA }));
+  const comunes = { ruta, entrada, esObjeto, leer, guardar, mutarProducto, costosPorPlu, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA };
+  router.use(require('./rutas_precios_produccion_presentaciones')(comunes));
+  router.use(require('./rutas_precios_produccion_envasado')({ ...comunes, costeoVigente, armarCostoDe, hoy, idNuevo: (limpio, ps) => idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, ps) }));
   router.get('/api/precios/produccion/alertas', ruta(async () => {
     const datos = leer();
     const { costeados } = await costearProductos(datos, Object.keys(datos.productos));
@@ -548,29 +450,6 @@ function plusUsados(productos) {
     }
   }
   return [...plus].filter(esPlu);
-}
-
-// Variedad validada + lo que la edición no toca: el validado de cada PLU que sigue, creado y margen especial.
-function conservarEnvasado(limpio, previo) {
-  const antes = (previo && previo.presentaciones) || {};
-  const presentaciones = Object.fromEntries(Object.entries(limpio.presentaciones).map(([plu, pr]) =>
-    [plu, antes[plu] && antes[plu].validado ? { ...pr, validado: antes[plu].validado } : pr]));
-  const conservar = Object.fromEntries(['creado', 'margenEspecial'].filter(k => previo && previo[k] != null).map(k => [k, previo[k]]));
-  return { ...limpio, presentaciones, ...conservar };
-}
-
-// Para el editor de envasado: familias usadas (A→Z, sin vacías), dueño de cada PLU de venta (receta o variedad), las
-// variedades (el listado muestra también las que todavía no tienen PLUs) y el precio de materia prima de cada familia
-// (costoKgFamilias, con el nombre de la familia como está en las variedades; sin precio no figura).
-function opcionesEnvasado(productos, familiasCosto = {}) {
-  const lista = Object.entries(productos || {}).filter(([, p]) => p);
-  const variedades = lista.filter(([, p]) => p.tipo === 'envasado')
-    .map(([id, p]) => ({ id, familia: p.familia || '', nombre: p.nombre, granelPlu: p.granelPlu }));
-  const familias = [...new Set(variedades.map(v => v.familia).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  const duenios = Object.fromEntries(lista.flatMap(([id, p]) => Object.keys(p.presentaciones || {})
-    .map(plu => [plu, { productoId: id, nombre: produccion.nombreProducto(p) }])));
-  const costoKgFamilias = Object.fromEntries(familias.map(f => [f, produccion.costoFamiliaDe(familiasCosto, f)]).filter(([, c]) => c != null));
-  return { familias, duenios, variedades, costoKgFamilias };
 }
 
 // costoDe(plu) para lib/precios_produccion: el costo de la materia prima en su tab (decisión › manual › sistema, + costos
@@ -767,28 +646,6 @@ function armarDetalle({ id, datos, costeado, vigentes, fechas = new Map(), esque
 
 // Desglose de costos sólo con el permiso de Configuración (req.preciosSinConfig lo marca guardPrecios en server.js).
 const conDesgloseDe = req => !(req && req.preciosSinConfig === true);
-// PLU costeado de un envasado para quien NO tiene el permiso: total, estado y precios, sin el desglose del costo (mismo
-// criterio que filaPublica): las líneas quedan con PLU, nombre, cantidad y rol (los insumos se ven y se editan, sin su
-// costo), sin snapshot de costos ni materias primas; de "cambios" sólo estado y Δ% del total.
-function presentacionPublica(p, conDesglose) {
-  if (conDesglose || !p) return p;
-  const { costos: _c, materiasPrimas: _m, componentes, cambios, ...resto } = p;
-  return { ...resto, componentes: (componentes || []).map(({ plu, nombre, cantidad, rol }) => ({ plu, nombre, cantidad, rol })),
-    ...(cambios ? { cambios: { estado: cambios.estado, deltaPct: cambios.deltaPct } } : {}) };
-}
-const mapaPublico = (presentaciones, conDesglose) => Object.fromEntries(Object.entries(presentaciones || {}).map(([plu, p]) => [plu, presentacionPublica(p, conDesglose)]));
-
-// Respuesta del GET del producto base: nombre (como está en sus variedades), precio de materia prima ($/kg o null) y sus
-// variedades A→Z con su definición, el nombre de su granel (SIGA) y cada PLU costeado (presentacionPublica).
-function baseEnvasado({ datos, ids, detalles, costos = new Map(), conDesglose = true }) {
-  const familia = String(datos.productos[ids[0]].familia || '').trim();
-  const variedades = ids.map(id => {
-    const d = datos.productos[id];
-    return { id, nombre: d.nombre, granelPlu: d.granelPlu, granelNombre: (costos.get(String(d.granelPlu)) || {}).nombre || null,
-      definicion: d, presentaciones: mapaPublico(detalles[id].presentaciones, conDesglose) };
-  }).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
-  return { familia, costoKg: produccion.costoFamiliaDe(datos.familias, familia), conDesglose, variedades };
-}
 
 function numeroEn(v, campo, { min, excluirMin }) {
   const ok = typeof v === 'number' && Number.isFinite(v) && (excluirMin ? v > min : v >= min) && v <= COSTO_MAX;
@@ -857,7 +714,6 @@ function envasadoDesdeFormula(formula, { granelPlu = null } = {}) {
 
 module.exports.slug = slug;
 module.exports.envasadoDesdeFormula = envasadoDesdeFormula;
-module.exports.opcionesEnvasado = opcionesEnvasado;
 module.exports.idUnico = idUnico;
 module.exports.plusUsados = plusUsados;
 module.exports.armarCostoDe = armarCostoDe;
@@ -872,5 +728,3 @@ module.exports.validarPedidoValidar = validarPedidoValidar;
 module.exports.aplicarValidacion = aplicarValidacion;
 module.exports.normalizarDatos = normalizarDatos;
 module.exports.ErrorEntrada = ErrorEntrada;
-module.exports.presentacionPublica = presentacionPublica;
-module.exports.baseEnvasado = baseEnvasado;
