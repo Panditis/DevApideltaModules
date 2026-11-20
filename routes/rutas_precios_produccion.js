@@ -3,6 +3,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const produccion = require('../lib/precios_produccion');
+const herencia = require('../lib/precios_produccion_herencia');
 const L = require('../lib/precios_listado_esquema');
 const { configEsquemaDe } = require('../lib/precios_config_esquema');
 const { crearConsultasPrecios } = require('../lib/precios_consultas');
@@ -27,8 +28,8 @@ const COSTO_MAX = 1e9;
 const INSUMOS_MAX = 100;
 const SLUG_MAX = 40;
 
-// Error de input: la ruta lo devuelve como { error } (convención del módulo); el resto va a apiRoute (500).
-class ErrorEntrada extends Error {}
+// Error de input: la ruta lo devuelve como { error, ...extra } con su status (200 por convención; 409/503); el resto, 500.
+class ErrorEntrada extends Error { constructor(msg, status = 200, extra = {}) { super(msg); this.status = status; this.extra = extra; } }
 function entrada(fn) {
   try { return fn(); } catch (err) { throw new ErrorEntrada(err.message); }
 }
@@ -43,22 +44,27 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   const COSTEO_PATH = path.join(DATA_DIR, 'costeo.json');
   const { costosPorPlu, preciosVigentesAlmacen, fechasPrecioAlmacen, vinculosPackBulto } = crearConsultasPrecios({ query, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL });
 
-  const ruta = fn => apiRoute(async (req) => {
-    try { return await fn(req); } catch (err) {
-      if (err instanceof ErrorEntrada) return { error: err.message };
-      throw err;
+  const ruta = fn => async (req, res) => {
+    try { res.json(await fn(req)); } catch (err) {
+      if (err instanceof ErrorEntrada) return res.status(err.status).json({ ...err.extra, error: err.message });
+      apiRoute(() => { throw err; })(req, res); // 500 con el log de server.js
     }
-  });
+  };
   const leer = () => normalizarDatos(leerJSON(RECETAS_PATH, RECETAS_VACIO));
   // Escritura atómica: tmp + rename, así un corte a mitad nunca deja el JSON truncado.
   const guardar = datos => { const tmp = `${RECETAS_PATH}.tmp`; guardarJSON(tmp, datos); fs.renameSync(tmp, RECETAS_PATH); };
 
   // Lee, aplica fn(producto, datos) → producto nuevo (o null = borrar) y guarda. Sincrónico:
   // entre la lectura y la escritura no hay await, no se pisa con otra escritura.
-  function mutarProducto(id, fn) {
+  // Sella producto.actualizado; `esperado` (string que leyó el editor) distinto al guardado → 409 sin escribir.
+  function mutarProducto(id, fn, esperado) {
     const datos = leer();
     const actual = productoDe(datos, id);
-    const nuevo = fn(actual, datos);
+    if (typeof esperado === 'string' && esperado !== (actual.actualizado || '')) {
+      throw new ErrorEntrada('otro usuario cambió este producto: recargá para ver lo último', 409, { actualizado: actual.actualizado || null });
+    }
+    const cambiado = fn(actual, datos);
+    const nuevo = cambiado && { ...cambiado, actualizado: new Date().toISOString() };
     const { [id]: _borrado, ...resto } = datos.productos;
     guardar({ ...datos, productos: nuevo ? { ...datos.productos, [id]: nuevo } : resto });
     return nuevo;
@@ -184,15 +190,19 @@ module.exports = function crearRutasPreciosProduccion(deps) {
       const limpia = entrada(() => produccion.validarReceta(req.body, p, recetaId));
       const previa = (p.recetas || {})[recetaId];
       const receta = previa && previa.validado ? { ...limpia, validado: previa.validado } : limpia;
-      const recetas = { ...(p.recetas || {}), [recetaId]: receta };
+      if (!limpia.varianteDe) {
+        const variantes = herencia.variantesAfectadas(p.recetas, recetaId, limpia.materiasPrimas);
+        if (variantes.length) throw new ErrorEntrada('la receta base quita filas que sobrescriben estas variedades', 409, { variantes });
+      }
+      const recetas = herencia.podarQuitas({ ...(p.recetas || {}), [recetaId]: receta }, recetaId);
       const factor = escalar && previa && !limpia.varianteDe && previa.rendimientoKg > 0 ? limpia.rendimientoKg / previa.rendimientoKg : 1;
       const nuevo = { ...p, recetas: produccion.escalarVariantes(recetas, recetaId, factor) };
       if (previa || limpia.varianteDe) return nuevo;
       const r = conVariedadAutomatica(nuevo, recetaId);
       variedadCreada = r.variedadCreada;
       return r.producto;
-    });
-    return { id, recetaId, receta: producto.recetas[recetaId], variedadCreada };
+    }, esObjeto(req.body) ? req.body.actualizado : undefined);
+    return { id, recetaId, receta: producto.recetas[recetaId], variedadCreada, actualizado: producto.actualizado };
   }));
 
   router.delete('/api/precios/produccion/productos/:id/recetas/:recetaId', ruta(async (req) => {
@@ -458,6 +468,8 @@ module.exports = function crearRutasPreciosProduccion(deps) {
     return { familia, borrados: ids };
   }));
 
+  // Rediseño 2026-11-20 (Códigos, chequeo de PLU): router propio con los helpers de este archivo inyectados.
+  router.use(require('./rutas_precios_produccion_presentaciones')({ ruta, leer, mutarProducto, costosPorPlu, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA }));
   router.get('/api/precios/produccion/alertas', ruta(async () => {
     const datos = leer();
     const { costeados } = await costearProductos(datos, Object.keys(datos.productos));

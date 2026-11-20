@@ -300,7 +300,7 @@ test('PUT receta base con escalarVariantes: escala extras de sus variedades en l
   }
 });
 
-test('presentación provisoria n-… (sin PLU SIGA) y vincular a un PLU real conservando todo', async () => {
+test('presentación provisoria n-… existente: no se crea ni edita por PUT, se costea y se vincula a un PLU real conservando todo', async () => {
   const { server, dir, base } = await montar();
   const pedir = async (metodo, url, body) => (await fetch(base + url, {
     method: metodo, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
@@ -311,10 +311,14 @@ test('presentación provisoria n-… (sin PLU SIGA) y vincular a un PLU real con
     await pedir('PUT', '/productos/p-granola/recetas/base', PRODUCTO.recetas.base);
     await pedir('PUT', '/productos/p-granola/recetas/clasica', PRODUCTO.recetas.clasica);
     const pres = { ...PRODUCTO.presentaciones['6319'], nombre: 'Granola 500 nueva' };
-    assert.match((await pedir('PUT', '/productos/p-granola/presentaciones/n-granola-500', PRODUCTO.presentaciones['6319'])).error, /nombre/);
-    const alta = await pedir('PUT', '/productos/p-granola/presentaciones/n-granola-500', pres);
-    assert.strictEqual(alta.plu, 'n-granola-500');
-    assert.strictEqual(alta.nombreSiga, null); // no se consulta SIGA para una provisoria
+    // Rediseño 2026-11-20: ya no se crean claves n-…; las viejas se siembran en el archivo.
+    assert.match((await pedir('PUT', '/productos/p-granola/presentaciones/n-granola-500', pres)).error, /existir en SIGA/);
+    const sembrar = (clave, pr) => {
+      const d = leerArchivo();
+      d.productos['p-granola'].presentaciones[clave] = pr;
+      fs.writeFileSync(path.join(dir, 'recetas_produccion.json'), JSON.stringify(d));
+    };
+    sembrar('n-granola-500', pres);
     const det = await pedir('GET', '/productos/p-granola');
     const p = det.presentaciones['n-granola-500'];
     assert.strictEqual(p.costoUnidad, 240); // 0.5 kg × 480
@@ -336,7 +340,7 @@ test('presentación provisoria n-… (sin PLU SIGA) y vincular a un PLU real con
     assert.strictEqual(guardado['6319'].nombre, undefined); // ahora el nombre sale de SIGA
     assert.strictEqual(guardado['6319'].kgPorUnidad, 0.5);
     // Otro provisorio no puede tomar un PLU ya usado.
-    await pedir('PUT', '/productos/p-granola/presentaciones/n-otra', { ...pres, nombre: 'Otra' });
+    sembrar('n-otra', { ...pres, nombre: 'Otra' });
     assert.match((await pedir('POST', '/productos/p-granola/presentaciones/n-otra/vincular', { plu: '6319' })).error, /ya es la presentación/);
   } finally {
     server.close();

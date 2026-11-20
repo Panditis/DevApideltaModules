@@ -1,0 +1,145 @@
+'use strict';
+const express = require('express');
+const produccion = require('../lib/precios_produccion');
+const { insumosDe } = require('../lib/precios_produccion_herencia');
+
+// ── Precios › Producción, rediseño 2026-11-20 (F1): grilla de Códigos por variedad y chequeo de PLU ──────────────────
+// Lo monta routes/rutas_precios_produccion.js con sus helpers (leer, mutarProducto, ruta…): mismo archivo de datos, misma
+// convención { error } y mismo sello producto.actualizado. Un código SIEMPRE existe en SIGA y no tiene otro dueño: no se
+// crean claves n-… (las existentes se listan como sinSiga y sólo se vinculan/borran con las rutas de siempre).
+// SIGA caído → 503 y no se escribe nada.
+
+const CODIGOS_MAX = 100;
+const CACHE_MS = 60 * 1000;
+const MSG_SIGA = 'No se pudo verificar en SIGA, reintentá';
+
+module.exports = function crearRutasCodigos(deps) {
+  const { ruta, leer, mutarProducto, costosPorPlu, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA } = deps;
+  const router = express.Router();
+
+  // PLUs → Map plu → nombre (sólo los que existen). Falla la consulta → 503.
+  async function enSiga(plus) {
+    try {
+      const filas = await costosPorPlu(plus);
+      return new Map([...filas].map(([plu, f]) => [plu, f.nombre || null]));
+    } catch (err) {
+      console.error('[precios produccion] chequeo SIGA:', err.message);
+      throw new ErrorEntrada(MSG_SIGA, 503);
+    }
+  }
+  // Caché corta sólo para el chequeo por celda (el guardado consulta siempre).
+  // ponytail: Map sin tope, se limpia por vencimiento al consultar; alcanza para decenas de PLUs tipeados.
+  const cache = new Map();
+  async function enSigaCacheado(plu) {
+    const c = cache.get(plu);
+    if (c && Date.now() - c.t < CACHE_MS) return c;
+    const nombres = await enSiga([plu]);
+    const nuevo = { t: Date.now(), existe: nombres.has(plu), nombre: nombres.get(plu) || null };
+    cache.set(plu, nuevo);
+    return nuevo;
+  }
+
+  // Chequeo por celda: ?productoId=&recetaId= es "quién edita" (su propio PLU no cuenta como dueño).
+  router.get('/api/precios/produccion/plu/:plu/chequeo', ruta(async (req) => {
+    const plu = validarId(req.params.plu, PLU, 'plu');
+    const productoId = req.query.productoId ? validarId(req.query.productoId, ID_PRODUCTO, 'productoId') : null;
+    const recetaId = req.query.recetaId ? validarId(req.query.recetaId, ID_RECETA, 'recetaId') : null;
+    const { existe, nombre } = await enSigaCacheado(plu);
+    return { plu, existe, nombre, duenio: duenioDe(leer().productos, plu, productoId, recetaId) };
+  }));
+
+  router.get('/api/precios/produccion/productos/:id/codigos', ruta(async (req) => {
+    const id = idProducto(req);
+    const datos = leer();
+    if (!Object.hasOwn(datos.productos, id)) fallar(`producto ${id} no encontrado`);
+    const p = datos.productos[id];
+    const recetaId = recetaDelPedido(p, req.query.recetaId);
+    return vistaCodigos(id, p, recetaId);
+  }));
+
+  // Guardado por lote de una variedad (Con receta: recetaId; Envasado: el producto es la variedad). Reemplaza los códigos SIGA
+  // de la variedad por los del body (los que no vienen se quitan); las claves n-… quedan como están. Todo o nada.
+  router.put('/api/precios/produccion/productos/:id/codigos', ruta(async (req) => {
+    const id = idProducto(req);
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const lista = b.codigos;
+    if (!Array.isArray(lista) || lista.length > CODIGOS_MAX) fallar(`codigos: debe ser una lista de hasta ${CODIGOS_MAX}`);
+    if (typeof b.actualizado !== 'string') fallar('actualizado: falta (el valor que trajo GET .../codigos; "" si el producto nunca se guardó)');
+    const plus = lista.map(c => String((c && c.plu) ?? '').trim());
+    const nombres = await enSiga(plus.filter(x => PLU.test(x)));
+    let quitados = [];
+    const producto = mutarProducto(id, (p, datos) => {
+      const recetaId = recetaDelPedido(p, b.recetaId);
+      const errores = [];
+      const limpios = lista.map((c, i) => {
+        try { return [plus[i], validarFila(c, plus[i], { p, id, recetaId, datos, nombres, vistos: plus.slice(0, i) })]; } catch (err) {
+          errores.push({ fila: i, plu: plus[i], error: err.message });
+          return null;
+        }
+      });
+      if (errores.length) throw new ErrorEntrada(`hay ${errores.length} código(s) con error: no se guardó nada`, 200, { errores });
+      const propio = (clave, pr) => PLU.test(clave) && (p.tipo === 'envasado' || pr.recetaId === recetaId);
+      const antes = p.presentaciones || {};
+      const nuevos = new Set(plus);
+      quitados = Object.entries(antes).filter(([k, pr]) => propio(k, pr) && !nuevos.has(k)).map(([k]) => k);
+      const resto = Object.fromEntries(Object.entries(antes).filter(([k, pr]) => !propio(k, pr)));
+      const conValidado = Object.fromEntries(limpios.map(([plu, pr]) => [plu, antes[plu] && antes[plu].validado ? { ...pr, validado: antes[plu].validado } : pr]));
+      return { ...p, presentaciones: { ...resto, ...conValidado } };
+    }, b.actualizado);
+    return { ...vistaCodigos(id, producto, recetaDelPedido(producto, b.recetaId)), quitados };
+  }));
+
+  // Una fila del lote → presentación limpia (forma guardada de su clase). Mismos validadores que las rutas de siempre.
+  function validarFila(c, plu, { p, id, recetaId, datos, nombres, vistos }) {
+    const f = c && typeof c === 'object' ? c : {};
+    if (!PLU.test(plu)) throw new Error('plu: debe ser un código de SIGA (numérico)');
+    if (vistos.includes(plu)) throw new Error(`plu: ${plu} repetido en el lote`);
+    if (!nombres.has(plu)) throw new Error(`plu: el PLU ${plu} no existe en SIGA`);
+    const previa = (p.presentaciones || {})[plu];
+    const insumos = f.insumos == null ? [] : f.insumos;
+    const opc = f.minutosPorUnidad == null ? {} : { minutosPorUnidad: f.minutosPorUnidad };
+    if (p.tipo === 'envasado') {
+      const v = produccion.validarEnvasado({ ...p, presentaciones: { [plu]: { kgPorUnidad: f.kgPorUnidad, componentes: insumos, ...opc } } }, datos.productos, { productoId: id });
+      return v.presentaciones[plu];
+    }
+    if (previa && previa.recetaId !== recetaId) throw new Error(`plu: ${plu} ya es de la variedad "${(p.recetas[previa.recetaId] || {}).nombre || previa.recetaId}"`);
+    const nombre = previa && previa.nombre ? { nombre: previa.nombre } : {};
+    return produccion.validarPresentacion({ recetaId, kgPorUnidad: f.kgPorUnidad, insumos, ...opc, ...nombre }, p, datos.productos, { plu, productoId: id });
+  }
+
+  // Con receta: recetaId obligatorio y tiene que ser una variedad (las presentaciones salen de variedades). Envasado: null.
+  function recetaDelPedido(p, recetaId) {
+    if (p.tipo === 'envasado') return null;
+    const r = (p.recetas || {})[recetaId];
+    if (typeof recetaId !== 'string' || !r) fallar('recetaId: la variedad no existe en este producto');
+    if (!r.varianteDe) fallar('recetaId: elegí una variedad, no la receta base');
+    return recetaId;
+  }
+
+  return router;
+};
+
+// Códigos de la variedad en la forma común (insumos con rol) para las dos clases. sinSiga = clave n-… vieja.
+function vistaCodigos(id, p, recetaId) {
+  const codigos = Object.entries(p.presentaciones || {})
+    .filter(([, pr]) => p.tipo === 'envasado' || pr.recetaId === recetaId)
+    .map(([plu, pr]) => ({
+      plu, sinSiga: produccion.CLAVE_PROVISORIA.test(plu), nombre: pr.nombre || null, kgPorUnidad: pr.kgPorUnidad,
+      minutosPorUnidad: pr.minutosPorUnidad ?? null, insumos: insumosDe(pr),
+    }));
+  return { id, tipo: p.tipo === 'envasado' ? 'envasado' : 'receta', recetaId, actualizado: p.actualizado || '', codigos };
+}
+
+// Dueño de un PLU de venta fuera de quien edita (otro producto, u otra variedad del mismo producto Con receta). null = libre.
+function duenioDe(productos, plu, productoId, recetaId) {
+  for (const [id, p] of Object.entries(productos || {})) {
+    const pr = p && (p.presentaciones || {})[plu];
+    if (!pr) continue;
+    const mismo = id === productoId && (p.tipo === 'envasado' || pr.recetaId === recetaId);
+    if (!mismo) return { productoId: id, producto: produccion.nombreProducto(p), recetaId: pr.recetaId || null };
+  }
+  return null;
+}
+
+module.exports.duenioDe = duenioDe;
+module.exports.vistaCodigos = vistaCodigos;

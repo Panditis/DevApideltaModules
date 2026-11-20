@@ -407,10 +407,9 @@ test('validarPresentacion: recetaId tiene que ser una variedad; la base se recha
   assert.throws(() => validarPresentacion({ ...PRES, recetaId: 'base' }, PRODUCTO, {}, { plu: '6319', productoId: 'p' }), /elegí una variedad/i);
 });
 
-test('validarPresentacion: clave provisoria n-… (sin PLU en SIGA) exige nombre', () => {
+test('validarPresentacion: clave provisoria n-… ya no se crea ni edita (rediseño 2026-11-20)', () => {
   const opts = { plu: 'n-granola-800', productoId: 'p' };
-  assert.strictEqual(validarPresentacion({ ...PRESV, nombre: 'Granola 800 g' }, PRODUCTO, {}, opts).nombre, 'Granola 800 g');
-  assert.throws(() => validarPresentacion(PRESV, PRODUCTO, {}, opts), /nombre/);
+  assert.throws(() => validarPresentacion({ ...PRESV, nombre: 'Granola 800 g' }, PRODUCTO, {}, opts), /existir en SIGA/);
   assert.throws(() => validarPresentacion(PRESV, PRODUCTO, {}, { plu: 'x-1', productoId: 'p' }), /plu/);
 });
 
