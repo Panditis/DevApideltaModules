@@ -129,7 +129,6 @@ module.exports = function crearRutasCodigos(deps) {
     return recetaId;
   }
 
-  router.use(require('./rutas_precios_produccion_global')(deps)); // F3: vista global Presentaciones
   router.use(insumosRutas(deps)); // spec 2026-11-24: catálogo de insumos y minutos
   return router;
 };
