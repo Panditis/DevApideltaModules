@@ -36,6 +36,14 @@ test('historial: reabrir con botón, endpoint y etapa reiniciada', () => {
   assert.strictEqual(etapaRegistro([{ tipo: 'vendido', t: 1 }, { tipo: 'reabierto', t: 2 }]), 'cargado');
 });
 
+test('tablas: separador sutil entre columnas, acotado, sin tocar la 1.ª celda', () => {
+  const m = html.match(/#tablaMia :is\(th, td\) \+ :is\(th, td\)[^{]*\{([^}]*)\}/);
+  assert.ok(m, 'regla de separador');
+  assert.match(m[1], /border-left: 1px solid rgba\(26,28,24,\.0\d\)/);
+  for (const t of ['#tablaSL', '#tablaOtras', '#mAvisos table']) assert.ok(html.includes(t + ' :is(th, td) + :is(th, td)'), t);
+  assert.doesNotMatch(html, /td:first-child\s*\{[^}]*border-left/);
+});
+
 test('avisos sin oferta: botón con modal de lotes, sin chips inline', () => {
   assert.match(js, /id="avisosBtn" class="banda banda--\$\{urgente \? 'rojo' : 'amarillo'\}" aria-haspopup="dialog"/);
   assert.match(js, /abrirModal\('mAvisos', 'avisosCerrar'\)/);

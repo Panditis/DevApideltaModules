@@ -14,6 +14,7 @@
   th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--v-linea); vertical-align: middle; }
   th { color: var(--v-tenue); font-weight: 500; font-size: 13px; white-space: nowrap; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #tablaMia :is(th, td) + :is(th, td), #tablaSL :is(th, td) + :is(th, td), #tablaOtras :is(th, td) + :is(th, td), #mAvisos table :is(th, td) + :is(th, td) { border-left: 1px solid rgba(26,28,24,.07); } /* separador de columnas, sutil; la 1.ª celda (semáforo) queda intacta */
   tbody tr:hover { background: #f8faf5; }
   tr.cerrado td { color: #9a9d8c; }
   tr.cerrado .btn-sec { opacity: .5; }
