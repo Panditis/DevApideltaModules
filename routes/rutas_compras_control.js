@@ -41,7 +41,7 @@ function guardarVinculos(map)  { guardarJSON(COMPROBANTES_PEDIDO_PATH, map); }
 // número lo trae la factura del proveedor (SIGA no lo numera), así que dos
 // proveedores comparten sucursal+tipo+letra+centro+número sin problema, y sin esa
 // columna se cuelan las líneas del otro e inflan cantidades e importes.
-// Las COTIZACION* quedan afuera igual: no son la carga de una compra real.
+// Las COTIZACION* entran: algunos proveedores (p.ej. SABORES ANDINOS SRL, id 3) cargan sus compras como COTIZACIONCOM.
 async function comprasDeProveedor({ idProveedor, proveedor, desde, hasta }) {
   if (!desde || !hasta) return [];
   const pool = await getPool();
@@ -70,7 +70,6 @@ async function comprasDeProveedor({ idProveedor, proveedor, desde, hasta }) {
      AND cp.NumeroComprobante = c.NumeroComprobante AND cp.IdProveedor = c.IdProveedor
     WHERE ${filtroProv}
       AND c.Fecha >= @desde AND c.Fecha < DATEADD(day, 1, @hasta)
-      AND c.IdTipoComprobante NOT LIKE 'COTIZACION%'
     ORDER BY c.Fecha, c.NumeroComprobante, cp.Orden`);
 
   // La query devuelve una fila por línea: se reagrupa por comprobante para dárselo

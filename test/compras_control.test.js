@@ -275,3 +275,11 @@ test('compararPedido con pedido vacío o nulo no explota', () => {
   assert.strictEqual(r.resumen.lineas, 0);
   assert.strictEqual(r.resumen.cumplimientoPct, null);
 });
+
+// Regresión: la query de comprasDeProveedor no excluye COTIZACION* (hay proveedores que compran así).
+test('comprasDeProveedor no filtra COTIZACION*', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'routes', 'rutas_compras_control.js'), 'utf8');
+  const cuerpo = src.slice(src.indexOf('async function comprasDeProveedor'), src.indexOf('const numeroOpcional'));
+  assert.ok(cuerpo.includes('FROM Compras c'));
+  assert.ok(!/NOT LIKE\s+'COTIZACION/i.test(cuerpo));
+});
