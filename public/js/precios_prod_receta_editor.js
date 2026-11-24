@@ -123,7 +123,8 @@ function htmlEditorReceta(id) {
   const usan = presentacionesQueUsan(prr.det, id);
   const hereda = ed.esVar ? (k, v) => `placeholder="${v != null ? 'hereda: ' + esc(prrTxt(v)) : 'hereda'}"` : () => '';
   const rendPh = ed.esVar ? `placeholder="${c.rend != null ? 'por defecto: ' + esc(prrTxt(Math.round(c.rend * 1000) / 1000)) : 'hereda'}"` : 'placeholder="ej. 104"';
-  const filas = c.filas.map(f => htmlFilaReceta(f, ed)).join('');
+  const nHer = ed.esVar ? poContar(c.filas) : 0, ocultar = nHer > 0 && poLeer(PO_CLAVE_RECETA); // sólo visual: c.filas sigue completo
+  const filas = poVisibles(c.filas, ocultar).map(f => htmlFilaReceta(f, ed)).join('') + poHtmlResumen(nHer, ocultar, 6);
   const vacio = !c.filas.length ? `<tr><td colspan="6" class="prr-vacio">${ed.esVar ? 'Sin filas: heredá de la base o agregá un ingrediente propio.' : 'Todavía no hay ingredientes: buscá uno en SIGA para empezar.'}</td></tr>` : '';
   return `<div class="prr-caja" data-receta="${esc(id)}">
     <div class="prr-campos">
@@ -138,6 +139,7 @@ function htmlEditorReceta(id) {
       <span class="ml-auto flex gap-2"><button type="button" class="${btnCls}" id="prrDescartar"${ed.sucio ? '' : ' disabled'}>Descartar cambios</button>
         <button type="button" class="${btnPrim}" id="prrGuardarRec"${ed.sucio ? '' : ' disabled'}>Guardar receta</button></span></div>
     ${htmlImportarPanel()}
+    ${poHtmlControl(nHer, ocultar)}
     <table class="prr-t"><caption class="sr-only">Ingredientes de ${esc(ed.nombre)}</caption>
       <thead><tr><th>Ingrediente</th><th class="num" style="width:7.5rem">Cantidad</th><th style="width:3.5rem">Unidad</th><th class="num">$ / un</th><th class="num">Subtotal</th><th><span class="sr-only">Acciones</span></th></tr></thead>
       <tbody id="prrFilasRec">${filas}${vacio}</tbody></table>
@@ -148,10 +150,10 @@ function htmlEditorReceta(id) {
 // Actualiza importes y costo sin repintar (el foco queda en el campo que se está tipeando).
 function prrActualizarVivo(id) {
   const c = prrCalculo(id);
-  const filas = document.querySelectorAll('#prrFilasRec tr[data-plu]');
-  c.filas.forEach((f, i) => {
-    const tr = filas[i];
-    if (!tr) return;
+  const trs = [...document.querySelectorAll('#prrFilasRec tr[data-plu]')]; // con heredadas ocultas no coinciden por posición: se emparejan por PLU
+  poEmparejar(c.filas, trs.map(t => t.dataset.plu)).forEach((f, i) => {
+    const tr = trs[i];
+    if (!f) return;
     tr.querySelector('[data-c=imp]').textContent = f.origen === 'quitada' ? '—' : f.importe != null ? fmtMoney(f.importe) : '—';
   });
   $prr('prrCostoKg').textContent = c.mostrar != null ? '$ ' + fmtMoney(c.mostrar) : '—';
@@ -195,6 +197,7 @@ function conectarEditorReceta(id) {
     repintar(`[data-f=cant][data-i="${ed.items.length - 1}"]`);
   });
   conectarImportarSiga(id, ed, repintar);
+  poConectar(raiz, PO_CLAVE_RECETA, repintar);
   $prr('prrGuardarRec').onclick = () => prrGuardarReceta(id);
   $prr('prrDescartar').onclick = () => { delete prr.eds[id]; $prr('prrPanel').innerHTML = htmlEditorReceta(id); conectarEditorReceta(id); prrMarcarSucio(); };
   const borrar = $prr('prrBorrarRec');

@@ -687,6 +687,7 @@ app.get('/js/precios_prod_envasado.js', (_req, res) => res.sendFile(path.join(__
 app.get('/js/precios_prod_env_arbol.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_env_arbol.js')));
 app.get('/js/precios_prod_granel.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_granel.js')));
 app.get('/js/precios_prod_recetas.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_recetas.js')));
+app.get('/js/precios_prod_ocultar_heredados.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_ocultar_heredados.js')));
 app.get('/js/precios_prod_lista.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_lista.js')));
 app.get('/js/precios_prod_receta_editor.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_receta_editor.js')));
 app.get('/js/precios_prod_receta_importar.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_receta_importar.js')));

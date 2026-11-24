@@ -105,6 +105,7 @@ const PRR_ICONOS = {
   sin: '<path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" />', chk: '<circle cx="12" cy="12" r="8" stroke-dasharray="4 3" />',
   warn: '<path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" />',
 };
+.prr-oh{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#405936;cursor:pointer;padding:6px 12px}.prr-oh input{accent-color:#405936}.prr-oh:focus-within{outline:2px solid #405936;outline-offset:1px;border-radius:6px}.prr-oh-resumen td{font-size:12px;color:#5b6155;font-style:italic;background:#f6f8f3}
 const prrIcono = (t, px = 14) => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PRR_ICONOS[t]}</svg>`;
 
 // ── API ─────────────────────────────────────────────────────────────────────────
