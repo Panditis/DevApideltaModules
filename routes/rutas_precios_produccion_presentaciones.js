@@ -41,6 +41,16 @@ module.exports = function crearRutasCodigos(deps) {
     return { plu, existe, nombre, duenio: produccion.duenioDe(leer().productos, plu, productoId, recetaId) };
   }));
 
+  // Importar receta: fórmula activa de un código de SIGA. Solo lectura. SIGA caído → 503 (crearEnSiga).
+  const formulaSiga = crearEnSiga(deps.formulaDePlu, ErrorEntrada);
+  router.get('/api/precios/produccion/siga/formula/:plu', ruta(async (req) => {
+    const plu = validarId(req.params.plu, PLU, 'plu');
+    const f = await formulaSiga(plu);
+    if (!f) fallar(`El código ${plu} no existe en SIGA`);
+    if (!f.componentes.length) fallar(`El código ${plu} no tiene fórmula en SIGA`);
+    return f;
+  }));
+
   router.get('/api/precios/produccion/productos/:id/codigos', ruta(async (req) => {
     const id = idProducto(req);
     const datos = leer();

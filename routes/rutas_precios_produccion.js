@@ -42,7 +42,7 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   const router = express.Router();
   const RECETAS_PATH = path.join(DATA_DIR, 'recetas_produccion.json');
   const COSTEO_PATH = path.join(DATA_DIR, 'costeo.json');
-  const { costosPorPlu, preciosVigentesAlmacen, fechasPrecioAlmacen, vinculosPackBulto } = crearConsultasPrecios({ query, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL });
+  const { costosPorPlu, preciosVigentesAlmacen, fechasPrecioAlmacen, vinculosPackBulto, formulaDePlu } =crearConsultasPrecios({ query, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL });
 
   const ruta = fn => async (req, res) => {
     try { res.json(await fn(req)); } catch (err) {
@@ -370,7 +370,7 @@ module.exports = function crearRutasPreciosProduccion(deps) {
 
   // Rediseño 2026-11-20 (Códigos, chequeo de PLU): router propio con los helpers de este archivo inyectados.
   const comunes = { ruta, entrada, esObjeto, leer, guardar, mutarProducto, costosPorPlu, costearProductos, aplicarValidacion, hoy, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA };
-  router.use(require('./rutas_precios_produccion_presentaciones')(comunes));
+  router.use(require('./rutas_precios_produccion_presentaciones')({ ...comunes, formulaDePlu }));
   router.use(require('./rutas_precios_produccion_envasado')({ ...comunes, costeoVigente, armarCostoDe, idNuevo: (limpio, ps) => idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, ps) }));
   router.get('/api/precios/produccion/alertas', ruta(async () => {
     const datos = leer();

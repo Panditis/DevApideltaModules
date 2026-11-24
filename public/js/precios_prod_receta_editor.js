@@ -134,8 +134,10 @@ function htmlEditorReceta(id) {
         <span id="prrCostoNota">${c.esperaGuardado ? 'Falta costo de algún ingrediente: se calcula al guardar' : ''}</span></div></div>
     <div id="prrAvisoRec"></div>
     <div class="prr-barra">${htmlBuscadorSiga('prrBusca', ed.esVar ? 'Agregar ingrediente propio (PLU o nombre de SIGA)…' : 'Agregar ingrediente (PLU o nombre de SIGA)…')}
+      ${htmlImportarSiga()}
       <span class="ml-auto flex gap-2"><button type="button" class="${btnCls}" id="prrDescartar"${ed.sucio ? '' : ' disabled'}>Descartar cambios</button>
         <button type="button" class="${btnPrim}" id="prrGuardarRec"${ed.sucio ? '' : ' disabled'}>Guardar receta</button></span></div>
+    ${htmlImportarPanel()}
     <table class="prr-t"><caption class="sr-only">Ingredientes de ${esc(ed.nombre)}</caption>
       <thead><tr><th>Ingrediente</th><th class="num" style="width:7.5rem">Cantidad</th><th style="width:3.5rem">Unidad</th><th class="num">$ / un</th><th class="num">Subtotal</th><th><span class="sr-only">Acciones</span></th></tr></thead>
       <tbody id="prrFilasRec">${filas}${vacio}</tbody></table>
@@ -192,6 +194,7 @@ function conectarEditorReceta(id) {
     prrCambio(ed, () => { ed.items = [...ed.items, { plu, cant: '', unidad: 'kg', nombre }]; });
     repintar(`[data-f=cant][data-i="${ed.items.length - 1}"]`);
   });
+  conectarImportarSiga(id, ed, repintar);
   $prr('prrGuardarRec').onclick = () => prrGuardarReceta(id);
   $prr('prrDescartar').onclick = () => { delete prr.eds[id]; $prr('prrPanel').innerHTML = htmlEditorReceta(id); conectarEditorReceta(id); prrMarcarSucio(); };
   const borrar = $prr('prrBorrarRec');
