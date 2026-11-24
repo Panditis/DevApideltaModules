@@ -9,9 +9,8 @@ const html = fs.readFileSync(path.join(__dirname, '../public/vencimientos.html')
 test('semáforo: filas amarillo/rojo se pintan en ambas tablas, con CSS', () => {
   assert.match(js, /fila--\$\{l\.semaforo\}/);
   assert.strictEqual((js.match(/claseSemaforo\(l\)/g) || []).length, 2);
-  assert.match(html, /tr\.fila--amarillo td/);
-  assert.match(html, /tr\.fila--rojo td/);
-  assert.match(html, /tbody tr\.fila--rojo:hover td/);
+  assert.doesNotMatch(html, /tr\.fila--(rojo|amarillo) td \{ background/);
+  assert.match(html, /\.prod-nom/);
   assert.match(html, /tr\.fila--rojo td:first-child \{ box-shadow: inset 5px/);
   assert.match(html, /\.badge-dias/);
   assert.match(js, /badgeDias\(l\)/);

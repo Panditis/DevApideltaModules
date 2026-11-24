@@ -91,7 +91,7 @@ const fmtDec = n => Number(n || 0).toLocaleString('es-AR', { minimumFractionDigi
 const nombreProd = l => esc(l.nombre || `Producto ${l.idProducto}`);
 const celdaProducto = l => nombreProd(l);
 // Producto con el PLU en gris en la misma celda; los lotes cerrados lo dicen en texto oculto.
-const celdaProductoPlu = (l, plu, cerrado) => `<div>${nombreProd(l)}${cerrado ? '<span class="sr-only"> (cerrado)</span>' : ''}</div><span class="plu">PLU ${esc(plu || '—')}</span>`;
+const celdaProductoPlu = (l, plu, cerrado) => `<div class="prod-nom">${nombreProd(l)}${cerrado ? '<span class="sr-only"> (cerrado)</span>' : ''}</div><span class="plu">PLU ${esc(plu || '—')}</span>`;
 
 function esEnteroPositivo(v) { return /^\d+$/.test(String(v).trim()) && Number(v) > 0; }
 function validarUmbralesCliente(rojo, amarillo) {
