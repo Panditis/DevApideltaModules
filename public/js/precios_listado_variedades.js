@@ -81,9 +81,14 @@ function alternarPlegadoVar(clave) {
   if (plegadosVar.has(clave)) plegadosVar.delete(clave); else plegadosVar.add(clave);
 }
 
-// "Editar variedad": Con receta → Recetas con esa variedad elegida; Envasado → editor de Envasado en esa variedad (prgAbrirEditor, precios_prod_global.js).
+// "Editar variedad": Con receta → Recetas con esa variedad elegida; Envasado → editor de Envasado en esa variedad (hash + pre.abrirVariedad).
 function abrirEditorVariedad(clase, productoId, recetaId) {
-  if (clase === 'envasado') { prgAbrirEditor({ clase: 'envasado', productoId }); return; }
+  if (clase === 'envasado') {
+    pre.abrirVariedad = productoId; // precios_prod_envasado.js lo consume al montar
+    prrGuardarSub('receta'); // distinto de 'codigos' → abre en Granel
+    location.hash = '#produccion/envasado';
+    return;
+  }
   prr.abrir = { id: productoId, tab: recetaId || null }; // precios_prod_recetas.js lo consume al montar
   location.hash = '#produccion/recetas';
 }

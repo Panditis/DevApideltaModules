@@ -156,7 +156,7 @@ async function montarRecetasProd() {
   prrPintarDerecha();
   await prrCargarLista();
   if (prr.id && !(prr.lista || []).some(p => p.id === prr.id)) { prr.id = null; prr.det = null; }
-  const abrir = prr.abrir; prr.abrir = null; // pedido desde la vista global (precios_prod_global.js): producto y pestaña de variedad
+  const abrir = prr.abrir; prr.abrir = null; // pedido desde el listado (precios_listado_variedades.js): producto y pestaña de variedad
   if (abrir && (prr.lista || []).some(p => p.id === abrir.id)) { await prrElegirProducto(abrir.id, abrir.tab ? { id: abrir.tab, sub: 'receta' } : null); return; }
   if (prr.id) prrPintarLista();
   prrPintarDerecha();

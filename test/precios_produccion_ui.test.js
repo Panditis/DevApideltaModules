@@ -19,18 +19,16 @@ test('parsearHashProduccion: selector, detalle, id inválido y otras tabs', () =
   assert.strictEqual(ui.parsearHashProduccion('#produccionX'), null);
 });
 
-test('toggle Precios | Presentaciones | Recetas: vista de cada hash y entrada a la tab con la última elegida', () => {
+test('toggle Precios | Recetas: vista de cada hash y entrada a la tab con la última elegida', () => {
   assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion')), 'precios');
   assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion/recetas')), 'recetas');
   assert.strictEqual(ui.vistaToggleProduccion(ui.parsearHashProduccion('#produccion/p-granola')), null); // detalle: sin toggle
   assert.strictEqual(ui.hashEntradaProduccion('recetas'), '#produccion/recetas');
   assert.strictEqual(ui.hashEntradaProduccion('precios'), '#produccion');
   assert.strictEqual(ui.hashEntradaProduccion('presentaciones'), '#produccion'); // valor viejo de sesión: cae en Precios
-  assert.strictEqual(ui.hashEntradaProduccion('global'), '#produccion/presentaciones');
-  assert.strictEqual(ui.hashEntradaProduccion('global', 'envasado'), '#produccion/presentaciones'); // la vista global no depende de la clase
-  assert.deepStrictEqual(ui.parsearHashProduccion('#produccion/presentaciones'), { vista: 'global' });
-  assert.strictEqual(ui.vistaToggleProduccion({ vista: 'global' }), 'global');
-  assert.strictEqual(ui.claseProduccion({ vista: 'global' }), null); // sin selector de clase: la grilla trae las dos
+  assert.strictEqual(ui.hashEntradaProduccion('global'), '#produccion'); // vista retirada guardada en sesión: cae en Precios
+  assert.strictEqual(ui.hashEntradaProduccion('global', 'envasado'), '#produccion/envasado');
+  assert.deepStrictEqual(ui.parsearHashProduccion('#produccion/presentaciones'), { vista: 'recetas' }); // hash viejo → Recetas
   assert.strictEqual(ui.hashEntradaProduccion(null), '#produccion'); // primera vez o sin storage
 });
 

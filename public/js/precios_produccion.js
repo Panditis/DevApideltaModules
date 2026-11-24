@@ -21,7 +21,7 @@ function parsearHashProduccion(hash) {
   const h = String(hash || '').replace(/^#/, '');
   if (h === 'produccion') return { vista: 'selector' };
   if (h === 'produccion/recetas') return { vista: 'recetas' };
-  if (h === 'produccion/presentaciones') return { vista: 'global' };
+  if (h === 'produccion/presentaciones') return { vista: 'recetas' }; // la vista global se retiró: el hash viejo cae en Recetas
   if (h === 'produccion/envasado') return { vista: 'envasado' };
   if (h === 'produccion/envasado/presentaciones') return { vista: 'envasadoPres' };
   if (h === 'produccion/envasado/nuevo') return { vista: 'envasadoNuevo' };
@@ -32,21 +32,18 @@ function parsearHashProduccion(hash) {
   return PLU_PRES_UI.test(plu || '') ? { vista: 'detalle', id, plu } : { vista: 'detalle', id };
 }
 
-// Toggle "Precios | Presentaciones | Recetas" (#prodVistas): vista que marca según la ruta (detalle → null: se oculta) y hash al
+// Toggle "Precios | Recetas" (#prodVistas): vista que marca según la ruta (detalle → null: se oculta) y hash al
 // entrar a la tab con la última vista elegida en la sesión.
-// Precios = el listado de precios con el esquema por canal y las decisiones (cada clase el suyo); Presentaciones = la grilla global
-// de códigos de ambas clases (F3, #produccion/presentaciones); Recetas = el editor (Con receta: producto › variedad; Envasado: familia › variedad).
-const VISTA_TOGGLE_PROD = { selector: 'precios', recetas: 'recetas', envasadoPres: 'precios', envasado: 'recetas', envasadoNuevo: 'recetas', global: 'global' };
+// Precios = el listado de precios con el esquema por canal y las decisiones (cada clase el suyo); Recetas = el editor (Con receta: producto › variedad; Envasado: familia › variedad).
+const VISTA_TOGGLE_PROD = { selector: 'precios', recetas: 'recetas', envasadoPres: 'precios', envasado: 'recetas', envasadoNuevo: 'recetas' };
 const vistaToggleProduccion = r => (r && VISTA_TOGGLE_PROD[r.vista]) || null;
 // Sub-tabs "Con receta | Envasado Apidelta" (#prodClases): clase de cada vista (detalle → null: se ocultan; el alta de
 // una familia es el editor de Envasado con su diálogo). Al entrar a la tab: el último sub-tab de la sesión y, en Con
 // receta, la última vista del toggle.
 const CLASE_PROD = { selector: 'receta', recetas: 'receta', envasado: 'envasado', envasadoPres: 'envasado', envasadoNuevo: 'envasado' };
 const claseProduccion = r => (r && CLASE_PROD[r.vista]) || null;
-// La vista global (Presentaciones) no depende de la clase. Un valor de sesión que no es 'global', 'precios' ni 'recetas' (p. ej. el viejo
-// 'presentaciones') cae en el default de la clase: Con receta → Precios (#produccion); Envasado → el editor (#produccion/envasado).
-const hashEntradaProduccion = (guardada, clase = null) => (guardada === 'global' ? '#produccion/presentaciones'
-  : clase === 'envasado' ? (guardada === 'precios' ? '#produccion/envasado/presentaciones' : '#produccion/envasado')
+// Un valor de sesión que no es 'precios' ni 'recetas' (p. ej. el viejo 'presentaciones' o 'global') cae en el default de la clase: Con receta → Precios (#produccion); Envasado → el editor (#produccion/envasado).
+const hashEntradaProduccion = (guardada, clase = null) => (clase === 'envasado' ? (guardada === 'precios' ? '#produccion/envasado/presentaciones' : '#produccion/envasado')
   : guardada === 'recetas' ? '#produccion/recetas' : '#produccion');
 
 // Qué pasos (1..3) arrancan abiertos: sólo el primero incompleto (ni 'ok' ni 'opcional'); si están todos, el 3.
@@ -552,7 +549,6 @@ function rutearProduccion() {
   marcarToggleProduccion(r);
   if (r.vista === 'detalle') cargarDetalleProduccion(r.id, { abrirPlu: r.plu || null });
   else if (r.vista === 'recetas') montarRecetasProd(); // precios_prod_recetas.js: master-detail Recetas | Códigos
-  else if (r.vista === 'global') montarGlobalProd(); // precios_prod_global.js: grilla de Presentaciones de ambas clases
   else if (r.vista === 'envasado' || r.vista === 'envasadoNuevo') montarEnvasadoProd({ nuevo: r.vista === 'envasadoNuevo' }); // precios_prod_envasado.js: familia › variedad › Granel | Códigos
   else cargarListado('produccion'); // precios_listados.js: precios de Producción con el esquema por canal (filtra por prodClase)
 }
