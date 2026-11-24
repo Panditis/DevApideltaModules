@@ -138,42 +138,31 @@ test('lista: filtro y motivo de advertencia', () => {
   assert.strictEqual(lista.motivoAdvertenciaProducto({}, est), '2 variedades sin códigos · 2 recetas incompletas');
 });
 
-test('grilla: parseo de insumo y de "Otros"', () => {
-  assert.deepStrictEqual(grilla.prcParseInsumo('123'), { plu: '123', cantidad: 1 });
-  assert.deepStrictEqual(grilla.prcParseInsumo(' 123 × 2,5 '), { plu: '123', cantidad: 2.5 });
-  assert.strictEqual(grilla.prcParseInsumo(''), null);
-  assert.ok(grilla.prcParseInsumo('abc').error);
-  assert.ok(grilla.prcParseInsumo('12x0').error);
-  assert.deepStrictEqual(grilla.prcParseOtros('1, 2x3; '), [{ plu: '1', cantidad: 1 }, { plu: '2', cantidad: 3 }]);
-  assert.ok(grilla.prcParseOtros('1, zz').error);
-});
-
-test('grilla: código API → fila (roles a columnas, rol repetido a Otros, Sin SIGA)', () => {
-  const f = grilla.prcFilaDeCodigo({ plu: '7001', kgPorUnidad: 0.5, minutosPorUnidad: 2, insumos: [
-    { plu: '1', cantidad: 1, rol: 'envase' }, { plu: '2', cantidad: 2, rol: 'envase' }, { plu: '3', cantidad: 1, rol: 'etiqueta' }, { plu: '4', cantidad: 1.5, rol: null },
+test('grilla: código API → fila (insumos tal cual, Sin SIGA)', () => {
+  const f = grilla.prcFilaDeCodigo({ plu: '7001', kgPorUnidad: 0.5, validado: true, insumos: [
+    { plu: 1, cantidad: 1, rol: 'envase' }, { plu: '4', cantidad: 1.5, rol: null },
   ] }, 'Pepas 500', 120);
-  assert.deepStrictEqual([f.plu, f.kg, f.min, f.env, f.tapa, f.etq, f.otros, f.costo, f.estado.t], ['7001', '0,5', '2', '1', '', '3', '2×2, 4×1,5', 120, 'ok']);
+  assert.deepStrictEqual([f.plu, f.kg, f.costo, f.estado.t, f.validado], ['7001', '0,5', 120, 'ok', true]);
+  assert.deepStrictEqual(f.ins, [{ plu: '1', cantidad: 1, rol: 'envase' }, { plu: '4', cantidad: 1.5 }]);
   const s = grilla.prcFilaDeCodigo({ plu: 'n-1', sinSiga: true, kgPorUnidad: 1 });
   assert.deepStrictEqual([s.sinSiga, s.estado], [true, { t: 'sin', m: 'Sin SIGA' }]);
 });
 
-test('grilla: armado del lote omite Sin SIGA, guarda índices y valida en cliente', () => {
+test('grilla: armado del lote omite Sin SIGA, guarda índices, manda insumos tildados y no manda minutos', () => {
   const filas = [
-    grilla.prcNuevaFila({ plu: '7001', kg: '0,5', env: '1', otros: '9×2', min: '' }),
+    grilla.prcNuevaFila({ plu: '7001', kg: '0,5', ins: [{ plu: '1', cantidad: 1, rol: 'envase' }, { plu: '9', cantidad: 2 }] }),
     grilla.prcNuevaFila({ plu: 'n-1', kg: '1', sinSiga: true }),
-    grilla.prcNuevaFila({ plu: '7002', kg: '1', min: '3' }),
+    grilla.prcNuevaFila({ plu: '7002', kg: '1' }),
   ];
   const r = grilla.prcArmarLote(filas);
   assert.deepStrictEqual(r.errores, []);
   assert.deepStrictEqual(r.indices, [0, 2]);
   assert.deepStrictEqual(r.codigos, [
     { plu: '7001', kgPorUnidad: 0.5, insumos: [{ plu: '1', cantidad: 1, rol: 'envase' }, { plu: '9', cantidad: 2 }] },
-    { plu: '7002', kgPorUnidad: 1, minutosPorUnidad: 3 },
+    { plu: '7002', kgPorUnidad: 1 },
   ]);
-  const mal = grilla.prcArmarLote([
-    grilla.prcNuevaFila({ plu: '', kg: '0' }), grilla.prcNuevaFila({ plu: '5', kg: '1', env: '8', otros: '8' }), grilla.prcNuevaFila({ plu: '5', kg: '1', min: '-1' }),
-  ]);
-  assert.deepStrictEqual(mal.errores.map(e => [e.i, e.campo]), [[0, 'plu'], [0, 'kg'], [1, 'otros'], [2, 'plu'], [2, 'min']]);
+  const mal = grilla.prcArmarLote([grilla.prcNuevaFila({ plu: '', kg: '0' }), grilla.prcNuevaFila({ plu: '5', kg: '1' }), grilla.prcNuevaFila({ plu: '5', kg: '1' })]);
+  assert.deepStrictEqual(mal.errores.map(e => [e.i, e.campo]), [[0, 'plu'], [0, 'kg'], [2, 'plu']]);
 });
 
 test('grilla: errores[{fila}] del server se ubican por indices (saltea Sin SIGA) y en su columna', () => {
@@ -183,16 +172,13 @@ test('grilla: errores[{fila}] del server se ubican por indices (saltea Sin SIGA)
   assert.strictEqual(indices[1], 2); // errores[{fila:1}] → tercera fila de la grilla
   assert.strictEqual(grilla.prcCampoDeError('plu: no existe en SIGA'), 'plu');
   assert.strictEqual(grilla.prcCampoDeError('kgPorUnidad: tiene que ser > 0'), 'kg');
-  assert.strictEqual(grilla.prcCampoDeError('minutosPorUnidad: inválido'), 'min');
-  assert.strictEqual(grilla.prcCampoDeError('insumos[0].plu: no existe'), 'otros');
+  assert.strictEqual(grilla.prcCampoDeError('insumos[0].plu: no existe'), 'ins');
   assert.strictEqual(grilla.prcCampoDeError(undefined), 'plu');
 });
 
-test('grilla: pegado de Excel acepta TSV con CRLF, ignora líneas vacías y rechaza con número de línea', () => {
-  const r = grilla.prcParsearPegado('7001\t0,5\t1\t\t3\t9x2\r\n\r\nabc\t1\n7002\t0\n7003\t1\tzz\n7004\t2');
-  assert.deepStrictEqual(r.filas, [
-    { plu: '7001', kg: '0,5', env: '1', tapa: '', etq: '3', otros: '9x2' }, { plu: '7004', kg: '2', env: '', tapa: '', etq: '', otros: '' },
-  ]);
+test('grilla: pegado de Excel (Código y Peso) acepta TSV con CRLF, ignora vacías y rechaza con número de línea', () => {
+  const r = grilla.prcParsearPegado('7001\t0,5\t1\r\n\r\nabc\t1\n7002\t0\n7003\t\n7004\t2');
+  assert.deepStrictEqual(r.filas, [{ plu: '7001', kg: '0,5' }, { plu: '7004', kg: '2' }]);
   assert.deepStrictEqual(r.rechazos.map(x => x.linea), [3, 4, 5]);
   assert.deepStrictEqual(grilla.prcParsearPegado(''), { filas: [], rechazos: [] });
 });

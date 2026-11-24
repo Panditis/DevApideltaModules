@@ -22,7 +22,7 @@ const preBotonMenu = (tipo, datos, etiqueta) => `<button type="button" class="pr
 function htmlNodoFamilia(f, abierta, sel) {
   const t = preTotales(f), nombre = preNombreFamilia(f.familia);
   const vars = abierta ? `<div role="group">${f.variedades.map(v => `<div class="prr-fam"><button type="button" role="treeitem" class="prr-nodo prr-var" data-id="${esc(v.id)}" aria-current="${v.id === prr.id}">
-      ${esc(v.nombre)}${preMarca(preMotivoVariedad(v))}<span class="n" title="Códigos">${v.plus || 0}</span></button>
+      ${esc(v.nombre)}${htmlPuntoFalta(preMotivosVariedad(v, v.id === prr.id ? prr.det : null))}<span class="n" title="Códigos">${v.plus || 0}</span></button>
       ${preBotonMenu('var', `data-id="${esc(v.id)}"`, `Acciones de la variedad ${v.nombre}`)}</div>`).join('')}</div>` : '';
   return `<div role="none"><div class="prr-fam"><button type="button" role="treeitem" class="prr-nodo" data-fam="${esc(f.familia)}" aria-expanded="${abierta}" aria-current="${sel && !prr.id}">
     ${PRE_CARET}<span class="${abierta ? 'font-bold' : ''}">${esc(nombre)}</span>${preMarca(preMotivoFamilia(f))}<span class="n" title="Variedades">${t.variedades}</span></button>
@@ -189,13 +189,13 @@ async function preBorrarVariedad(id) {
 }
 
 // ── Panel de la familia elegida ─────────────────────────────────────────────────
-function htmlFamiliaEnv(f) {
+function htmlFamiliaEnv(f, conCab = true) {
   const t = preTotales(f), nombre = preNombreFamilia(f.familia);
   const costo = f.familia === '' ? '' : `<label>Costo por kg de la familia ($)<input class="prr-in num" style="width:10rem" id="preCostoFam" inputmode="decimal" value="${esc(f.costoKg != null ? prrTxt(f.costoKg) : '')}" placeholder="usa el granel"></label>
       <button type="button" class="${btnPrim}" id="preCostoFamOk">Guardar costo</button>`;
   const filas = f.variedades.map(v => `<tr><td><button type="button" class="prr-lk" data-abrir="${esc(v.id)}">${esc(v.nombre)}</button></td><td class="tabular-nums">${esc(v.granelPlu)}</td>
       <td class="num">${v.plus || 0}</td><td>${preMarca(preMotivoVariedad(v))}</td></tr>`).join('');
-  return `<div class="prr-der-cab"><h2>${esc(nombre)}</h2><span class="text-sm text-gris">${t.variedades} variedad${t.variedades === 1 ? '' : 'es'} · ${t.plus} código${t.plus === 1 ? '' : 's'}</span></div>
+  return `${conCab ? `<div class="prr-der-cab"><h2>${esc(nombre)}</h2><span class="text-sm text-gris">${t.variedades} variedad${t.variedades === 1 ? '' : 'es'} · ${t.plus} código${t.plus === 1 ? '' : 's'}</span></div>` : ''}
     <div class="prr-caja" data-familia="${esc(f.familia)}">
       <div class="prr-campos">${costo}<span class="text-sm text-gris" style="max-width:26rem">${f.familia === '' ? 'Estas variedades no tienen familia: renombrá el grupo para asignarles una.' : 'Un solo $/kg de materia prima para el granel de todas las variedades. Vacío: cada código usa el costo de su granel.'}</span></div>
       <div class="prr-barra"><button type="button" class="${btnCls}" id="preFamNueva">+ Variedad</button><button type="button" class="${btnCls}" id="preFamRen">Renombrar</button>

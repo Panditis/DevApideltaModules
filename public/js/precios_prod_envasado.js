@@ -9,7 +9,7 @@
 //   GET/PUT productos/:id/codigos (lote de la variedad, sin recetaId) · DELETE productos/:id · GET envasado/precarga/:plu
 // Entrada: rutearProduccion() → montarEnvasadoProd() para #produccion/envasado (y el detalle de una variedad envasada).
 
-const pre = { arbol: null, errorArbol: null, q: '', abiertas: new Set(), fam: null, abrirVariedad: null };
+const pre = { arbol: null, errorArbol: null, q: '', abiertas: new Set(), fam: null, famSub: 'general', abrirVariedad: null };
 const PRE_TAB = 'env'; // clave de la grilla de códigos en prr.grids (una sola variedad abierta a la vez)
 const preClave = s => String(s || '').trim().toLowerCase(); // misma comparación que el server (claveTexto)
 const PRE_MSG_SIN_FAMILIA = 'Sin familia';
@@ -18,6 +18,11 @@ const preNombreFamilia = f => f || PRE_MSG_SIN_FAMILIA;
 // ── Helpers puros (test/precios_prod_envasado_ui.test.js) ────────────────────────
 // Familia ⚠: alguna variedad sin códigos. Variedad ⚠: sin códigos. Devuelve el motivo ('' = sin advertencia).
 const preMotivoVariedad = v => (v && !v.plus ? 'Sin códigos cargados' : '');
+// Motivos del punto ● de una variedad: sin códigos (árbol) y, si es la abierta, lo que dice su detalle (motivosFalta de precios_prod_recetas.js).
+function preMotivosVariedad(v, det = null) {
+  if (!v || !v.plus) return ['Sin códigos'];
+  return det ? motivosFalta(codigosDeDetalle(det)) : [];
+}
 function preMotivoFamilia(f) {
   const sin = ((f && f.variedades) || []).filter(v => !v.plus).length;
   return sin ? `${sin} variedad${sin === 1 ? '' : 'es'} sin códigos` : '';
@@ -78,7 +83,7 @@ async function montarEnvasadoProd({ nuevo = false } = {}) {
   prrEstilos(); preEstilos();
   if (prr.clase !== 'envasado') { prr.id = null; prr.det = null; prr.eds = {}; prr.grids = {}; prr.tab = null; pre.fam = null; }
   prr.clase = 'envasado'; prr.tab = PRE_TAB;
-  prr.sub = prrLeerSub() === 'codigos' ? 'codigos' : 'granel';
+  prr.sub = ['codigos', 'insumos'].includes(prrLeerSub()) ? prrLeerSub() : 'granel';
   panelProd().innerHTML = `<div class="prr"><nav class="prr-lista" aria-label="Familias y variedades de Envasado" id="prrLista"></nav>
     <section id="prrDer" aria-live="polite"></section></div>`;
   prePintarLista();
@@ -126,7 +131,7 @@ async function preElegirVariedad(id, { sub = null } = {}) {
   prePintarDer();
 }
 async function preElegirFamilia(clave) {
-  if (prr.id) {
+  if (prr.id || prrHaySucio()) {
     if (!(await preDescartarSiSucio())) return;
     prr.id = null; prr.det = null; prr.eds = {}; prr.grids = {};
   }
@@ -155,10 +160,32 @@ async function preRecargar() {
 }
 
 // ── Panel derecho ───────────────────────────────────────────────────────────────
+// Familia elegida (sin variedad abierta): pestañas Familia | Insumos y MO. Sin familia elegida, la guía.
+function prePintarFamilia(der) {
+  const fam = pre.fam != null ? preFamiliaDe(pre.arbol, pre.fam) : null;
+  if (!fam) { der.innerHTML = '<div class="prr-caja prr-vacio">Elegí una variedad de la lista para ver su granel y sus códigos, o una familia para editar su costo por kg y sus insumos.</div>'; return; }
+  const sub = pre.famSub === 'insumos' ? 'insumos' : 'general';
+  const tab = (k, txt) => `<button type="button" role="tab" class="cfg-tab" id="prrF-${k}" data-fsub="${k}" aria-selected="${k === sub}" tabindex="${k === sub ? 0 : -1}">${txt}</button>`;
+  der.innerHTML = `<div class="prr-der-cab"><h2>${esc(preNombreFamilia(fam.familia))}</h2></div>
+    <div class="prr-tabs prr-sub" role="tablist" aria-label="Familia o insumos de la familia" id="prrFSubs">${tab('general', 'Familia')}${tab('insumos', 'Insumos y MO')}</div>
+    <div id="prrPanel" role="tabpanel" aria-labelledby="prrF-${sub}"></div>`;
+  const ir = k => { pre.famSub = k; prePintarDer(); $prr('prrF-' + k).focus(); };
+  const subs = $prr('prrFSubs');
+  subs.addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (b) ir(b.dataset.fsub); });
+  subs.addEventListener('keydown', e => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    ir(e.key === 'Home' ? 'general' : e.key === 'End' ? 'insumos' : (sub === 'general' ? 'insumos' : 'general'));
+  });
+  const panel = $prr('prrPanel');
+  if (sub === 'general') { panel.innerHTML = htmlFamiliaEnv(fam, false); conectarFamiliaEnv(); } // precios_prod_env_arbol.js
+  else { const ctx = piCtxActual(); panel.innerHTML = htmlInsumos(ctx); conectarInsumos(ctx); } // precios_prod_insumos.js
+}
+
 function prePintarDer() {
   const der = $prr('prrDer');
   if (!der) return;
-  if (!prr.id) { der.innerHTML = pre.fam != null && preFamiliaDe(pre.arbol, pre.fam) ? htmlFamiliaEnv(preFamiliaDe(pre.arbol, pre.fam)) : '<div class="prr-caja prr-vacio">Elegí una variedad de la lista para ver su granel y sus códigos, o una familia para editar su costo por kg.</div>'; conectarFamiliaEnv(); return; }
+  if (!prr.id) { prePintarFamilia(der); return; }
   if (prr.cargandoDet && !prr.det) { der.innerHTML = '<div class="prr-caja prr-vacio"><span class="spin"></span> Cargando variedad…</div>'; return; }
   if (prr.errorDet) { der.innerHTML = `<div class="prr-caja prr-vacio"><p class="text-crit mb-2">No se pudo cargar: ${esc(prr.errorDet)}</p><button type="button" class="${btnCls}" id="prrReintentar">Reintentar</button></div>`; $prr('prrReintentar').onclick = async () => { await preCargarDet(); prePintarDer(); }; return; }
   if (!prr.det) return;
@@ -175,10 +202,10 @@ function prePintarDer() {
 function htmlSubTabsEnv(nPlus) {
   const g = prr.grids[PRE_TAB], n = g && g.filas ? g.filas.length : nPlus;
   const sub = (k, txt) => `<button type="button" role="tab" class="cfg-tab" id="prrS-${k}" data-sub="${k}" aria-selected="${k === prr.sub}" tabindex="${k === prr.sub ? 0 : -1}">${txt}</button>`;
-  return `<div class="prr-tabs prr-sub" role="tablist" aria-label="Granel o códigos de la variedad" id="prrSubs">${sub('granel', 'Granel')}${sub('codigos', `Códigos (<span id="prrNCod">${n}</span>)`)}</div>`;
+  return `<div class="prr-tabs prr-sub" role="tablist" aria-label="Códigos, insumos o granel de la variedad" id="prrSubs">${sub('codigos', `Códigos (<span id="prrNCod">${n}</span>)`)}${sub('insumos', 'Insumos')}${sub('granel', 'Granel')}</div>`;
 }
 function conectarSubTabsEnv() {
-  const subs = $prr('prrSubs'), ks = ['granel', 'codigos'];
+  const subs = $prr('prrSubs'), ks = ['codigos', 'insumos', 'granel'];
   const ir = k => { prr.sub = k; prrGuardarSub(k); prePintarDer(); $prr('prrS-' + k).focus(); };
   subs.addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (b) ir(b.dataset.sub); });
   subs.addEventListener('keydown', e => {
@@ -191,7 +218,7 @@ function conectarSubTabsEnv() {
 }
 // "Cambios sin guardar" en las sub-pestañas sin repintar (no pierde el foco del campo).
 function preMarcarSucio() {
-  const sucio = { granel: prr.eds.granel && prr.eds.granel.sucio, codigos: prr.grids[PRE_TAB] && prr.grids[PRE_TAB].sucio };
+  const sucio = { granel: prr.eds.granel && prr.eds.granel.sucio, codigos: prr.grids[PRE_TAB] && prr.grids[PRE_TAB].sucio, insumos: prr.eds['ins:env'] && prr.eds['ins:env'].sucio };
   document.querySelectorAll('#prrSubs [role=tab]').forEach(b => {
     if (sucio[b.dataset.sub]) { b.setAttribute('data-sucio', ''); b.title = 'Cambios sin guardar'; } else { b.removeAttribute('data-sucio'); b.removeAttribute('title'); }
   });
@@ -200,9 +227,10 @@ function prePintarPanel() {
   const panel = $prr('prrPanel');
   if (!panel || !prr.det) return;
   if (prr.sub === 'granel') { panel.innerHTML = htmlGranelEnv(); conectarGranelEnv(); } // precios_prod_granel.js
+  else if (prr.sub === 'insumos') { const ctx = piCtxActual(); panel.innerHTML = htmlInsumos(ctx); conectarInsumos(ctx); } // precios_prod_insumos.js
   else { panel.innerHTML = htmlGrillaCodigos(PRE_TAB); conectarGrillaCodigos(PRE_TAB); } // precios_prod_codigos_grilla.js
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { preMotivoVariedad, preMotivoFamilia, preFiltrarArbol, preTotales, preFamiliaDe, preVariedadDe, preTextoBorrado, preParseCostoFamilia, preClave };
+  module.exports = { preMotivosVariedad, preMotivoVariedad, preMotivoFamilia, preFiltrarArbol, preTotales, preFamiliaDe, preVariedadDe, preTextoBorrado, preParseCostoFamilia, preClave };
 }

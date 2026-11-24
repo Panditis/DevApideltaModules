@@ -19,13 +19,16 @@ function motivoAdvertenciaProducto(p, est = null) {
   return '';
 }
 
+// Punto ● de "le falta algo" (motivos de motivosFalta); sin motivos no pinta nada. El texto va para lectores de pantalla y tooltip.
+const htmlPuntoFalta = motivos => (motivos && motivos.length ? `<span class="prr-punto" title="${esc(motivos.join(' · '))}" aria-hidden="false"><span aria-hidden="true">●</span><span class="sr-only">Falta algo: ${esc(motivos.join(', '))}</span></span>` : '');
+
 function htmlNodoProducto(p, abierto) {
   const est = abierto && prr.det ? estructuraProducto(prr.det) : null;
   const motivo = motivoAdvertenciaProducto(p, est);
   const marca = motivo ? `<span class="prr-warn" title="${esc(motivo)}">${prrIcono('warn')}<span class="sr-only">${esc(motivo)}</span></span>` : '';
-  const hijos = est ? `<div role="group">${[{ id: est.baseId, nombre: 'Base', falta: est.baseIncompleta, n: null }, ...est.variantes.map(v => ({ id: v.id, nombre: v.nombre, falta: v.falta, n: v.codigos }))]
+  const hijos = est ? `<div role="group">${[{ id: est.baseId, nombre: 'Base', motivos: est.baseIncompleta ? ['Receta incompleta'] : [], n: null }, ...est.variantes.map(v => ({ id: v.id, nombre: v.nombre, motivos: v.motivos, n: v.codigos }))]
     .filter(h => h.id).map(h => `<button type="button" role="treeitem" class="prr-nodo prr-var" data-id="${esc(p.id)}" data-tab="${esc(h.id)}" aria-current="${prr.tab === h.id}">
-      ${esc(h.nombre)}${h.falta ? `<span class="prr-warn" title="Falta código o receta incompleta">${prrIcono('warn')}<span class="sr-only">incompleto</span></span>` : ''}${h.n != null ? `<span class="n">${h.n}</span>` : ''}</button>`).join('')}</div>` : '';
+      ${esc(h.nombre)}${htmlPuntoFalta(h.motivos)}${h.n != null ? `<span class="n" title="Códigos">${h.n}</span>` : ''}</button>`).join('')}</div>` : '';
   return `<div role="none"><button type="button" role="treeitem" class="prr-nodo" data-id="${esc(p.id)}" aria-expanded="${abierto}" aria-current="${abierto && !est}">
     <span class="${abierto ? 'font-bold' : ''}">${esc(p.nombre)}</span>${marca}<span class="n" title="Presentaciones">${p.presentaciones || 0}</span></button>${hijos}</div>`;
 }

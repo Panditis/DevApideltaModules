@@ -13,15 +13,28 @@ const CLAVE_SUB_RECETAS = 'precios.produccion.recetas.sub';
 const $prr = id => document.getElementById(id);
 
 // ── Helpers puros ───────────────────────────────────────────────────────────────
+// Códigos de un producto (los de una receta si se pasa recetaId; en Envasado, todos) con lo que hace falta para el punto ● del árbol.
+function codigosDeDetalle(det, recetaId) {
+  const pres = ((det && det.definicion) || {}).presentaciones || {}, costeadas = (det && det.presentaciones) || {};
+  return Object.entries(pres).filter(([, p]) => recetaId === undefined || p.recetaId === recetaId).map(([plu, p]) => ({
+    plu, sinSiga: /^n-/.test(plu), faltantes: ((costeadas[plu] || {}).faltantes || []).length, sinInsumos: Array.isArray(p.insumos) && p.insumos.length === 0,
+  }));
+}
+// Regla del punto ●: motivos por los que a una variedad le falta algo ([] = completa). Pura.
+function motivosFalta(codigos, recetaIncompleta = false) {
+  const cuenta = (k, txt) => { const n = codigos.filter(k).length; return n ? `${n} código${n === 1 ? '' : 's'} ${txt}` : ''; };
+  return [codigos.length ? '' : 'Sin códigos', cuenta(c => c.sinSiga, 'sin SIGA'), cuenta(c => c.sinInsumos, 'sin insumos'),
+    cuenta(c => c.faltantes > 0, 'con costo incompleto'), recetaIncompleta ? 'Receta incompleta' : ''].filter(Boolean);
+}
 // Estructura del producto abierto: base, variedades con su cantidad de códigos y marca de "falta algo".
 function estructuraProducto(det) {
   const def = (det && det.definicion) || {};
-  const rs = def.recetas || {}, pres = Object.values(def.presentaciones || {}), costeadas = (det && det.recetas) || {};
+  const rs = def.recetas || {}, costeadas = (det && det.recetas) || {};
   const faltan = id => ((costeadas[id] || {}).faltantes || []).length > 0;
   const baseId = Object.keys(rs).find(id => !rs[id].varianteDe) || null;
   const variantes = Object.keys(rs).filter(id => rs[id].varianteDe).map(id => {
-    const codigos = pres.filter(p => p.recetaId === id).length;
-    return { id, nombre: rs[id].nombre || id, codigos, falta: codigos === 0 || faltan(id), sinCodigos: codigos === 0, recetaIncompleta: faltan(id) };
+    const cods = codigosDeDetalle(det, id), motivos = motivosFalta(cods, faltan(id));
+    return { id, nombre: rs[id].nombre || id, codigos: cods.length, motivos, falta: motivos.length > 0, sinCodigos: cods.length === 0, recetaIncompleta: faltan(id) };
   });
   return { baseId, baseTab: baseId || 'base', baseNombre: baseId ? rs[baseId].nombre : null, baseIncompleta: baseId ? faltan(baseId) : false, variantes };
 }
@@ -39,6 +52,10 @@ function costosDeDetalle(det) {
   }));
   return m;
 }
+// Sub-pestañas: Con receta → base: Receta | Variedades | Insumos y MO; variedad: Receta | Códigos | Insumos. Una sub guardada que no
+// aplica al nodo abierto cae a 'receta'.
+const subsDe = esVar => (esVar ? ['receta', 'codigos', 'insumos'] : ['receta', 'variedades', 'insumos']);
+const subValida = (sub, esVar) => (subsDe(esVar).includes(sub) ? sub : 'receta');
 const claveSiguiente = (claves, actual, paso) => claves[(claves.indexOf(actual) + paso + claves.length) % claves.length];
 
 // ── Estilos (propios del master-detail; los tokens de color son los del theme) ───────
@@ -52,6 +69,7 @@ const CSS_PRR = `
 .prr-nodo.prr-var{padding-left:26px;font-size:13px;font-weight:400}
 .prr-nodo.prr-var[aria-current="true"]{font-weight:700}
 .prr-nodo .n{margin-left:auto;font-size:11.5px;color:#5c5f52;font-variant-numeric:tabular-nums}
+.prr-punto{color:#8a5d00;font-size:11px;line-height:1;margin-left:2px}
 .prr-warn{display:inline-flex;align-items:center;gap:3px;color:#8a5d00;font-size:11.5px;font-weight:600;white-space:nowrap}
 .prr .cfg-tab{padding:6px 14px;font-size:13.5px;gap:6px}
 .prr-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
@@ -87,6 +105,7 @@ const CSS_PRR = `
 .prr-lk.peligro{color:#a4262c}
 .prr-lk:focus-visible,.prr-nodo:focus-visible,.prr button:focus-visible,.prr a:focus-visible{outline:2px solid #405936;outline-offset:2px}
 .prr-pie{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid rgba(26,28,24,.1);font-size:12.5px;color:#5c5f52}
+.prr-oh{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#405936;cursor:pointer;padding:6px 12px}.prr-oh input{accent-color:#405936}.prr-oh:focus-within{outline:2px solid #405936;outline-offset:1px;border-radius:6px}.prr-oh-resumen td{font-size:12px;color:#5b6155;font-style:italic;background:#f6f8f3}
 .prr-barra{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid rgba(26,28,24,.1)}
 .prr-aviso{margin:8px 12px;padding:8px 10px;border-radius:8px;font-size:12.5px;background:#fff4ce;color:#5c3f00;border:1px solid #f0dc99}
 .prr-aviso.crit{background:#fde7e9;color:#a4262c;border-color:#f6c6c2}
@@ -105,7 +124,6 @@ const PRR_ICONOS = {
   sin: '<path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" />', chk: '<circle cx="12" cy="12" r="8" stroke-dasharray="4 3" />',
   warn: '<path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" />',
 };
-.prr-oh{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#405936;cursor:pointer;padding:6px 12px}.prr-oh input{accent-color:#405936}.prr-oh:focus-within{outline:2px solid #405936;outline-offset:1px;border-radius:6px}.prr-oh-resumen td{font-size:12px;color:#5b6155;font-style:italic;background:#f6f8f3}
 const prrIcono = (t, px = 14) => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PRR_ICONOS[t]}</svg>`;
 
 // ── API ─────────────────────────────────────────────────────────────────────────
@@ -121,7 +139,9 @@ async function prrPedir(method, url, body) {
 }
 const prrActualizado = () => (prr.det && prr.det.definicion && prr.det.definicion.actualizado) || '';
 const prrHaySucio = () => Object.values(prr.eds).some(e => e.sucio) || Object.values(prr.grids).some(g => g.sucio);
-const prrLeerSub = () => { try { return sessionStorage.getItem(CLAVE_SUB_RECETAS) === 'codigos' ? 'codigos' : 'receta'; } catch { return 'receta'; } };
+const prrSubDe = esVar => subValida(prr.sub, esVar);
+const prrSucioTab = id => !!((prr.eds[id] && prr.eds[id].sucio) || (prr.grids[id] && prr.grids[id].sucio) || (prr.eds['ins:' + id] && prr.eds['ins:' + id].sucio));
+const prrLeerSub = () => { try { const s = sessionStorage.getItem(CLAVE_SUB_RECETAS); return ['codigos', 'variedades', 'insumos'].includes(s) ? s : 'receta'; } catch { return 'receta'; } };
 const prrGuardarSub = s => { try { sessionStorage.setItem(CLAVE_SUB_RECETAS, s); } catch { /* sin storage: no recuerda */ } };
 
 // ── Montaje ─────────────────────────────────────────────────────────────────────
@@ -196,23 +216,24 @@ function prrPintarDerecha() {
       <span class="text-sm text-gris">Costo/kg base: <b class="tabular-nums text-ink">${costoBase != null ? '$ ' + fmtMoney(costoBase) : '—'}</b></span>
       <a class="prr-lk ml-auto" href="#produccion/${esc(encodeURIComponent(prr.id))}" title="Presentaciones, precios y validación del producto">Detalle completo ›</a></div>
     ${htmlTabsProd(est)}
-    ${esVar ? htmlSubTabs(est) : ''}
-    <div id="prrPanel" role="tabpanel" aria-labelledby="${esVar ? 'prrS-' + prr.sub : 'prrT-' + prr.tab}"></div>`;
+    ${htmlSubTabs(est, esVar)}
+    <div id="prrPanel" role="tabpanel" aria-labelledby="prrS-${prrSubDe(esVar)}"></div>`;
   conectarTabsProd(est);
   prrPintarPanel();
 }
 function htmlTabsProd(est) {
-  const sucio = id => (prr.eds[id] && prr.eds[id].sucio) || (prr.grids[id] && prr.grids[id].sucio);
-  const tab = (id, txt) => `<button type="button" role="tab" class="cfg-tab" id="prrT-${esc(id)}" data-tab="${esc(id)}" aria-selected="${id === prr.tab}" tabindex="${id === prr.tab ? 0 : -1}"${sucio(id) ? ' data-sucio title="Cambios sin guardar"' : ''}>${esc(txt)}${est.variantes.find(v => v.id === id && v.falta) ? `<span class="prr-warn" title="Falta código o receta incompleta">${prrIcono('warn')}</span>` : ''}</button>`;
+  const tab = (id, txt) => { const v = est.variantes.find(x => x.id === id && x.falta); return `<button type="button" role="tab" class="cfg-tab" id="prrT-${esc(id)}" data-tab="${esc(id)}" aria-selected="${id === prr.tab}" tabindex="${id === prr.tab ? 0 : -1}"${prrSucioTab(id) ? ' data-sucio title="Cambios sin guardar"' : ''}>${esc(txt)}${v ? `<span class="prr-warn" title="${esc(v.motivos.join(' · '))}">${prrIcono('warn')}</span>` : ''}</button>`; };
   return `<div class="prr-tabs" role="tablist" aria-label="Variantes del producto" id="prrTabs">
     ${tab(est.baseTab, 'Base')}${est.variantes.map(v => tab(v.id, v.nombre)).join('')}
     <button type="button" class="cfg-tab" id="prrNuevaVar" ${est.baseId ? '' : 'disabled'}>+ Variante</button></div>`;
 }
-function htmlSubTabs(est) {
+function htmlSubTabs(est, esVar) {
   const v = est.variantes.find(x => x.id === prr.tab) || { codigos: 0 };
-  const g = prr.grids[prr.tab], n = g && g.filas ? g.filas.length : v.codigos;
-  const sub = (k, txt) => `<button type="button" role="tab" class="cfg-tab" id="prrS-${k}" data-sub="${k}" aria-selected="${k === prr.sub}" tabindex="${k === prr.sub ? 0 : -1}">${txt}</button>`;
-  return `<div class="prr-tabs prr-sub" role="tablist" aria-label="Receta o códigos de la variante" id="prrSubs">${sub('receta', 'Receta')}${sub('codigos', `Códigos (<span id="prrNCod">${n}</span>)`)}</div>`;
+  const g = prr.grids[prr.tab], n = g && g.filas ? g.filas.length : v.codigos, actual = prrSubDe(esVar);
+  const sub = (k, txt) => `<button type="button" role="tab" class="cfg-tab" id="prrS-${k}" data-sub="${k}" aria-selected="${k === actual}" tabindex="${k === actual ? 0 : -1}">${txt}</button>`;
+  const botones = esVar ? [sub('receta', 'Receta'), sub('codigos', `Códigos (<span id="prrNCod">${n}</span>)`), sub('insumos', 'Insumos')]
+    : [sub('receta', 'Receta'), sub('variedades', `Variedades (${est.variantes.length})`), sub('insumos', 'Insumos y MO')];
+  return `<div class="prr-tabs prr-sub" role="tablist" aria-label="${esVar ? 'Receta, códigos o insumos de la variedad' : 'Receta, variedades o insumos del producto'}" id="prrSubs">${botones.join('')}</div>`;
 }
 // Flechas/Home/End entre pestañas (activación automática); el foco queda en la pestaña elegida.
 function conectarTabsProd(est) {
@@ -231,8 +252,7 @@ function conectarTabsProd(est) {
     prrPintarDerecha(); $prr('prrT-' + prr.tab).focus();
   });
   $prr('prrNuevaVar').onclick = prrNuevaVariante;
-  if (!subs) return;
-  const ks = ['receta', 'codigos'];
+  const ks = subsDe(prr.tab !== est.baseTab);
   const ir = k => { prr.sub = k; prrGuardarSub(k); prrPintarDerecha(); $prr('prrS-' + k).focus(); };
   subs.addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (b) ir(b.dataset.sub); });
   subs.addEventListener('keydown', e => {
@@ -246,8 +266,11 @@ function conectarTabsProd(est) {
 function prrMarcarSucio() {
   if (prr.clase === 'envasado') { preMarcarSucio(); return; }
   document.querySelectorAll('#prrTabs [role=tab]').forEach(b => {
-    const id = b.dataset.tab, s = (prr.eds[id] && prr.eds[id].sucio) || (prr.grids[id] && prr.grids[id].sucio);
-    if (s) b.setAttribute('data-sucio', ''); else b.removeAttribute('data-sucio');
+    if (prrSucioTab(b.dataset.tab)) b.setAttribute('data-sucio', ''); else b.removeAttribute('data-sucio');
+  });
+  const t = prr.tab, sucioSub = { receta: prr.eds[t] && prr.eds[t].sucio, codigos: prr.grids[t] && prr.grids[t].sucio, insumos: prr.eds['ins:' + t] && prr.eds['ins:' + t].sucio };
+  document.querySelectorAll('#prrSubs [role=tab]').forEach(b => {
+    if (sucioSub[b.dataset.sub]) { b.setAttribute('data-sucio', ''); b.title = 'Cambios sin guardar'; } else { b.removeAttribute('data-sucio'); b.removeAttribute('title'); }
   });
 }
 function prrPintarPanel() {
@@ -255,7 +278,10 @@ function prrPintarPanel() {
   const panel = $prr('prrPanel');
   if (!panel || !prr.det) return;
   const est = estructuraProducto(prr.det);
-  if (prr.tab === est.baseTab || prr.sub === 'receta') { panel.innerHTML = htmlEditorReceta(prr.tab); conectarEditorReceta(prr.tab); } // precios_prod_receta_editor.js
+  const sub = prrSubDe(prr.tab !== est.baseTab);
+  if (sub === 'receta') { panel.innerHTML = htmlEditorReceta(prr.tab); conectarEditorReceta(prr.tab); } // precios_prod_receta_editor.js
+  else if (sub === 'variedades') { panel.innerHTML = htmlVariedadesTabla(); conectarVariedadesTabla(); } // precios_prod_variedades_tabla.js
+  else if (sub === 'insumos') { const ctx = piCtxActual(); panel.innerHTML = htmlInsumos(ctx); conectarInsumos(ctx); } // precios_prod_insumos.js
   else { panel.innerHTML = htmlGrillaCodigos(prr.tab); conectarGrillaCodigos(prr.tab); } // precios_prod_codigos_grilla.js
 }
 
@@ -273,5 +299,5 @@ async function prrNuevaVariante() {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { estructuraProducto, presentacionesQueUsan, costosDeDetalle, claveSiguiente, prrPedir, PRR_MSG_RED };
+  module.exports = { codigosDeDetalle, motivosFalta, subsDe, subValida, estructuraProducto, presentacionesQueUsan, costosDeDetalle, claveSiguiente, prrPedir, PRR_MSG_RED };
 }

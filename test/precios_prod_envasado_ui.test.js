@@ -85,9 +85,9 @@ test('precarga de SIGA: peso del granel y resto de la fórmula en "Otros" (sin g
   assert.deepStrictEqual(grilla.prcDesdePrecarga({ kgPorUnidad: null, componentes: [], mensaje: 'Sin fórmula' }, '7067', '9001'), { kg: '', otros: '', aviso: 'Sin fórmula' });
 });
 
-test('grilla de Envasado: lote con rol por insumo y minutos', () => {
-  const filas = [grilla.prcNuevaFila({ plu: '9001', kg: '0,5', env: '6334', tapa: '6335×2', otros: '1', min: '1,5' })];
+test('grilla de Envasado: lote con insumos tildados (rol del catálogo) y sin minutos', () => {
+  const filas = [grilla.prcNuevaFila({ plu: '9001', kg: '0,5', ins: [{ plu: '6334', cantidad: 1, rol: 'envase' }, { plu: '6335', cantidad: 2, rol: 'tapa' }, { plu: '1', cantidad: 1 }] })];
   const { codigos, errores } = grilla.prcArmarLote(filas);
   assert.deepStrictEqual(errores, []);
-  assert.deepStrictEqual(codigos, [{ plu: '9001', kgPorUnidad: 0.5, insumos: [{ plu: '6334', cantidad: 1, rol: 'envase' }, { plu: '6335', cantidad: 2, rol: 'tapa' }, { plu: '1', cantidad: 1 }], minutosPorUnidad: 1.5 }]);
+  assert.deepStrictEqual(codigos, [{ plu: '9001', kgPorUnidad: 0.5, insumos: [{ plu: '6334', cantidad: 1, rol: 'envase' }, { plu: '6335', cantidad: 2, rol: 'tapa' }, { plu: '1', cantidad: 1 }] }]);
 });
