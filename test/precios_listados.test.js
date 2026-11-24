@@ -321,7 +321,7 @@ test('badgeFaltanteCosto: PLU de bolsa → "sin costo: PLU 900", "_bobina" → "
   const vm = require('node:vm');
   const { esc, ordenarCon } = require('../public/js/precios_comun.js');
   const ctx = vm.createContext({ esc, ordenarCon, fmtSug: String, PreciosEsquema: require('../lib/precios_esquema') });
-  vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/js/precios_listados.js'), 'utf8'), ctx);
+  for (const f of ['precios_listados_prod.js', 'precios_listados.js']) vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/js', f), 'utf8'), ctx);
   const badge = p => vm.runInContext(`badgeFaltanteCosto(${JSON.stringify(p)})`, ctx);
   // Act / Assert
   assert.match(badge({ faltantesCosto: ['900'] }), />sin costo: PLU 900</);
@@ -511,7 +511,7 @@ function ctxLst({ filasNuevas, falla }) {
       pedidos.push(url); return Promise.resolve({ json: () => Promise.resolve(falla ? { error: 'boom' } : { filas: filasNuevas }) }); } });
   ctx.self = ctx;
   vmLst.runInContext(fsLst.readFileSync(pathLst.join(base, 'lib/precios_esquema.js'), 'utf8'), ctx);
-  for (const f of ['precios_comun.js', 'precios_listados.js']) vmLst.runInContext(fsLst.readFileSync(pathLst.join(base, 'public/js', f), 'utf8'), ctx);
+  for (const f of ['precios_comun.js', 'precios_listados_prod.js', 'precios_listados.js']) vmLst.runInContext(fsLst.readFileSync(pathLst.join(base, 'public/js', f), 'utf8'), ctx);
   ctx.API_FR = '/x';
   ctx.renderListado = t => pintados.push(t);
   return { ctx, pedidos, pintados, correr: s => vmLst.runInContext(s, ctx) };
@@ -575,7 +575,7 @@ test('aviso de exportación: omitidosMayorista > 0 → texto aparte con la canti
     const ctx = vmLst.createContext({ console, fetch: () => Promise.resolve({ json: () => Promise.resolve({}) }), document: { getElementById: () => d, createElement: () => d, body: { appendChild() {} }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} } });
     ctx.self = ctx;
     vmLst.runInContext(fsLst.readFileSync(pathLst.join(__dirname, '..', 'lib/precios_esquema.js'), 'utf8'), ctx);
-    for (const f of ['precios_comun.js', 'precios_listados.js']) vmLst.runInContext(fsLst.readFileSync(pathLst.join(__dirname, '..', 'public/js', f), 'utf8'), ctx);
+    for (const f of ['precios_comun.js', 'precios_listados_prod.js', 'precios_listados.js']) vmLst.runInContext(fsLst.readFileSync(pathLst.join(__dirname, '..', 'public/js', f), 'utf8'), ctx);
     vmLst.runInContext(`dialogoExport([{ lista: 'minorista', etiqueta: 'Minorista', filas: 2 }], () => {}, ${omitidos}, ${omitidosMay})`, ctx);
     return d.innerHTML;
   };

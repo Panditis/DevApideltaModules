@@ -3,7 +3,7 @@
 // chequeo del PLU siguen siendo los de la grilla). Puras testeadas en test/precios_prod_codigos_env.test.js.
 // Contrato (todo bajo /api/precios/produccion, spec 2026-11-24-envasado-simple):
 //   GET/PUT productos/:id/codigos → codigos:[{ plu, sinSiga, nombre, kgPorUnidad, granelPlu, granelNombre, envase|null, tapa|null,
-//     extras:[{plu,nombre,cantidad}], minutosPorUnidad|null }]; el PUT manda { plu, kgPorUnidad, granelPlu, envase?, tapa?, extras?, minutosPorUnidad? }
+//     extras:[{plu,nombre,cantidad}], minutosPorUnidad|null, mayorista:'pack'|'bulto'|null }]; el PUT manda { plu, kgPorUnidad, granelPlu, envase?, tapa?, extras?, minutosPorUnidad?, mayorista? }
 //   GET envasado/precarga/:plu → { propuesta:{ granelPlu, granelNombre, kgPorUnidad, envase, tapa, extras } } (sólo lee; 503 = SIGA caído)
 // Fila: { plu, kg, granel:{plu,nombre}|null, envase|tapa:{plu,nombre,cantidad}|null, extras:[…], min, prop:{kg,granel,envase,tapa,extras:[plu]} }.
 
@@ -21,7 +21,7 @@ const prcEnvItem = (x, conCant) => (x && x.plu != null ? { plu: String(x.plu), n
 // Código de la API → fila de la grilla.
 function prcEnvFilaDeCodigo(c, nombreSiga = null, costo = null) {
   return prcNuevaFila({
-    plu: c.plu, nombre: nombreSiga || c.nombre || null, kg: prrTxt(c.kgPorUnidad), costo, sinSiga: !!c.sinSiga, validado: !!c.validado,
+    plu: c.plu, nombre: nombreSiga || c.nombre || null, kg: prrTxt(c.kgPorUnidad), costo, sinSiga: !!c.sinSiga, validado: !!c.validado, mayorista: prcMayoristaTipo(c.mayorista),
     granel: c.granelPlu ? { plu: String(c.granelPlu), nombre: c.granelNombre || null } : null,
     envase: prcEnvItem(c.envase, true), tapa: prcEnvItem(c.tapa, true), extras: (c.extras || []).map(x => prcEnvItem(x, true)), min: prrTxt(c.minutosPorUnidad),
     estado: c.sinSiga ? { t: 'sin', m: 'Sin SIGA' } : { t: 'ok', m: nombreSiga ? 'En SIGA' : '' },
@@ -102,7 +102,7 @@ function prcEnvArmarLote(filas) {
     const min = String(f.min ?? '').trim() === '' ? null : prrNum(f.min);
     if (min != null && !(min >= 0)) err('min', 'Minutos por unidad: número desde 0');
     codigos.push({ plu, kgPorUnidad: kg, granelPlu: f.granel ? f.granel.plu : '', ...(envase ? { envase } : {}), ...(tapa ? { tapa } : {}),
-      ...(extras.length ? { extras } : {}), ...(min > 0 ? { minutosPorUnidad: min } : {}) });
+      ...(extras.length ? { extras } : {}), ...(min > 0 ? { minutosPorUnidad: min } : {}), ...prcMayoristaCuerpo(f) });
     indices.push(i);
   });
   return { codigos, indices, errores };
@@ -189,7 +189,7 @@ function prcEnvCelda(f, slot, n, ant) {
 // Líneas 2 y 3 de la tarjeta de Envasado: materia prima / envase / tapa; extras, MO, Pack y Bulto.
 function prcEnvHtmlLineas(f, n, ant) {
   return `<div class="prct-l2 prct-comp">${['granel', 'envase', 'tapa'].map(s => prcEnvCelda(f, s, n, ant)).join('')}</div>
-    <div class="prct-l3">${prcEnvCelda(f, 'extras', n, ant)}<div class="prct-mo">${prcRot('MO min/u')}${prcInput(f, 'min', { cls: 'num', modo: 'decimal', etiqueta: `Minutos de mano de obra por unidad, tarjeta ${n}`, ph: '0' })}${prcErr(f, 'min')}</div>${prcHtmlPack(f, 'pack')}${prcHtmlPack(f, 'bulto')}</div>`;
+    <div class="prct-l3">${prcEnvCelda(f, 'extras', n, ant)}<div class="prct-mo">${prcRot('MO min/u')}${prcInput(f, 'min', { cls: 'num', modo: 'decimal', etiqueta: `Minutos de mano de obra por unidad, tarjeta ${n}`, ph: '0' })}${prcErr(f, 'min')}</div>${prcHtmlMayorista(f, n)}${prcHtmlPackBloque(f)}</div>`;
 }
 
 // ── Eventos ─────────────────────────────────────────────────────────────────────

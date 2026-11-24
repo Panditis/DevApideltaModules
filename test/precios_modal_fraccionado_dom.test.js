@@ -658,7 +658,7 @@ test('Precio fijo Fraccionado: el {error} del server queda en el mensaje y no se
 
 test('Listado: badge $= en la presentación con precio fijo y en el granel con decisión precio; nada sin precio fijo', () => {
   const dom = crearContexto();
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/precios_listados.js'), 'utf8'), dom.ctx, { filename: 'precios_listados.js' });
+  for (const f of ['precios_listados_prod.js', 'precios_listados.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js', f), 'utf8'), dom.ctx, { filename: f });
   const badge = f => { dom.ctx.__x = f; return dom.correr('badgePrecioFijo(__x)'); };
   const g = granelPf({ conPermiso: false });
   assert.match(badge(g), /\$=/);

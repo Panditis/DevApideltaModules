@@ -1,7 +1,8 @@
 // ── Precios · Producción › Recetas/Envasado: pestaña Códigos (grilla editable por variedad) ─────────────────────────
 // Script clásico después de precios_prod_receta_editor.js, precios_prod_codigos_insumos.js (tildes, puro), _pack.js y _estado.js.
 // Contrato (back):
-//   GET  productos/:id/codigos?recetaId=  → { actualizado, catalogo:[{plu,cantidad,rol,nombre,origen}], minutos, codigos:[{plu,sinSiga,kgPorUnidad,insumos:[{plu,cantidad,rol}]}] }
+//   GET  productos/:id/codigos?recetaId=  → { actualizado, catalogo:[{plu,cantidad,rol,nombre,origen}], minutos, codigos:[{plu,sinSiga,kgPorUnidad,mayorista:'pack'|'bulto'|null,insumos:[{plu,cantidad,rol}]}] }
+//   (el PUT manda mayorista:'pack'|'bulto' solo si está marcado; ausente = no mayorista. Duplicar no copia la marca.)
 //   GET  plu/:plu/chequeo?productoId=&recetaId= → { existe, nombre, duenio }   (503 = SIGA caído)
 //   PUT  productos/:id/codigos {actualizado, recetaId, codigos}  → todo o nada; { error, errores:[{fila,plu,error}] } | 409 | 503
 //   GET  siga/formula/:plu → { componentes:[{plu,nombre,cantidad,unidad}] } · GET/PUT productos/:id/insumos[/variedad] (extras del autocompletado)
@@ -18,11 +19,19 @@ const PRC_PLU = /^\d{1,12}$/;
 let prcSeq = 0;
 
 const prcNuevaFila = (extra = {}) => ({ rid: 'f' + ++prcSeq, plu: '', nombre: null, kg: '', ins: [], sinSiga: false, validado: false,
-  estado: { t: 'ok', m: '' }, err: {}, costo: null, editada: false, granel: null, envase: null, tapa: null, extras: [], min: '', prop: {}, ...extra });
+  estado: { t: 'ok', m: '' }, err: {}, costo: null, editada: false, granel: null, envase: null, tapa: null, extras: [], min: '', prop: {}, mayorista: '', ...extra });
+// Código mayorista (spec 2026-11-24): '' = no; 'pack' | 'bulto' = vende como presentación mayorista de ese tipo. Cualquier otro valor cuenta como no.
+const prcMayoristaTipo = v => (v === 'pack' || v === 'bulto' ? v : '');
+const PRC_TXT_MAYORISTA_SIN_PACK = 'Un código mayorista no usa Pack/Bulto';
+const prcTxtInsigniaMayorista = v => (prcMayoristaTipo(v) ? `Mayorista · ${v === 'pack' ? 'Pack' : 'Bulto'}` : '');
+// Interruptor de la tarjeta → valor nuevo: activar = Bulto por defecto (o el tipo que ya tenía), desactivar = ''.
+const prcMayoristaAlternar = (actual, activo) => (activo ? prcMayoristaTipo(actual) || 'bulto' : '');
+// Campo del PUT codigos: ausente = no mayorista.
+const prcMayoristaCuerpo = f => (prcMayoristaTipo(f.mayorista) ? { mayorista: f.mayorista } : {});
 // Código de la API → fila de la grilla; los insumos quedan tal cual (las tildes se calculan contra el catálogo al pintar).
 function prcFilaDeCodigo(c, nombreSiga = null, costo = null) {
   return prcNuevaFila({ plu: c.plu, nombre: nombreSiga || c.nombre || null, kg: prrTxt(c.kgPorUnidad), ins: (c.insumos || []).map(prciInsumo),
-    sinSiga: !!c.sinSiga, validado: !!c.validado, costo, estado: c.sinSiga ? { t: 'sin', m: 'Sin SIGA' } : { t: 'ok', m: nombreSiga ? 'En SIGA' : '' } });
+    sinSiga: !!c.sinSiga, validado: !!c.validado, mayorista: prcMayoristaTipo(c.mayorista), costo, estado: c.sinSiga ? { t: 'sin', m: 'Sin SIGA' } : { t: 'ok', m: nombreSiga ? 'En SIGA' : '' } });
 }
 // Filas editables → body del PUT + errores de cliente [{ i, campo, error }] (i = índice en `filas`). Las "Sin SIGA" no se mandan.
 function prcArmarLote(filas) {
@@ -37,7 +46,7 @@ function prcArmarLote(filas) {
     const kg = prrNum(f.kg);
     if (!(kg > 0)) err('kg', 'Peso en kg mayor a 0');
     const insumos = (f.ins || []).map(prciInsumo);
-    codigos.push({ plu, kgPorUnidad: kg, ...(insumos.length ? { insumos } : {}) });
+    codigos.push({ plu, kgPorUnidad: kg, ...(insumos.length ? { insumos } : {}), ...prcMayoristaCuerpo(f) });
     indices.push(i);
   });
   return { codigos, indices, errores };
@@ -140,7 +149,7 @@ function prcHtmlLinea1(f, n) {
     <div class="prct-c prct-c-nom">${prcRot('Nombre')}<div class="prct-nom" data-e="nom" title="${esc(f.nombre || '')}">${f.nombre ? esc(f.nombre) : ''}${f.aviso ? ` · ${esc(f.aviso)}` : ''}</div></div>
     <div class="prct-c prct-c-kg">${prcRot('kg')}${prcInputKg(f, lab('Peso en kg'), p.kg ? ' prop' : '')}${prcErr(f, 'kg')}${p.kg ? '<span class="prce-prop">propuesto</span>' : ''}</div>
     <div class="prct-c prct-c-costo">${prcRot('Costo/u')}<span class="prct-costo" data-costo>${prcCostoHtml(f)}</span></div>
-    <div class="prct-c prct-c-est">${prcRot('Estado')}<span class="prct-est" data-e="estado">${prcEstadoCelda(f)}</span></div></div>`;
+    <div class="prct-c prct-c-est">${prcRot('Estado')}<span class="prct-est" data-e="estado">${prcEstadoCelda(f)}</span>${prcHtmlInsigniaMayorista(f)}</div></div>`;
 }
 // Validar (si se puede) y menú ⋯ con Duplicar y Quitar.
 function prcHtmlAcciones(f, n) {
@@ -154,6 +163,18 @@ function prcHtmlInsumos(f, n, cols) {
   const tilde = c => `<label class="prct-tilde${PRC_ROL_PARTE[c.rol] ? ' p-' + PRC_ROL_PARTE[c.rol] : ''}" title="${esc(`${c.nombre || c.plu} (${c.plu}) ${prciDetalle(c)}`)}"><input type="checkbox" data-c="t:${esc(c.plu)}" data-t="${esc(c.plu)}" data-rid="${f.rid}" aria-label="${esc(`${c.nombre || c.plu} ${prciDetalle(c)}, tarjeta ${n}`)}"${prciTiene(f.ins, c.plu) ? ' checked' : ''}><span>${esc(prciCorto(c.nombre, c.plu))}</span><small>${esc(prciDetalle(c))}</small></label>`;
   return `<div class="prct-l2 prct-ins" role="group" aria-label="Insumos de la tarjeta ${n}">${cols.map(tilde).join('')}</div>${prcErr(f, 'ins')}`;
 }
+// Insignia "Mayorista · Bulto" junto al estado (línea 1); se actualiza al alternar el interruptor (repinta la tarjeta).
+const prcHtmlInsigniaMayorista = f => (prcMayoristaTipo(f.mayorista) ? `<span class="prct-may-ins" data-e="may-ins">${esc(prcTxtInsigniaMayorista(f.mayorista))}</span>` : '');
+// Interruptor "Mayorista" (checkbox con rol switch) + tipo Pack | Bulto cuando está activo. Va en la línea 3, antes de Pack/Bulto.
+function prcHtmlMayorista(f, n) {
+  const t = prcMayoristaTipo(f.mayorista), op = v => `<option value="${v}"${t === v ? ' selected' : ''}>${v === 'pack' ? 'Pack' : 'Bulto'}</option>`;
+  return `<div class="prct-may"><label class="prct-may-sw"><input type="checkbox" role="switch" data-my="on" data-rid="${f.rid}" aria-label="Mayorista, tarjeta ${n}"${t ? ' checked' : ''}><span>Mayorista</span></label>`
+    + (t ? `<select class="prr-in prct-may-tipo" data-my="tipo" data-rid="${f.rid}" aria-label="Tipo de mayorista, tarjeta ${n}">${op('pack')}${op('bulto')}</select>` : '') + '</div>';
+}
+// Pack y Bulto vinculados; en un código mayorista no se usan (el server los ignora y no se borran): un solo bloque deshabilitado con la leyenda.
+const prcHtmlPackBloque = f => (prcMayoristaTipo(f.mayorista)
+  ? `<div class="prct-pk prct-pk-off" aria-disabled="true">${prcRot('Pack')}${prcRot('Bulto')}<span class="text-gris text-xs">${PRC_TXT_MAYORISTA_SIN_PACK}</span></div>`
+  : prcHtmlPack(f, 'pack') + prcHtmlPack(f, 'bulto'));
 // Pack / Bulto: texto chico con su rótulo; "+ asignar" o el editor inline salen de precios_prod_codigos_pack.js.
 const prcHtmlPack = (f, tipo) => `<div class="prct-pk">${prcRot(tipo === 'pack' ? 'Pack' : 'Bulto')}${prcpHtmlCelda(f.plu, prr.id, prcpFilas(prr.det, f.plu), tipo)}</div>`;
 // "Sin SIGA" (clave vieja): una sola línea, solo lectura hasta vincular.
@@ -169,7 +190,7 @@ function prcHtmlSinSiga(f, n) {
 // ant = tarjeta anterior (para los botones "↑ copiar", sólo Envasado).
 function htmlFilaCodigo(f, n, cols, ant = null) {
   if (f.sinSiga) return prcHtmlSinSiga(f, n);
-  const resto = prcEsEnv() ? prcEnvHtmlLineas(f, n, ant) : `${prcHtmlInsumos(f, n, cols)}<div class="prct-l3">${prcHtmlPack(f, 'pack')}${prcHtmlPack(f, 'bulto')}</div>`;
+  const resto = prcEsEnv() ? prcEnvHtmlLineas(f, n, ant) : `${prcHtmlInsumos(f, n, cols)}<div class="prct-l3">${prcHtmlMayorista(f, n)}${prcHtmlPackBloque(f)}</div>`;
   return `<article class="prct" data-rid="${f.rid}" data-est="${prcNivel(f)}" aria-label="Código ${esc(f.plu || 'nuevo')}, tarjeta ${n}">${prcHtmlLinea1(f, n)}${prcHtmlAcciones(f, n)}${resto}</article>`;
 }
 const prcTxtPegado = () => (prcEsEnv() ? PRC_ENV_TXT_PEGADO : 'Pegá la columna de códigos de Excel y, si querés, el peso (kg) al lado. Una fila por línea; los insumos se tildan solos desde la fórmula de SIGA.');
@@ -373,6 +394,13 @@ function conectarGrillaCodigos(id) {
     if (!col) return;
     f.ins = prciTildar(f.ins, col, t.checked); f.editada = true; f.err = { ...f.err, ins: '' };
     marcar(); prcPintarFilaEstado(g, f);
+  });
+  raiz.addEventListener('change', e => { // interruptor Mayorista y su tipo (sin pasos extra: se guarda con "Guardar códigos")
+    const t = e.target, f = filaDe(g, t.dataset.rid);
+    if (!t.dataset.my || !f) return;
+    f.mayorista = t.dataset.my === 'on' ? prcMayoristaAlternar(f.mayorista, t.checked) : prcMayoristaTipo(t.value) || 'bulto';
+    f.editada = true; marcar();
+    repintar(`.prct[data-rid="${f.rid}"] [data-my=${t.dataset.my}]`);
   });
   if (prcEsEnv()) prcEnvConectar(raiz, g, { repintar, marcar });
   raiz.addEventListener('keydown', e => prcTeclas(e, g, valorAlEntrar));
@@ -587,5 +615,5 @@ async function prcEliminar(id, f) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { prcFilaDeCodigo, prcArmarLote, prcParsearPegado, prcCampoDeError, prcNuevaFila };
+  module.exports = { prcFilaDeCodigo, prcArmarLote, prcParsearPegado, prcCampoDeError, prcNuevaFila, prcMayoristaTipo, prcMayoristaAlternar, prcMayoristaCuerpo, prcTxtInsigniaMayorista };
 }
