@@ -71,7 +71,8 @@ async function ultimoProveedorPorProducto() {
 // cotizaciones desde 1, así que la clave de 5 columnas se repite entre proveedores y
 // aparecían cientos de "proveedores" falsos por producto. Ese era el motivo real.
 // Las COTIZACION* entran: hay proveedores (p.ej. SABORES ANDINOS SRL, id 3) que cargan
-// sus compras efectivas como COTIZACIONCOM.
+// sus compras efectivas como COTIZACIONCOM. Las notas de crédito quedan afuera
+// (distorsionan la última compra y suman cantidad en positivo).
 async function historialComprasAnio() {
   const inicio = `${new Date().getFullYear()}-01-01`;
   const rows = await query(`
@@ -84,6 +85,7 @@ async function historialComprasAnio() {
       AND c.IdProveedor = cp.IdProveedor
     JOIN Proveedores pv ON pv.IdProveedor = c.IdProveedor
     WHERE c.Fecha >= '${inicio}'
+      AND c.IdTipoComprobante NOT IN ('NCREDCOM', 'COTIZACIONNCCOM', 'NCCOM')
     ORDER BY cp.IdProducto, c.Fecha DESC`);
   const map = new Map();
   for (const r of rows) {

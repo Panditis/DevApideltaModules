@@ -88,3 +88,13 @@ test('compararItem semáforo con tolerancia', () => {
   assert.deepStrictEqual(compararItem({ precioLista: 110, costoActual: 100, toleranciaPct: 2 }), { deltaPct: 10, semaforo: 'rojo' });
   assert.deepStrictEqual(compararItem({ precioLista: 110, costoActual: 0 }), { deltaPct: null, semaforo: null });
 });
+
+// Regresión: historialComprasAnio deja entrar COTIZACION* de compra pero excluye notas de crédito.
+test('historialComprasAnio excluye notas de crédito y no filtra COTIZACION*', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'routes', 'rutas_precios_proveedores.js'), 'utf8');
+  const ini = src.indexOf('async function historialComprasAnio');
+  const cuerpo = src.slice(ini, src.indexOf('\n}', ini));
+  for (const t of ['NCREDCOM', 'COTIZACIONNCCOM', 'NCCOM']) assert.ok(cuerpo.includes(`'${t}'`), t);
+  assert.ok(/NOT IN/.test(cuerpo));
+  assert.ok(!/NOT LIKE\s+'COTIZACION/i.test(cuerpo));
+});
