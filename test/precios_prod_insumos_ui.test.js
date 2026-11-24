@@ -127,12 +127,9 @@ test('piInterpretarError: sello, huérfanos, SIGA caído, sin red y error de ent
   assert.strictEqual(pi.piInterpretarError({ status: 200, datos: { error: 'catalogo[0].cantidad: ...' } }).tipo, 'error');
 });
 
-test('piArmarCtx: base y variedad Con receta, variedad y familia de Envasado', () => {
-  assert.deepStrictEqual(pi.piArmarCtx({ clase: 'receta', id: 'p', tab: 'b', baseTab: 'b' }), { clase: 'receta', modo: 'base', productoId: 'p', recetaId: null, key: 'ins:b' });
-  assert.deepStrictEqual(pi.piArmarCtx({ clase: 'receta', id: 'p', tab: 'miel', baseTab: 'b' }), { clase: 'receta', modo: 'variedad', productoId: 'p', recetaId: 'miel', key: 'ins:miel' });
-  assert.strictEqual(pi.piArmarCtx({ clase: 'envasado', id: 'v1', tab: 'env' }).key, 'ins:env');
-  assert.deepStrictEqual(pi.piArmarCtx({ clase: 'envasado', id: null, famProductoId: 'v1' }), { clase: 'envasado', modo: 'base', productoId: 'v1', recetaId: null, key: 'ins:fam' });
-  assert.strictEqual(pi.piArmarCtx({ clase: 'envasado', id: null, famProductoId: null }), null);
+test('piArmarCtx: base y variedad Con receta', () => {
+  assert.deepStrictEqual(pi.piArmarCtx({ id: 'p', tab: 'b', baseTab: 'b' }), { modo: 'base', productoId: 'p', recetaId: null, key: 'ins:b' });
+  assert.deepStrictEqual(pi.piArmarCtx({ id: 'p', tab: 'miel', baseTab: 'b' }), { modo: 'variedad', productoId: 'p', recetaId: 'miel', key: 'ins:miel' });
   assert.strictEqual(pi.piUrlInsumos({ recetaId: 'a b' }), '/insumos?recetaId=a%20b');
   assert.strictEqual(pi.piUrlInsumos({ recetaId: null }), '/insumos');
 });

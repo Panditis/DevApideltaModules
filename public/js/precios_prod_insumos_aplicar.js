@@ -6,7 +6,7 @@
 //   Simulación (confirmar:false) → { simulacion:true, codigos, cambios:[{productoId,recetaId,plu,antes,despues,costoAntes,costoDespues}],
 //   omitidos:[{id,recetaId,motivo}] }. Confirmar (confirmar:true + actualizados:{productoId:sello}) → { simulacion:false, codigos, guardados }.
 //   409 = otro usuario cambió un producto (re-simular con sellos nuevos). 503 / status 0 = reintentable, no se escribió nada.
-// Uso del host: piaAplicar({ productoId, recetaId, clase, que, plu, alcance, campos, alCerrar }) → Promise<{ aplicado }>.
+// Uso del host: piaAplicar({ productoId, recetaId, que, plu, alcance, campos, alCerrar }) → Promise<{ aplicado }>.
 //   Nada se escribe sin el botón "Confirmar y aplicar N códigos". alCerrar() se llama si se aplicó, para que el host recargue.
 
 const PIA_API = '/api/precios/produccion/productos';
@@ -20,13 +20,13 @@ const PIA_MOTIVOS = {
 
 // ── Puras ───────────────────────────────────────────────────────────────────────
 // Body de la simulación. recetaId solo con alcance 'variedad' en Con receta; plu y campos solo para insumos.
-function piaBodySimulacion({ clase, que, plu, alcance, recetaId, campos }) {
+function piaBodySimulacion({ que, plu, alcance, recetaId, campos }) {
   const b = { que, alcance, confirmar: false };
   if (que === 'insumo') {
     b.plu = String(plu);
     if (Array.isArray(campos) && campos.length) b.campos = campos.slice();
   }
-  if (alcance === 'variedad' && clase !== 'envasado' && recetaId) b.recetaId = recetaId;
+  if (alcance === 'variedad' && recetaId) b.recetaId = recetaId;
   return b;
 }
 // Body de confirmación: el de la simulación + confirmar:true + un sello por producto con cambios.

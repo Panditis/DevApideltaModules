@@ -6,13 +6,10 @@ const p = require('../public/js/precios_prod_insumos_aplicar.js');
 
 test('body de simulación: recetaId solo en variedad/receta; plu y campos solo en insumo', () => {
   assert.deepStrictEqual(
-    p.piaBodySimulacion({ clase: 'receta', que: 'insumo', plu: 6334, alcance: 'variedad', recetaId: 'miel', campos: ['cantidad'] }),
+    p.piaBodySimulacion({ que: 'insumo', plu: 6334, alcance: 'variedad', recetaId: 'miel', campos: ['cantidad'] }),
     { que: 'insumo', alcance: 'variedad', confirmar: false, plu: '6334', campos: ['cantidad'], recetaId: 'miel' });
   assert.deepStrictEqual(
-    p.piaBodySimulacion({ clase: 'envasado', que: 'insumo', plu: '1', alcance: 'variedad', recetaId: 'x', campos: [] }),
-    { que: 'insumo', alcance: 'variedad', confirmar: false, plu: '1' });
-  assert.deepStrictEqual(
-    p.piaBodySimulacion({ clase: 'receta', que: 'minutos', plu: '9', alcance: 'producto', recetaId: 'x', campos: ['rol'] }),
+    p.piaBodySimulacion({ que: 'minutos', plu: '9', alcance: 'producto', recetaId: 'x', campos: ['rol'] }),
     { que: 'minutos', alcance: 'producto', confirmar: false });
 });
 

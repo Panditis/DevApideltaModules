@@ -17,14 +17,10 @@ const piItemEd = it => ({ plu: String(it.plu), nombre: it.nombre || null, cant: 
 const piItemBody = it => ({ plu: it.plu, cantidad: piNum(it.cant), ...(it.rol ? { rol: it.rol } : {}) });
 
 // Dónde se edita: qué producto consulta/guarda, con qué recetaId y bajo qué clave de `prr.eds`.
-// entrada: { clase:'receta'|'envasado', id, tab, baseTab, famProductoId } → ctx | null (familia sin variedades).
-function piArmarCtx({ clase, id, tab, baseTab, famProductoId }) {
-  if (clase === 'envasado') {
-    if (id) return { clase, modo: 'variedad', productoId: id, recetaId: null, key: 'ins:env' };
-    return famProductoId ? { clase, modo: 'base', productoId: famProductoId, recetaId: null, key: 'ins:fam' } : null;
-  }
+// entrada: { id, tab, baseTab } (solo Con receta) → ctx.
+function piArmarCtx({ id, tab, baseTab }) {
   const esVar = tab !== baseTab;
-  return { clase, modo: esVar ? 'variedad' : 'base', productoId: id, recetaId: esVar ? tab : null, key: 'ins:' + tab };
+  return { modo: esVar ? 'variedad' : 'base', productoId: id, recetaId: esVar ? tab : null, key: 'ins:' + tab };
 }
 const piUrlInsumos = ctx => '/insumos' + (ctx.recetaId ? '?recetaId=' + encodeURIComponent(ctx.recetaId) : '');
 

@@ -2,14 +2,12 @@
 // Script clásico, después de precios_prod_insumos_puro.js (helpers puros) y de precios_prod_recetas.js (estado `prr`, prrPedir,
 // prrMarcarSucio, estilos). Un solo estado de edición por pestaña en prr.eds['ins:<clave>'] (sucio / Descartar cambios, como
 // el editor de recetas). Base: catálogo de insumos + minutos por defecto (PUT insumos/base). Variedad: delta sobre la base
-// (PUT insumos/variedad). Con receta: el sello es el del PRODUCTO; Envasado base: el de la FAMILIA. "Aplicar" lo da
+// (PUT insumos/variedad). Solo Con receta: el sello es el del PRODUCTO. "Aplicar" lo da
 // piaAplicar (precios_prod_insumos_aplicar.js); sin esa función el botón queda deshabilitado.
 
 // ── Contexto y carga ────────────────────────────────────────────────────────────
 function piCtxActual() {
-  const fam = prr.clase === 'envasado' && !prr.id ? preFamiliaDe(pre.arbol, pre.fam) : null; // precios_prod_envasado.js
-  return piArmarCtx({ clase: prr.clase, id: prr.id, tab: prr.tab, baseTab: prr.det && prr.clase === 'receta' ? estructuraProducto(prr.det).baseTab : null,
-    famProductoId: fam && fam.variedades[0] ? fam.variedades[0].id : null });
+  return piArmarCtx({ id: prr.id, tab: prr.tab, baseTab: prr.det ? estructuraProducto(prr.det).baseTab : null });
 }
 const piEd = ctx => prr.eds[ctx.key];
 async function piCargar(ctx) {
@@ -34,7 +32,7 @@ function piPropagarSello(nuevo) {
   if (!nuevo) return;
   if (prr.det && prr.det.definicion) prr.det.definicion.actualizado = nuevo;
   Object.values(prr.grids).forEach(g => { if (g) g.actualizado = nuevo; });
-  Object.entries(prr.eds).forEach(([k, e]) => { if (k.startsWith('ins:') && e && e.sello !== undefined && !(e.modo === 'base' && prr.clase === 'envasado')) e.sello = nuevo; });
+  Object.entries(prr.eds).forEach(([k, e]) => { if (k.startsWith('ins:') && e && e.sello !== undefined) e.sello = nuevo; });
 }
 
 // ── Render ──────────────────────────────────────────────────────────────────────
@@ -76,7 +74,7 @@ function htmlInsumos(ctx) {
 }
 function htmlInsumosBase(ctx, ed) {
   const guardados = new Set(((ed.datos.base || {}).catalogo || []).map(x => String(x.plu)));
-  const donde = ctx.clase === 'envasado' ? 'la familia' : 'el producto';
+  const donde = 'el producto';
   const filas = ed.catalogo.map((it, i) => `<tr data-i="${i}"><td>${piNombre(it)}</td>
     <td><input class="prr-in num" data-f="cant" data-i="${i}" inputmode="decimal" value="${esc(it.cant)}" aria-label="Cantidad de ${esc(it.nombre || it.plu)}"></td>
     <td>${piSelectRol(it.rol, `data-f="rol" data-i="${i}"`, 'Rol de ' + (it.nombre || it.plu))}</td>
@@ -88,7 +86,7 @@ function htmlInsumosBase(ctx, ed) {
     <div class="prr-barra">${htmlBuscadorSiga('piBusca', `Agregar insumo al catálogo de ${donde} (PLU o nombre de SIGA)…`)}
       <button type="button" class="${btnCls}" id="piPropuesta"${ed.sucio ? ' disabled title="Guardá o descartá los cambios primero"' : ''}>Armar desde los códigos actuales</button>
       ${piBarraGuardar(ed)}</div>
-    ${piTabla(PI_CAB, filas, `Todavía no hay insumos: buscá uno en SIGA. Cada variedad ${ctx.clase === 'envasado' ? 'de la familia' : 'del producto'} lo hereda y puede ajustarlo.`, 'Catálogo de insumos de ' + donde)}</div>`;
+    ${piTabla(PI_CAB, filas, `Todavía no hay insumos: buscá uno en SIGA. Cada variedad del producto lo hereda y puede ajustarlo.`, 'Catálogo de insumos de ' + donde)}</div>`;
 }
 const TAG_INS = { heredado: '<span class="prr-tag">heredado</span>', sobrescrito: '<span class="prr-tag s">sobrescrito</span>', quitado: '<span class="prr-tag">quitado</span>', propio: '<span class="prr-tag s">propio</span>' };
 function htmlFilaVariedad(ed, f, guardados) {
@@ -120,7 +118,7 @@ function htmlInsumosVariedad(ctx, ed) {
     <div class="prr-barra">${htmlBuscadorSiga('piBusca', 'Agregar insumo propio de la variedad (PLU o nombre de SIGA)…')}
       ${piBarraGuardar(ed, volver)}</div>
     ${poHtmlControl(nHer, ocultar)}
-    ${piTabla(PI_CAB, filas, `El catálogo base está vacío: definilo en la pestaña “Insumos y MO” de la ${ctx.clase === 'envasado' ? 'familia' : 'base'} o agregá insumos propios acá.`, 'Insumos de la variedad')}</div>`;
+    ${piTabla(PI_CAB, filas, `El catálogo base está vacío: definilo en la pestaña “Insumos y MO” de la base o agregá insumos propios acá.`, 'Insumos de la variedad')}</div>`;
 }
 
 // ── Eventos ─────────────────────────────────────────────────────────────────────
@@ -207,7 +205,7 @@ function piMostrarAviso(ctx, ed, e) {
 // Respuesta OK de un PUT: el estado de edición se rearma desde el server y el sello nuevo se propaga.
 function piTrasGuardar(ctx, datos) {
   prr.eds[ctx.key] = ctx.modo === 'base' ? piEdBase(datos) : piEdVariedad(datos);
-  if (ctx.clase === 'receta' || ctx.modo === 'variedad') piPropagarSello(datos.actualizado);
+  piPropagarSello(datos.actualizado);
   piRepintar(ctx);
   avisoExito('Insumos guardados');
 }
@@ -235,7 +233,7 @@ async function piVolverAHeredar(ctx) {
 // ── Aplicar a los códigos (diálogo de precios_prod_insumos_aplicar.js) ────────────
 function piAplicarClic(ctx, que, plu) {
   if (typeof piaAplicar !== 'function') return;
-  piaAplicar({ productoId: ctx.productoId, recetaId: ctx.recetaId, clase: ctx.clase, que, ...(que === 'insumo' ? { plu } : {}),
+  piaAplicar({ productoId: ctx.productoId, recetaId: ctx.recetaId, que, ...(que === 'insumo' ? { plu } : {}),
     alcance: ctx.modo === 'base' ? 'producto' : 'variedad', alCerrar: piDespuesDeAplicar });
 }
 // Aplicar escribe códigos y sella productos: las grillas limpias y los editores de insumos limpios se vuelven a leer.
