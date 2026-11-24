@@ -121,7 +121,8 @@ test('PUT codigos (Envasado): guarda componentes con rol en la forma de siempre'
   try {
     const r = await m.pedir('PUT', '/productos/p-miel/codigos', { actualizado: '', codigos: [{ plu: '901', kgPorUnidad: 0.5, insumos: [{ plu: '6334', cantidad: 1, rol: 'tapa' }], minutosPorUnidad: 2 }] });
     assert.strictEqual(r.status, 200);
-    assert.deepStrictEqual(m.archivo().productos['p-miel'].presentaciones['901'], { kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1, rol: 'tapa' }], minutosPorUnidad: 2 });
+    // minutosPorUnidad del body se ignora (spec 2026-11-24): el código previo no tenía → sigue sin.
+    assert.deepStrictEqual(m.archivo().productos['p-miel'].presentaciones['901'], { kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1, rol: 'tapa' }] });
     assert.match((await m.pedir('PUT', '/productos/p-miel/codigos', { actualizado: r.actualizado, codigos: [{ plu: '900', kgPorUnidad: 1 }] })).errores[0].error, /granel/);
   } finally { m.cerrar(); }
 });

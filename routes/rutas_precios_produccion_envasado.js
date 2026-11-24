@@ -111,7 +111,7 @@ module.exports = function crearRutasEnvasado(deps) {
     const datos = leer();
     const ids = idsFamilia(datos.productos, familia);
     const productos = Object.fromEntries(Object.entries(datos.productos).filter(([id]) => !ids.includes(id)));
-    guardar({ ...datos, productos, familias: produccion.conCostoFamilia(datos.familias, familia, null) });
+    guardar({ ...datos, productos, familias: produccion.conEntradaFamilia(datos.familias, familia, {}) });
     return { familia, borrados: ids };
   }));
 

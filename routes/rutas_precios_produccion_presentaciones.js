@@ -3,6 +3,7 @@ const express = require('express');
 const produccion = require('../lib/precios_produccion');
 const { insumosDe } = require('../lib/precios_produccion_herencia');
 const { crearEnSiga } = require('./rutas_precios_produccion_envasado');
+const insumosRutas = require('./rutas_precios_produccion_insumos');
 
 // ── Precios › Producción, rediseño 2026-11-20 (F1): grilla de Códigos por variedad y chequeo de PLU ──────────────────
 // Lo monta routes/rutas_precios_produccion.js con sus helpers (leer, mutarProducto, ruta…): mismo archivo de datos, misma
@@ -43,6 +44,14 @@ module.exports = function crearRutasCodigos(deps) {
 
   // Importar receta: fórmula activa de un código de SIGA. Solo lectura. SIGA caído → 503 (crearEnSiga).
   const formulaSiga = crearEnSiga(deps.formulaDePlu, ErrorEntrada);
+  const nombresSuaves = insumosRutas.crearNombresSuaves(costosPorPlu);
+  // Vista de Códigos + catálogo efectivo de la variedad (con nombre de SIGA; SIGA caído → nombre null) y sus minutos.
+  async function vistaConCatalogo(datos, id, recetaId) {
+    const p = datos.productos[id];
+    const ef = insumosRutas.efectivoDe(datos, p, recetaId);
+    const nombres = await nombresSuaves(ef.catalogo.map(it => it.plu));
+    return { ...vistaCodigos(id, p, recetaId), catalogo: insumosRutas.conNombre(ef.catalogo, nombres), minutos: ef.minutos };
+  }
   router.get('/api/precios/produccion/siga/formula/:plu', ruta(async (req) => {
     const plu = validarId(req.params.plu, PLU, 'plu');
     const f = await formulaSiga(plu);
@@ -56,8 +65,7 @@ module.exports = function crearRutasCodigos(deps) {
     const datos = leer();
     if (!Object.hasOwn(datos.productos, id)) fallar(`producto ${id} no encontrado`);
     const p = datos.productos[id];
-    const recetaId = recetaDelPedido(p, req.query.recetaId);
-    return vistaCodigos(id, p, recetaId);
+    return vistaConCatalogo(datos, id, recetaDelPedido(p, req.query.recetaId));
   }));
 
   // Guardado por lote de una variedad (Con receta: recetaId; Envasado: el producto es la variedad). Reemplaza los códigos SIGA
@@ -89,7 +97,7 @@ module.exports = function crearRutasCodigos(deps) {
       const conValidado = Object.fromEntries(limpios.map(([plu, pr]) => [plu, antes[plu] && antes[plu].validado ? { ...pr, validado: antes[plu].validado } : pr]));
       return { ...p, presentaciones: { ...resto, ...conValidado } };
     }, b.actualizado);
-    return { ...vistaCodigos(id, producto, recetaDelPedido(producto, b.recetaId)), quitados };
+    return { ...(await vistaConCatalogo(leer(), id, recetaDelPedido(producto, b.recetaId))), quitados };
   }));
 
   // Una fila del lote → presentación limpia (forma guardada de su clase). Mismos validadores que las rutas de siempre.
@@ -100,7 +108,9 @@ module.exports = function crearRutasCodigos(deps) {
     if (!nombres.has(plu)) throw new Error(`plu: el PLU ${plu} no existe en SIGA`);
     const previa = (p.presentaciones || {})[plu];
     const insumos = f.insumos == null ? [] : f.insumos;
-    const opc = f.minutosPorUnidad == null ? {} : { minutosPorUnidad: f.minutosPorUnidad };
+    // Minutos: la fila ya no los manda. Conserva los del código previo; uno nuevo copia los efectivos de la variedad.
+    const minutos = previa ? previa.minutosPorUnidad : insumosRutas.efectivoDe(datos, p, recetaId).minutos;
+    const opc = minutos == null ? {} : { minutosPorUnidad: minutos };
     if (p.tipo === 'envasado') {
       const v = produccion.validarEnvasado({ ...p, presentaciones: { [plu]: { kgPorUnidad: f.kgPorUnidad, componentes: insumos, ...opc } } }, datos.productos, { productoId: id });
       return v.presentaciones[plu];
@@ -120,6 +130,7 @@ module.exports = function crearRutasCodigos(deps) {
   }
 
   router.use(require('./rutas_precios_produccion_global')(deps)); // F3: vista global Presentaciones
+  router.use(insumosRutas(deps)); // spec 2026-11-24: catálogo de insumos y minutos
   return router;
 };
 

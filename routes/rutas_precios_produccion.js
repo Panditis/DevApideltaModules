@@ -189,7 +189,9 @@ module.exports = function crearRutasPreciosProduccion(deps) {
     const producto = mutarProducto(id, p => {
       const limpia = entrada(() => produccion.validarReceta(req.body, p, recetaId));
       const previa = (p.recetas || {})[recetaId];
-      const receta = previa && previa.validado ? { ...limpia, validado: previa.validado } : limpia;
+      // validado e insumosDelta (catálogo de insumos de la variedad, rutas_precios_produccion_insumos) no los edita esta ruta.
+      const conservar = Object.fromEntries(['validado', 'insumosDelta'].filter(k => previa && previa[k]).map(k => [k, previa[k]]));
+      const receta = { ...limpia, ...conservar };
       if (!limpia.varianteDe) {
         const variantes = herencia.variantesAfectadas(p.recetas, recetaId, limpia.materiasPrimas);
         if (variantes.length) throw new ErrorEntrada('la receta base quita filas que sobrescriben estas variedades', 409, { variantes });
