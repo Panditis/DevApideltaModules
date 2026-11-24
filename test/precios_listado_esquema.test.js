@@ -6,7 +6,7 @@ const { CFG } = require('./precios_esquema_fixture');
 
 // Precio del pack/bulto en SIGA = por unidad (respuesta del usuario 2026-10-07): el vigente del bulto es el de 1 unidad.
 const VIGENTES = new Map([['1', 1800], ['50', 1430]]); // el vigente de pack/bulto en SIGA es SIN IVA (1430; con IVA serían 1750)
-const VINCULOS = [{ plu: '50', nombre: 'Arroz Bulto x6', basePlu: '1', cantidad: 6, tipo: 'bulto' }];
+const VINCULOS = [{ plu: '50', nombre: 'Arroz Bulto x6', basePlu: '1', cantidad: 6, tipo: 'bulto', origen: 'manual' }];
 
 test('costosFuentes: suma los costos extra a cada fuente; sin costo (o ≤ 0) → null', () => {
   const extras = [{ concepto: 'Flete', tipo: 'kg', valor: 50 }, { concepto: 'Merma', tipo: 'pct', valor: 10 }];
@@ -56,7 +56,7 @@ test('listadoReventa: un sugerido por fuente con costo, pack/bulto vinculados, �
   assert.deepStrictEqual(Object.keys(f.sugeridos), ['sistema', 'ultimaCompra']);
   assert.strictEqual(f.sugeridos.sistema.minorista.precio, 1800);
   assert.deepStrictEqual(f.sugeridos.ultimaCompra.minorista, { precio: 3650, margenTotalPct: 82.5, deltaPct: 102.8, estado: 'subir' });
-  assert.deepStrictEqual(f.mayoristas, [{ plu: '50', nombre: 'Arroz Bulto x6', tipo: 'bulto', unidades: 1, vigente: 1430, venta: null }]);
+  assert.deepStrictEqual(f.mayoristas, [{ plu: '50', nombre: 'Arroz Bulto x6', tipo: 'bulto', origen: 'manual', unidades: 1, vigente: 1430, venta: null }]);
   assert.strictEqual(f.sugeridos.sistema.mayoristas[0].conIva, 1750);
   assert.deepStrictEqual([f.costoSistema, f.costoUltimaCompra, f.deltaUltimaPct, f.proveedor], [1000, 2000, 100, 'Molino']);
   assert.deepStrictEqual(f.decision, { fuente: 'ultimaCompra', fecha: '2026-10-07' });

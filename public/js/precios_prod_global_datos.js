@@ -129,20 +129,33 @@ const prgMezclarActualizados = (actualizados, guardados) => ({ ...(actualizados 
 
 // ── Pack / Bulto (portado de filasPackBulto del modal #mBase, 80d20b0) ──────────
 // codigos = filas de la grilla con código; detDe(productoId) = GET productos/:id. Por código con vínculos: sus pack/bulto
-// con el sugerido sin y con IVA (motor, fila esquema del código), vigente, Δ% y margen total. Sin vínculos no aparecen.
-function prgFilasPackBulto(codigos, detDe) {
+// con el sugerido sin y con IVA (motor, fila esquema del código), vigente, Δ% y margen total. Sin vínculos no aparecen,
+// salvo con { todos: true } (códigos con costo calculado y filas [] para asignarles pack/bulto). origen: 'manual' | 'siga' (ausente = 'siga').
+function prgFilasPackBulto(codigos, detDe, { todos = false } = {}) {
   return (codigos || []).filter(f => f.plu != null).map(f => {
     const det = detDe(f.productoId), p = det && det.presentaciones && det.presentaciones[f.plu];
     const e = p && p.esquema;
-    if (!e || !(e.mayoristas || []).length) return null;
+    if (!e || (!todos && !(e.mayoristas || []).length)) return null;
     const s = (e.sugeridos || {}).sistema, ok = s && !s.error ? s : null;
-    const filas = e.mayoristas.map(m => {
+    const filas = (e.mayoristas || []).map(m => {
       const x = (ok && (ok.mayoristas || []).find(y => y.plu === m.plu)) || {};
-      return { plu: m.plu, nombre: m.nombre, tipo: m.tipo, unidades: m.unidades ?? null, vigente: m.vigente ?? null, neto: x.neto ?? null, conIva: x.conIva ?? null,
+      return { plu: m.plu, nombre: m.nombre, tipo: m.tipo, origen: m.origen === 'manual' ? 'manual' : 'siga', unidades: m.unidades ?? null, vigente: m.vigente ?? null, neto: x.neto ?? null, conIva: x.conIva ?? null,
         deltaPct: x.deltaPct ?? null, estado: x.estado ?? null, margenNetoPct: x.margenTotalNetoPct ?? null, margenIvaPct: x.margenTotalIvaPct ?? null, faltante: x.faltante ?? null };
     });
-    return { plu: f.plu, nombre: f.nombre || p.nombre || e.nombre || f.plu, variedad: f.variante, producto: prgNombreProducto(f), filas };
+    return { plu: f.plu, productoId: f.productoId, nombre: f.nombre || p.nombre || e.nombre || f.plu, variedad: f.variante, producto: prgNombreProducto(f), filas };
   }).filter(Boolean);
+}
+
+// Tipo sugerido para un pack/bulto por su nombre (igual que Configuración › Pack / Bulto).
+const prgTipoPackSugerido = nombre => (/\bpack\b/i.test(nombre || '') ? 'pack' : 'bulto');
+// Valida asignar `packPlu` como pack/bulto de `codigo`. vinculos = GET pack-bulto/vinculos.vinculos.
+// → { ok:false, motivo } | { ok:true, mueveDe: null | { basePlu, baseNombre } } (mueveDe = hoy es pack/bulto de OTRO código).
+function prgChequearAsignacion(codigo, packPlu, vinculos) {
+  if (!packPlu) return { ok: false, motivo: 'Elegí el código del pack o bulto.' };
+  if (String(packPlu) === String(codigo)) return { ok: false, motivo: 'Un código no puede ser su propio pack o bulto.' };
+  const v = (vinculos || []).find(x => String(x.plu) === String(packPlu));
+  if (v && String(v.basePlu) !== String(codigo)) return { ok: true, mueveDe: { basePlu: v.basePlu, baseNombre: v.baseNombre || '' } };
+  return { ok: true, mueveDe: null };
 }
 
 // Variedades donde se pueden pegar códigos: una por (producto, receta); Envasado = una por variedad. Incluye las que no tienen códigos.
@@ -173,5 +186,5 @@ const prgProductosDe = filas => [...new Set((filas || []).map(f => f.productoId)
 
 if (typeof module === 'object' && module.exports) {
   module.exports = { PRG_ITEMS_MAX, PRG_ACCIONES, prgNorm, prgClaveFila, prgClaveItem, prgFiltrar, prgAgrupar, prgConteos, prgEstadoFila, prgValidable, prgParaValidar,
-    prgVariedadesDe, prgArmarLotes, prgInterpretar, prgErroresPorFila, prgTextoFallidos, prgMezclarActualizados, prgFilasPackBulto, prgProductosDe, prgVariedades, prgEstadoCarga, prgTextoCodigos };
+    prgVariedadesDe, prgArmarLotes, prgInterpretar, prgErroresPorFila, prgTextoFallidos, prgMezclarActualizados, prgFilasPackBulto, prgTipoPackSugerido, prgChequearAsignacion, prgProductosDe, prgVariedades, prgEstadoCarga, prgTextoCodigos };
 }

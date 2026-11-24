@@ -122,19 +122,42 @@ test('respuesta del lote: red, SIGA, conflicto, errores por fila, error simple y
 test('Pack/Bulto portado: filas por código con vínculos, sugerido del sistema y sin vínculos omitido', () => {
   const esquema = {
     nombre: 'Pepas 500 g',
-    mayoristas: [{ plu: '5001', nombre: 'Pack x6', tipo: 'pack', unidades: 6, vigente: 2900 }, { plu: '5002', nombre: 'Bulto x24', tipo: 'bulto', unidades: 24, vigente: 11000 }],
+    mayoristas: [{ plu: '5001', nombre: 'Pack x6', tipo: 'pack', origen: 'siga', unidades: 6, vigente: 2900 }, { plu: '5002', nombre: 'Bulto x24', tipo: 'bulto', unidades: 24, vigente: 11000 }],
     sugeridos: { sistema: { mayoristas: [{ plu: '5001', neto: 2500, conIva: 3025, deltaPct: 4.3, estado: 'subir', margenTotalNetoPct: 31.2, margenTotalIvaPct: 58 }] } },
   };
   const dets = { 'p-a': { presentaciones: { 101: { nombre: 'Pepas 500 g', esquema }, 102: { esquema: { mayoristas: [] } } } } };
   const grupos = g.prgFilasPackBulto(FILAS.filter(f => f.plu), id => dets[id] || null);
   assert.strictEqual(grupos.length, 1); // 102 sin vínculos y 201 sin costeo: no aparecen
   assert.deepStrictEqual([grupos[0].plu, grupos[0].producto, grupos[0].variedad], ['101', 'Pepas', 'Membrillo']);
-  assert.deepStrictEqual(grupos[0].filas[0], { plu: '5001', nombre: 'Pack x6', tipo: 'pack', unidades: 6, vigente: 2900, neto: 2500, conIva: 3025, deltaPct: 4.3, estado: 'subir', margenNetoPct: 31.2, margenIvaPct: 58, faltante: null });
+  assert.deepStrictEqual(grupos[0].filas[0], { plu: '5001', nombre: 'Pack x6', tipo: 'pack', origen: 'siga', unidades: 6, vigente: 2900, neto: 2500, conIva: 3025, deltaPct: 4.3, estado: 'subir', margenNetoPct: 31.2, margenIvaPct: 58, faltante: null });
   assert.strictEqual(grupos[0].filas[1].neto, null); // sin sugerido para ese bulto
   // sugerido con error del motor: se muestran los vínculos con el vigente y sin precios
   const roto = { 'p-a': { presentaciones: { 101: { esquema: { ...esquema, sugeridos: { sistema: { error: 'sin costo' } } } } } } };
   const g2 = g.prgFilasPackBulto([FILAS[0]], id => roto[id]);
   assert.deepStrictEqual([g2[0].filas[0].neto, g2[0].filas[0].vigente], [null, 2900]);
+});
+
+test('Pack/Bulto con todos: incluye códigos sin vínculos y respeta el origen manual', () => {
+  const esquema = { mayoristas: [{ plu: '5001', nombre: 'Pack x6', tipo: 'pack', origen: 'manual' }, { plu: '5002', nombre: 'Bulto', tipo: 'bulto' }] };
+  const dets = { 'p-a': { presentaciones: { 101: { esquema }, 102: { esquema: { mayoristas: [] } } } } };
+  const grupos = g.prgFilasPackBulto(FILAS.filter(f => f.plu), id => dets[id] || null, { todos: true });
+  assert.deepStrictEqual(grupos.map(x => [x.plu, x.filas.length, x.productoId]), [['101', 2, 'p-a'], ['102', 0, 'p-a']]); // 201 sin costeo: no aparece
+  assert.deepStrictEqual(grupos[0].filas.map(f => f.origen), ['manual', 'siga']); // sin campo = de SIGA (no se ofrece Quitar)
+});
+
+test('tipo sugerido de pack/bulto por nombre', () => {
+  assert.strictEqual(g.prgTipoPackSugerido('Pack x6 pepas'), 'pack');
+  assert.strictEqual(g.prgTipoPackSugerido('Packaging caja'), 'bulto');
+  assert.strictEqual(g.prgTipoPackSugerido(null), 'bulto');
+});
+
+test('chequeo de asignación de pack/bulto', () => {
+  const vinc = [{ plu: '5001', basePlu: '101', baseNombre: 'Pepas' }, { plu: '5002', basePlu: '300', baseNombre: 'Otro' }];
+  assert.strictEqual(g.prgChequearAsignacion('101', '', vinc).ok, false);
+  assert.strictEqual(g.prgChequearAsignacion('101', '101', vinc).ok, false); // el propio código
+  assert.deepStrictEqual(g.prgChequearAsignacion('101', '5001', vinc), { ok: true, mueveDe: null }); // ya es de este código
+  assert.deepStrictEqual(g.prgChequearAsignacion('101', '5002', vinc), { ok: true, mueveDe: { basePlu: '300', baseNombre: 'Otro' } });
+  assert.deepStrictEqual(g.prgChequearAsignacion('101', '9999', vinc), { ok: true, mueveDe: null });
 });
 
 test('claves y productos de las filas', () => {
