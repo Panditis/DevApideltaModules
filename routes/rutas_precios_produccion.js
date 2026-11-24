@@ -225,6 +225,10 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   // Alta/edición de presentación. Un PLU tiene que existir en SIGA (se consulta antes de leer el
   // archivo, así la escritura queda sin await en el medio); una clave provisoria n-… no se consulta.
   // Editar NO re-valida. El módulo nunca escribe en SIGA (decisión 13).
+  // validado y la marca mayorista de la previa se conservan (la marca sólo si el body no trae la clave mayorista).
+  const conPrevia = (limpia, previa, body) => ({ ...limpia,
+    ...(previa && previa.validado ? { validado: previa.validado } : {}),
+    ...(previa && previa.mayorista && !(esObjeto(body) && Object.hasOwn(body, 'mayorista')) ? { mayorista: previa.mayorista } : {}) });
   router.put('/api/precios/produccion/productos/:id/presentaciones/:plu', ruta(async (req) => {
     const id = idProducto(req);
     const plu = validarId(req.params.plu, CLAVE_PRES, 'plu');
@@ -234,7 +238,7 @@ module.exports = function crearRutasPreciosProduccion(deps) {
     const producto = mutarProducto(id, (p, datos) => {
       const limpia = entrada(() => produccion.validarPresentacion(req.body, p, datos.productos, { plu, productoId: id }));
       const previa = (p.presentaciones || {})[plu];
-      const pres = previa && previa.validado ? { ...limpia, validado: previa.validado } : limpia;
+      const pres = conPrevia(limpia, previa, req.body);
       return { ...p, presentaciones: { ...(p.presentaciones || {}), [plu]: pres } };
     });
     return { id, plu, presentacion: producto.presentaciones[plu], nombreSiga: esSiga ? siga.get(plu).nombre : null };
@@ -271,7 +275,7 @@ module.exports = function crearRutasPreciosProduccion(deps) {
     const producto = productoDe(datos, id);
     const limpia = entrada(() => produccion.validarPresentacion(req.body, producto, datos.productos, { plu: clave, productoId: id }));
     const previa = (producto.presentaciones || {})[clave];
-    const pres = previa && previa.validado ? { ...limpia, validado: previa.validado } : limpia;
+    const pres = conPrevia(limpia, previa, req.body);
     const enMemoria = { ...datos, productos: { ...datos.productos, [id]: { ...producto, presentaciones: { ...(producto.presentaciones || {}), [clave]: pres } } } };
     const det = await detalleConPrecios(enMemoria, id, req);
     return { ...det.presentaciones[clave], plu };

@@ -142,7 +142,7 @@ test('GET codigos (envasado): forma amistosa con granel/envase/tapa/extras y nom
     assert.deepStrictEqual(r, { status: 200, id: 'p-miel-pradera', tipo: 'envasado', recetaId: null, actualizado: '', codigos: [{
       plu: '901', sinSiga: false, nombre: 'MIEL 500', kgPorUnidad: 0.5, granelPlu: '900', granelNombre: 'MIEL GRANEL',
       envase: { plu: '6334', nombre: 'ENVASE', cantidad: 1 }, tapa: { plu: '6335', nombre: 'TAPA', cantidad: 1 },
-      extras: [{ plu: '6400', nombre: 'ETIQUETA', cantidad: 1 }], minutosPorUnidad: 2 }] });
+      extras: [{ plu: '6400', nombre: 'ETIQUETA', cantidad: 1 }], minutosPorUnidad: 2, mayorista: null }] });
     m.estado.sigaCaido = true; // lectura: sin SIGA, nombres null (no bloquea)
     const sin = await m.pedir('GET', '/productos/p-miel-pradera/codigos');
     assert.deepStrictEqual([sin.status, sin.codigos[0].granelNombre, sin.codigos[0].granelPlu], [200, null, '900']);

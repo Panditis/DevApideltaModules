@@ -40,11 +40,15 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     const costeados = costearTodos({ productos: datos.productos, costos, costeo });
     return Object.entries(costeados).flatMap(([productoId, c]) => Object.entries(c.presentaciones || {})
       .map(([plu, p]) => ({ productoId, plu, nombre: p.nombre || c.nombre, costoUnidad: p.costoUnidad, aRevisar: p.revisar,
+        ...marcaYKg((datos.productos[productoId].presentaciones || {})[plu]),
         margenExtra: datos.productos[productoId].margenEspecial || null, productoNombre: datos.productos[productoId].nombre || c.nombre || '',
         ...(c.tipo === 'envasado' ? { tipoProduccion: 'envasado', componentesCosto: p.componentes, familia: datos.productos[productoId].familia || '', variedad: c.nombre }
           : { componentesCosto: [...p.materiasPrimas, ...p.componentes.filter(l => l.rol === 'insumo' || l.rol === 'mo')],
             ...L.variedadDeReceta(datos.productos[productoId], plu) }) })));
   }
+
+  // kgPorUnidad y marca mayorista guardados del código (spec 2026-11-24): el piso y la variante del listado.
+  const marcaYKg = pr => ({ kgPorUnidad: Number((pr || {}).kgPorUnidad) || null, mayorista: (pr || {}).mayorista || null });
 
   // ?tipo= de Configuración (switch Reventa | Fraccionado, spec 2026-10-21 §2.3): vacío/almacen = la raíz (Reventa y
   // Producción); fraccionado = costeo.fraccionado. Inválido → throw (los handlers lo devuelven como { error }).
@@ -111,7 +115,8 @@ module.exports = function crearRutasPreciosEsquema(deps) {
       return L.listadoFraccionado({ grupos, costos, costeo, costeoF, movimientos, stock, ...ctx });
     }
     const [ctx, presentaciones] = await Promise.all([contexto(costeo, tipo), presentacionesProduccion(costeo)]);
-    return L.listadoProduccion({ presentaciones, costeo, ...ctx });
+    // Descuentos y colchón del código mayorista: los de Configuración de Fraccionado (sin migrar → defaults del motor).
+    return L.listadoProduccion({ presentaciones, costeo, ...ctx, mayoristaCfg: cfgEsq.configEsquemaDe(costeo, 'fraccionado').margenes.mayorista });
   }
 
   // Movimientos de los últimos 12 meses de graneles y presentaciones (actividad, spec 2026-10-26). Si la consulta falla →

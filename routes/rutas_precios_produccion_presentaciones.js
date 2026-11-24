@@ -122,7 +122,7 @@ module.exports = function crearRutasCodigos(deps) {
     const opc = minutos == null ? {} : { minutosPorUnidad: minutos };
     if (previa && previa.recetaId !== recetaId) throw new Error(`plu: ${plu} ya es de la variedad "${(p.recetas[previa.recetaId] || {}).nombre || previa.recetaId}"`);
     const nombre = previa && previa.nombre ? { nombre: previa.nombre } : {};
-    return produccion.validarPresentacion({ recetaId, kgPorUnidad: f.kgPorUnidad, insumos, ...opc, ...nombre }, p, datos.productos, { plu, productoId: id });
+    return produccion.validarPresentacion({ recetaId, kgPorUnidad: f.kgPorUnidad, insumos, ...opc, ...nombre, mayorista: f.mayorista }, p, datos.productos, { plu, productoId: id });
   }
 
   // Con receta: recetaId obligatorio y tiene que ser una variedad (las presentaciones salen de variedades). Envasado: null.
@@ -158,7 +158,7 @@ function vistaEnvasado(id, p, nombres) {
       plu, sinSiga: produccion.CLAVE_PROVISORIA.test(plu), nombre: pr.nombre || nom(plu), kgPorUnidad: pr.kgPorUnidad,
       granelPlu: pr.granelPlu ?? null, granelNombre: nom(pr.granelPlu),
       envase: item(cs.find(c => c.rol === 'envase')), tapa: item(cs.find(c => c.rol === 'tapa')),
-      extras: cs.filter(c => c.rol === 'extra').map(item), minutosPorUnidad: pr.minutosPorUnidad ?? null,
+      extras: cs.filter(c => c.rol === 'extra').map(item), minutosPorUnidad: pr.minutosPorUnidad ?? null, mayorista: pr.mayorista || null,
     };
   });
   return { id, tipo: 'envasado', recetaId: null, actualizado: p.actualizado || '', codigos };
@@ -170,7 +170,7 @@ function vistaCodigos(id, p, recetaId) {
     .filter(([, pr]) => p.tipo === 'envasado' || pr.recetaId === recetaId)
     .map(([plu, pr]) => ({
       plu, sinSiga: produccion.CLAVE_PROVISORIA.test(plu), nombre: pr.nombre || null, kgPorUnidad: pr.kgPorUnidad,
-      minutosPorUnidad: pr.minutosPorUnidad ?? null, insumos: insumosDe(pr),
+      minutosPorUnidad: pr.minutosPorUnidad ?? null, insumos: insumosDe(pr), mayorista: pr.mayorista || null,
     }));
   return { id, tipo: p.tipo === 'envasado' ? 'envasado' : 'receta', recetaId, actualizado: p.actualizado || '', codigos };
 }
