@@ -117,10 +117,11 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   }));
 
   router.post('/api/precios/produccion/productos', ruta(async (req) => {
-    const { nombre } = entrada(() => produccion.validarProducto(req.body));
+    const { nombre, modoRecetas } = entrada(() => produccion.validarProducto(req.body));
     const datos = leer();
     const id = idUnico(`p-${slug(nombre)}`, datos.productos);
-    const producto = { nombre, creado: hoy(), recetas: {}, presentaciones: {} };
+    // Independiente nace vacío (sin receta ni variedad); modoRecetas sólo se escribe en ese modo.
+    const producto = { nombre, ...(modoRecetas ? { modoRecetas } : {}), creado: hoy(), recetas: {}, presentaciones: {} };
     guardar({ ...datos, productos: { ...datos.productos, [id]: producto } });
     return { id, producto };
   }));
@@ -130,7 +131,8 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   // `presentaciones: [plu…]`), en una sola escritura. El empaque ya no se costea (fase 4): no se guarda.
   router.post('/api/precios/produccion/productos/desde-siga', ruta(async (req) => {
     const b = esObjeto(req.body) ? req.body : {};
-    const { nombre } = entrada(() => produccion.validarProducto(b));
+    const { nombre, modoRecetas } = entrada(() => produccion.validarProducto(b));
+    if (modoRecetas) fallar('modoRecetas: el alta desde SIGA sólo crea productos con receta base compartida');
     const plu = validarId(b.plu, PLU, 'plu');
     const rendimientoKg = numeroEn(b.rendimientoKg, 'rendimientoKg', { min: 0, excluirMin: true });
     const elegidas = b.presentaciones == null ? null : validarPlusElegidos(b.presentaciones);
@@ -192,6 +194,8 @@ module.exports = function crearRutasPreciosProduccion(deps) {
       // validado e insumosDelta (catálogo de insumos de la variedad, rutas_precios_produccion_insumos) no los edita esta ruta.
       const conservar = Object.fromEntries(['validado', 'insumosDelta'].filter(k => previa && previa[k]).map(k => [k, previa[k]]));
       const receta = { ...limpia, ...conservar };
+      // Independiente: sin herencia → sin 409 de huérfanos, sin escalado ni variedad automática.
+      if (herencia.modoDe(p) === 'independiente') return { ...p, recetas: { ...(p.recetas || {}), [recetaId]: receta } };
       if (!limpia.varianteDe) {
         const variantes = herencia.variantesAfectadas(p.recetas, recetaId, limpia.materiasPrimas);
         if (variantes.length) throw new ErrorEntrada('la receta base quita filas que sobrescriben estas variedades', 409, { variantes });
@@ -592,10 +596,11 @@ function filaSelector(id, producto, costeado, fechas = new Map()) {
     const rid = ((producto.presentaciones || {})[plu] || {}).recetaId;
     return rid != null && Object.hasOwn(recetas, rid) ? recetas[rid].nombre || null : null;
   };
-  const baseId = recetaBaseId(recetas);
+  const indep = herencia.modoDe(producto) === 'independiente';
+  const baseId = indep ? null : recetaBaseId(recetas);
   return {
-    id, nombre: producto.nombre,
-    variantes: Object.values(recetas).filter(r => r.varianteDe).length,
+    id, nombre: producto.nombre, modoRecetas: herencia.modoDe(producto),
+    variantes: Object.keys(recetas).filter(rid => herencia.esVariedad(producto, rid)).length,
     presentaciones: Object.keys(producto.presentaciones || {}).length,
     costoKgBase: baseId ? costeado.recetas[baseId].costoKg : null,
     alertas: costeado.resumen.alertas, faltantes: costeado.resumen.faltantes,

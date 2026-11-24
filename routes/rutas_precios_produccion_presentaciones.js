@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const produccion = require('../lib/precios_produccion');
-const { insumosDe } = require('../lib/precios_produccion_herencia');
+const { insumosDe, esVariedad } = require('../lib/precios_produccion_herencia');
 const { crearEnSiga } = require('./rutas_precios_produccion_envasado');
 const insumosRutas = require('./rutas_precios_produccion_insumos');
 
@@ -130,7 +130,7 @@ module.exports = function crearRutasCodigos(deps) {
     if (p.tipo === 'envasado') return null;
     const r = (p.recetas || {})[recetaId];
     if (typeof recetaId !== 'string' || !r) fallar('recetaId: la variedad no existe en este producto');
-    if (!r.varianteDe) fallar('recetaId: elegí una variedad, no la receta base');
+    if (!esVariedad(p, recetaId)) fallar('recetaId: elegí una variedad, no la receta base');
     return recetaId;
   }
 

@@ -20,9 +20,10 @@ const deltaDe = (p, recetaId) => ((p.recetas || {})[recetaId] || {}).insumosDelt
 // datos queda en la firma (la usa la grilla de Códigos).
 const efectivoDe = (_datos, p, recetaId) => herencia.catalogoEfectivo(baseDe(p), deltaDe(p, recetaId));
 
-// Variedades que heredan de la base: recetas con varianteDe.
+// Variedades del producto (herencia.esVariedad: en independiente, todas las recetas).
 function variedadesDe(datos, id) {
-  return Object.entries(datos.productos[id].recetas || {}).filter(([, r]) => r && r.varianteDe)
+  const p = datos.productos[id];
+  return Object.entries(p.recetas || {}).filter(([rid]) => herencia.esVariedad(p, rid))
     .map(([rid, r]) => ({ productoId: id, recetaId: rid, id: rid, nombre: r.nombre, delta: r.insumosDelta || null }));
 }
 // Códigos SIGA de una variedad (las claves n-… viejas no se tocan): [[plu, presentación]].
@@ -65,14 +66,14 @@ module.exports = function crearRutasInsumos(deps) {
     if (datos.productos[id].tipo === 'envasado') fallar(MSG_ENVASADO);
     return datos.productos[id];
   };
-  // La variedad (receta con varianteDe) del pedido.
+  // La variedad del pedido (herencia.esVariedad).
   function variedadPedida(p, v, obligatoria) {
     if (p.tipo === 'envasado') fallar(MSG_ENVASADO);
     if (v == null || v === '') return obligatoria ? fallar('recetaId: falta la variedad') : null;
     const rid = validarId(v, ID_RECETA, 'recetaId');
     const r = (p.recetas || {})[rid];
     if (!r) fallar('recetaId: la variedad no existe en este producto');
-    if (!r.varianteDe) fallar('recetaId: elegí una variedad, no la receta base');
+    if (!herencia.esVariedad(p, rid)) fallar('recetaId: elegí una variedad, no la receta base');
     return rid;
   }
   async function existenEnSiga(plus, campo) {

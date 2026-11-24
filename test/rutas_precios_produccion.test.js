@@ -64,7 +64,7 @@ test('costearTodos + filaSelector: costo/kg base, variantes, presentaciones y no
   const f = filaSelector('p-granola', PRODUCTO, c['p-granola']);
   // (5×400 + 1×2800) / 10 = 480
   const { exportables: _e, ...resto } = f;
-  assert.deepStrictEqual(resto, { id: 'p-granola', nombre: 'Granola', variantes: 2, presentaciones: 1, costoKgBase: 480, alertas: 0, faltantes: 0 });
+  assert.deepStrictEqual(resto, { id: 'p-granola', nombre: 'Granola', modoRecetas: 'compartida', variantes: 2, presentaciones: 1, costoKgBase: 480, alertas: 0, faltantes: 0 });
   assert.strictEqual(c['p-granola'].presentaciones['6319'].nombre, 'GRANOLA 500G');
   // 0.5 kg × 480 = 240 (sólo materias primas; sin precio: sale del esquema)
   assert.strictEqual(c['p-granola'].presentaciones['6319'].costoUnidad, 240);
