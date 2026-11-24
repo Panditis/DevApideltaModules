@@ -559,7 +559,6 @@ router.get('/api/compras/producto/:plu/uso', apiRoute(async (req) => {
       AND c.IdProveedor=cp.IdProveedor
     WHERE LTRIM(RTRIM(cp.IdProducto)) = @plu
       AND c.Fecha >= DATEADD(MONTH,-24,CAST(GETDATE() AS DATE))
-      AND c.IdTipoComprobante NOT LIKE 'COTIZACION%'
     ORDER BY c.Fecha DESC`);
 
   const comprasSiga = rCompras.recordset.map(r => ({

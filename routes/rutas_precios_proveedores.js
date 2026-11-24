@@ -69,9 +69,9 @@ async function ultimoProveedorPorProducto() {
 // El JOIN lleva IdProveedor porque es la sexta columna de la PK de Compras y de
 // ComprasProductos. Sin ella las filas se multiplicaban: cada proveedor numera sus
 // cotizaciones desde 1, así que la clave de 5 columnas se repite entre proveedores y
-// aparecían cientos de "proveedores" falsos por producto. Ese era el motivo real; el
-// NOT LIKE 'COTIZACION%' tapaba el síntoma y acá se conserva sólo porque este módulo
-// compara precios de compra efectiva, donde una cotización no es un precio pagado.
+// aparecían cientos de "proveedores" falsos por producto. Ese era el motivo real.
+// Las COTIZACION* entran: hay proveedores (p.ej. SABORES ANDINOS SRL, id 3) que cargan
+// sus compras efectivas como COTIZACIONCOM.
 async function historialComprasAnio() {
   const inicio = `${new Date().getFullYear()}-01-01`;
   const rows = await query(`
@@ -83,7 +83,7 @@ async function historialComprasAnio() {
       AND c.Letra = cp.Letra AND c.CentroEmisor = cp.CentroEmisor AND c.NumeroComprobante = cp.NumeroComprobante
       AND c.IdProveedor = cp.IdProveedor
     JOIN Proveedores pv ON pv.IdProveedor = c.IdProveedor
-    WHERE c.Fecha >= '${inicio}' AND c.IdTipoComprobante NOT LIKE 'COTIZACION%'
+    WHERE c.Fecha >= '${inicio}'
     ORDER BY cp.IdProducto, c.Fecha DESC`);
   const map = new Map();
   for (const r of rows) {
