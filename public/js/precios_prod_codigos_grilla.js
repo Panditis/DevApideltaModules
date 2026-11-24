@@ -423,7 +423,7 @@ function conectarGrillaCodigos(id) {
   }
   document.querySelectorAll('.prr').forEach(r => { r.dataset.dens = prcDensidad(); });
   document.querySelectorAll('.prr-dens button').forEach(b => { b.onclick = () => prcFijarDensidad(b.dataset.dens); });
-  $prr('prcMas').onclick = () => { g.filas.push(prcNuevaFila()); marcar(); repintar('.prct:last-child [data-c=plu]'); };
+  $prr('prcMas').onclick = () => prcAbrirModalCodigo(id); // modal: código de SIGA + fórmula (precios_prod_codigos_modal.js)
   $prr('prcPegar').onclick = () => { g.pegar = !g.pegar; $prr('prcPegado').classList.toggle('hidden', !g.pegar); $prr('prcPegar').setAttribute('aria-expanded', String(g.pegar)); if (g.pegar) $prr('prcTxt').focus(); };
   $prr('prcPegarX').onclick = () => { g.pegar = false; $prr('prcPegado').classList.add('hidden'); $prr('prcPegar').setAttribute('aria-expanded', 'false'); $prr('prcPegar').focus(); };
   $prr('prcPegarOk').onclick = () => {
