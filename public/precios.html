@@ -721,8 +721,8 @@
 
   <!-- Producción: #produccion = listado (/js/precios_listados.js); #produccion/recetas = selector de recetas y #produccion/<id> = detalle (/js/precios_produccion*.js). -->
   <div id="panel-produccion" class="tab-panel hidden">
-    <!-- Sub-tabs: Con receta (pepas, granola…) y Envasado Apidelta (producto base › variedades › códigos: granel + envase,
-         tapa, etiqueta; ej. Miel; árbol familia › variedad con Granel | Códigos en /js/precios_prod_envasado.js). El toggle
+    <!-- Sub-tabs: Con receta (pepas, granola…) y Envasado Apidelta (familia › variedad › códigos; cada código define materia
+         prima, envase, tapa y extras; ej. Miel; árbol y grilla en /js/precios_prod_envasado.js y precios_prod_codigos_env.js). El toggle
          Precios | Recetas rige en las dos clases (precios_produccion.js marcarToggleProduccion). -->
     <div id="prodToolbar" class="flex items-center gap-3 flex-wrap mb-3 py-2 sticky z-10 bg-bg" style="top:var(--pr-top)">
     <div id="prodClases" class="seg seg-sub" role="group" aria-label="Tipo de producto de Producción">
@@ -890,11 +890,11 @@
 <script src="/js/precios_prod_receta_importar.js"></script>
 <script src="/js/precios_prod_codigos_insumos.js"></script>
 <script src="/js/precios_prod_codigos_grilla.js"></script>
+<script src="/js/precios_prod_codigos_env.js"></script>
 <script src="/js/precios_prod_codigos_pack.js"></script>
 <script src="/js/precios_prod_codigos_estado.js"></script>
 <script src="/js/precios_prod_envasado.js"></script>
 <script src="/js/precios_prod_env_arbol.js"></script>
-<script src="/js/precios_prod_granel.js"></script>
 <script src="/js/precios_pack_bulto.js"></script>
 <script src="/js/precios_esquema.js"></script>
 <script src="/js/precios_config_esquema.js"></script>

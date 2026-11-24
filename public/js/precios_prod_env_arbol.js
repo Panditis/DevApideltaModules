@@ -1,17 +1,15 @@
 // ── Precios · Producción › Envasado: árbol familia › variedad y acciones por nodo ───────────────────────────────
 // Izquierda del editor de Envasado (precios_prod_envasado.js). Buscador, ⚠ (variedad sin códigos), menú ⋯ por nodo (alta,
-// renombrar, costo/kg, eliminar) y panel de la familia elegida. Los errores del server (granel inexistente o que ya es
-// PLU de venta, nombre repetido, SIGA caído 503) salen en un aviso con el texto del back; nada se escribe si falla.
+// renombrar, eliminar) y panel de la familia elegida. Los errores del server (nombre repetido, 409 sello viejo) salen en un
+// aviso con el texto del back; nada se escribe si falla. La variedad es sólo nombre + códigos (el granel va en cada código).
 
 // ── Puros ───────────────────────────────────────────────────────────────────────
 // La familia vacía ('' = variedades sin familia) viaja como "~" en la URL (reservado por el back).
 const PRE_FAMILIA_VACIA = '~';
 const preUrlFamilia = (familia, resto = '') => `${API_PROD}/envasado/familias/${familia === '' ? PRE_FAMILIA_VACIA : encodeURIComponent(familia)}${resto}`;
-// Ítems del menú ⋯ de cada nodo. El costo/kg no aplica al grupo "Sin familia".
-function preItemsMenu(tipo, familia = '') {
-  if (tipo === 'var') return [['borrarVar', 'Eliminar variedad', true]];
-  return [['nueva', 'Nueva variedad', false], ['renombrar', 'Renombrar familia', false], ...(familia === '' ? [] : [['costo', 'Costo por kg de la familia', false]]), ['borrar', 'Eliminar familia', true]];
-}
+// Ítems del menú ⋯ de cada nodo.
+const preItemsMenu = tipo => (tipo === 'var' ? [['renVar', 'Renombrar variedad', false], ['borrarVar', 'Eliminar variedad', true]]
+  : [['nueva', 'Nueva variedad', false], ['renombrar', 'Renombrar familia', false], ['borrar', 'Eliminar familia', true]]);
 
 // ── Árbol ───────────────────────────────────────────────────────────────────────
 const PRE_CARET = '<svg class="caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -87,7 +85,7 @@ function preAbrirMenu(btn) {
   preCerrarMenu();
   if (abierto) return;
   const tipo = btn.dataset.mn, familia = btn.dataset.fam, id = btn.dataset.id;
-  const items = preItemsMenu(tipo, familia);
+  const items = preItemsMenu(tipo);
   document.body.insertAdjacentHTML('beforeend', `<div id="preMenu" class="prr-menu" role="menu" aria-label="Acciones">${items.map(([k, txt, peligro]) =>
     `<button type="button" role="menuitem" data-k="${k}"${peligro ? ' class="peligro"' : ''}>${txt}</button>`).join('')}</div>`);
   const m = document.getElementById('preMenu'), r = btn.getBoundingClientRect();
@@ -113,13 +111,12 @@ function preAbrirMenu(btn) {
 function preEjecutar(k, familia, id) {
   if (k === 'nueva') preNuevaVariedad(familia);
   else if (k === 'renombrar') preRenombrarFamilia(familia);
-  else if (k === 'costo') preEditarCostoFamilia(familia);
+  else if (k === 'renVar') preRenombrarVariedad(id);
   else if (k === 'borrar') preBorrarFamilia(familia);
   else if (k === 'borrarVar') preBorrarVariedad(id);
 }
 
 // ── Acciones ────────────────────────────────────────────────────────────────────
-const CAMPO_GRANEL = { name: 'granelPlu', label: 'PLU del granel en SIGA (ej. 7067)', required: true };
 async function preAvisarError(r, tit = 'No se pudo completar') {
   await avisar(r.datos.error || tit);
 }
@@ -128,17 +125,17 @@ async function preCrearVariedad(body) {
   if (!r.ok) { await preAvisarError(r, 'No se pudo crear la variedad'); return; }
   pre.abiertas.add(preClave(body.familia));
   await preCargarArbol();
-  await preElegirVariedad(r.datos.id, { sub: 'codigos' }); // la variedad nace sin PLUs: se cargan en Códigos
+  await preElegirVariedad(r.datos.id); // la variedad nace sin PLUs: se cargan en Códigos
   avisoExito('Variedad creada');
 }
 async function preNuevaFamilia() {
   const v = await pedirCampos('Nueva familia', [{ name: 'familia', label: 'Nombre de la familia (ej. Miel)', required: true },
-    { name: 'nombre', label: 'Primera variedad (ej. Pradera)', required: true }, CAMPO_GRANEL], 'Crear');
-  if (v) await preCrearVariedad({ familia: v.familia, nombre: v.nombre, granelPlu: v.granelPlu });
+    { name: 'nombre', label: 'Primera variedad (ej. Pradera)', required: true }], 'Crear');
+  if (v) await preCrearVariedad({ familia: v.familia, nombre: v.nombre });
 }
 async function preNuevaVariedad(familia) {
-  const v = await pedirCampos(`Nueva variedad de ${preNombreFamilia(familia)}`, [{ name: 'nombre', label: 'Nombre de la variedad (ej. Pradera)', required: true }, CAMPO_GRANEL], 'Crear');
-  if (v) await preCrearVariedad({ familia, nombre: v.nombre, granelPlu: v.granelPlu });
+  const v = await pedirCampos(`Nueva variedad de ${preNombreFamilia(familia)}`, [{ name: 'nombre', label: 'Nombre de la variedad (ej. Pradera)', required: true }], 'Crear');
+  if (v) await preCrearVariedad({ familia, nombre: v.nombre });
 }
 async function preRenombrarFamilia(familia) {
   if (!(await preDescartarSiSucio())) return;
@@ -152,19 +149,17 @@ async function preRenombrarFamilia(familia) {
   await preRecargar();
   avisoExito('Familia renombrada');
 }
-async function preEditarCostoFamilia(familia) {
-  const f = preFamiliaDe(pre.arbol, familia);
-  const v = await pedirCampos(`Costo por kg de ${preNombreFamilia(familia)}`, [{ name: 'costo', label: '$ por kg de materia prima (vacío = cada código usa el costo de su granel)', type: 'number', value: f && f.costoKg != null ? f.costoKg : '' }], 'Guardar');
-  if (v) await preGuardarCostoFamilia(familia, v.costo);
-}
-async function preGuardarCostoFamilia(familia, txt) {
-  const p = preParseCostoFamilia(txt);
-  if (p.error) { await avisar(p.error); return false; }
-  const r = await prrPedir('PUT', `${API_PROD}/familias/${encodeURIComponent(familia)}/costo`, { costoKg: p.costoKg });
-  if (!r.ok) { await preAvisarError(r, 'No se pudo guardar el costo'); return false; }
+async function preRenombrarVariedad(id) {
+  const ubic = preVariedadDe(pre.arbol, id);
+  if (!ubic || (id === prr.id && !(await preDescartarSiSucio()))) return;
+  const v = await pedirCampos(`Renombrar ${ubic.variedad.nombre}`, [{ name: 'nombre', label: 'Nuevo nombre de la variedad', value: ubic.variedad.nombre, required: true }], 'Renombrar');
+  if (!v || preClave(v.nombre) === preClave(ubic.variedad.nombre)) return;
+  const r = await prrPedir('PUT', `${API_PROD}/envasado/variedades/${encodeURIComponent(id)}`, { nombre: v.nombre, actualizado: ubic.variedad.actualizado });
+  if (r.status === 409) { await avisar('Otro usuario cambió esta variedad mientras la editabas. Se recarga la lista.'); await preRecargar(); return; }
+  if (!r.ok) { await preAvisarError(r, 'No se pudo renombrar la variedad'); return; }
+  if (id === prr.id) { prr.det = null; prr.eds = {}; prr.grids = {}; } // el nombre cambia el sello: se re-lee
   await preRecargar();
-  avisoExito('Costo por kg guardado');
-  return true;
+  avisoExito('Variedad renombrada');
 }
 async function preBorrarFamilia(familia) {
   const f = preFamiliaDe(pre.arbol, familia);
@@ -189,20 +184,18 @@ async function preBorrarVariedad(id) {
 }
 
 // ── Panel de la familia elegida ─────────────────────────────────────────────────
-function htmlFamiliaEnv(f, conCab = true) {
+function htmlFamiliaEnv(f) {
   const t = preTotales(f), nombre = preNombreFamilia(f.familia);
-  const costo = f.familia === '' ? '' : `<label>Costo por kg de la familia ($)<input class="prr-in num" style="width:10rem" id="preCostoFam" inputmode="decimal" value="${esc(f.costoKg != null ? prrTxt(f.costoKg) : '')}" placeholder="usa el granel"></label>
-      <button type="button" class="${btnPrim}" id="preCostoFamOk">Guardar costo</button>`;
-  const filas = f.variedades.map(v => `<tr><td><button type="button" class="prr-lk" data-abrir="${esc(v.id)}">${esc(v.nombre)}</button></td><td class="tabular-nums">${esc(v.granelPlu)}</td>
+  const filas = f.variedades.map(v => `<tr><td><button type="button" class="prr-lk" data-abrir="${esc(v.id)}">${esc(v.nombre)}</button></td>
       <td class="num">${v.plus || 0}</td><td>${preMarca(preMotivoVariedad(v))}</td></tr>`).join('');
-  return `${conCab ? `<div class="prr-der-cab"><h2>${esc(nombre)}</h2><span class="text-sm text-gris">${t.variedades} variedad${t.variedades === 1 ? '' : 'es'} · ${t.plus} código${t.plus === 1 ? '' : 's'}</span></div>` : ''}
+  return `<div class="prr-der-cab"><h2>${esc(nombre)}</h2><span class="text-sm text-gris">${t.variedades} variedad${t.variedades === 1 ? '' : 'es'} · ${t.plus} código${t.plus === 1 ? '' : 's'}</span></div>
     <div class="prr-caja" data-familia="${esc(f.familia)}">
-      <div class="prr-campos">${costo}<span class="text-sm text-gris" style="max-width:26rem">${f.familia === '' ? 'Estas variedades no tienen familia: renombrá el grupo para asignarles una.' : 'Un solo $/kg de materia prima para el granel de todas las variedades. Vacío: cada código usa el costo de su granel.'}</span></div>
+      <div class="prr-campos"><span class="text-sm text-gris" style="max-width:34rem">${f.familia === '' ? 'Estas variedades no tienen familia: renombrá el grupo para asignarles una. ' : ''}La materia prima, el envase, la tapa y los extras se cargan en cada código de la variedad.</span></div>
       <div class="prr-barra"><button type="button" class="${btnCls}" id="preFamNueva">+ Variedad</button><button type="button" class="${btnCls}" id="preFamRen">Renombrar</button>
         <button type="button" class="prr-lk peligro ml-auto" id="preFamDel">Eliminar familia</button></div>
       <table class="prr-t"><caption class="sr-only">Variedades de ${esc(nombre)}</caption>
-        <thead><tr><th>Variedad</th><th>PLU granel</th><th class="num">Códigos</th><th><span class="sr-only">Estado</span></th></tr></thead>
-        <tbody>${filas || '<tr><td colspan="4" class="prr-vacio">Sin variedades.</td></tr>'}</tbody></table></div>`;
+        <thead><tr><th>Variedad</th><th class="num">Códigos</th><th><span class="sr-only">Estado</span></th></tr></thead>
+        <tbody>${filas || '<tr><td colspan="3" class="prr-vacio">Sin variedades.</td></tr>'}</tbody></table></div>`;
 }
 function conectarFamiliaEnv() {
   const raiz = document.querySelector('[data-familia]');
@@ -211,12 +204,6 @@ function conectarFamiliaEnv() {
   $prr('preFamNueva').onclick = () => preNuevaVariedad(familia);
   $prr('preFamRen').onclick = () => preRenombrarFamilia(familia);
   $prr('preFamDel').onclick = () => preBorrarFamilia(familia);
-  const ok = $prr('preCostoFamOk');
-  if (ok) {
-    const guardar = () => preGuardarCostoFamilia(familia, $prr('preCostoFam').value);
-    ok.onclick = guardar;
-    $prr('preCostoFam').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); guardar(); } };
-  }
   raiz.addEventListener('click', e => { const b = e.target.closest('[data-abrir]'); if (b) preElegirVariedad(b.dataset.abrir); });
 }
 
