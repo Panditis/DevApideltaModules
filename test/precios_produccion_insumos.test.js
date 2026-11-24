@@ -65,13 +65,3 @@ test('validarCatalogo / validarMinutosDefault / validarInsumosDelta', () => {
   assert.throws(() => produccion.validarInsumosDelta({ quita: ['11'], sobrescribe: { 11: { cantidad: 1 } } }, cat), /a la vez/);
   assert.throws(() => produccion.validarInsumosDelta([], cat), /objeto/);
 });
-
-test('familias: el costo conserva el catálogo y el catálogo conserva el costo; renombrar muda la entrada entera', () => {
-  const f0 = { Miel: { costoKg: 100 } };
-  const f1 = produccion.conEntradaFamilia(f0, 'Miel', { ...produccion.entradaFamilia(f0, 'miel'), catalogoInsumos: [{ plu: '1', cantidad: 1 }], actualizado: 't' });
-  assert.deepStrictEqual(f1, { Miel: { costoKg: 100, catalogoInsumos: [{ plu: '1', cantidad: 1 }], actualizado: 't' } });
-  assert.deepStrictEqual(produccion.conCostoFamilia(f1, 'Miel', null), { Miel: { catalogoInsumos: [{ plu: '1', cantidad: 1 }], actualizado: 't' } });
-  assert.strictEqual(produccion.conCostoFamilia(f1, 'MIEL', 200).MIEL.catalogoInsumos.length, 1);
-  assert.deepStrictEqual(produccion.conFamiliaRenombrada(f1, 'Miel', 'Mieles'), { Mieles: f1.Miel });
-  assert.deepStrictEqual(f0, { Miel: { costoKg: 100 } }); // no muta
-});

@@ -79,7 +79,7 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   async function costearProductos(datos, ids) {
     const productos = Object.fromEntries(ids.map(id => [id, datos.productos[id]]));
     const [costeo, costos] = await Promise.all([costeoVigente(), costosPorPlu(plusUsados(productos))]);
-    return { costeados: costearTodos({ productos, costos, costeo, familias: datos.familias }), costos };
+    return { costeados: costearTodos({ productos, costos, costeo }), costos };
   }
 
   // Detalle costeado + vigente, fecha de precio y precios del motor por presentación (desglose sólo con el permiso de
@@ -351,29 +351,15 @@ module.exports = function crearRutasPreciosProduccion(deps) {
   }
   router.get('/api/precios/produccion/formula-siga/:plu', ruta(async (req) => formulaSiga(validarId(req.params.plu, PLU, 'plu'))));
 
-  // Precio de materia prima de una familia ($/kg, ej. el granel de todas las mieles): reemplaza el costo de cada granel en
-  // los PLUs de sus variedades. Persistente (no es una decisión temporal). costoKg null lo borra. Mismo permiso que editar
-  // Producción (no es configuración del esquema).
-  router.put('/api/precios/produccion/familias/:familia/costo', ruta(async (req) => {
-    const { familia, costoKg } = entrada(() => produccion.validarCostoFamilia(req.params.familia, req.body));
-    const datos = leer();
-    const existe = Object.values(datos.productos).some(p => p && p.tipo === 'envasado' && String(p.familia || '').trim().toLowerCase() === familia.toLowerCase());
-    if (costoKg != null && !existe) fallar(`familia "${familia}" no encontrada en Envasado Apidelta`);
-    guardar({ ...datos, familias: produccion.conCostoFamilia(datos.familias, familia, costoKg) });
-    return { familia, costoKg };
-  }));
-
-  // Precarga de un PLU desde su fórmula activa de SIGA (sin fórmula: vacío, se carga a mano). ?granel = el de la variedad:
-  // si la fórmula usa otro, avisoGranel (no bloquea).
-  router.get('/api/precios/produccion/envasado/precarga/:plu', ruta(async (req) => {
-    const granelPlu = req.query.granel == null ? null : validarId(req.query.granel, PLU, 'granel');
-    return envasadoDesdeFormula(await formulaSiga(validarId(req.params.plu, PLU, 'plu')), { granelPlu });
-  }));
+  // Precarga de un PLU desde su fórmula activa de SIGA (sin fórmula: vacío, se carga a mano) + propuesta para la grilla de
+  // Envasado (materia prima, envase, tapa, extras). Solo lee.
+  const formulaSigaSegura = require('./rutas_precios_produccion_envasado').crearEnSiga(formulaSiga, ErrorEntrada); // SIGA caído → 503
+  router.get('/api/precios/produccion/envasado/precarga/:plu', ruta(async (req) => envasadoDesdeFormula(await formulaSigaSegura(validarId(req.params.plu, PLU, 'plu')))));
 
   // Rediseño 2026-11-20 (Códigos, chequeo de PLU): router propio con los helpers de este archivo inyectados.
   const comunes = { ruta, entrada, esObjeto, leer, guardar, mutarProducto, costosPorPlu, costearProductos, aplicarValidacion, hoy, fallar, ErrorEntrada, validarId, idProducto, PLU, ID_PRODUCTO, ID_RECETA };
   router.use(require('./rutas_precios_produccion_presentaciones')({ ...comunes, formulaDePlu }));
-  router.use(require('./rutas_precios_produccion_envasado')({ ...comunes, costeoVigente, armarCostoDe, idNuevo: (limpio, ps) => idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, ps) }));
+  router.use(require('./rutas_precios_produccion_envasado')({ ...comunes, idNuevo: (limpio, ps) => idUnico(`p-${slug(produccion.nombreProducto(limpio))}`, ps) }));
   router.get('/api/precios/produccion/alertas', ruta(async () => {
     const datos = leer();
     const { costeados } = await costearProductos(datos, Object.keys(datos.productos));
@@ -392,10 +378,10 @@ function hoy() {
 
 const esObjeto = v => v != null && typeof v === 'object' && !Array.isArray(v);
 
-// Envasados viejos de un solo PLU → variedad (migración perezosa e idempotente, lib normalizarEnvasado): se guardan con la
-// forma nueva en la próxima escritura.
+// Envasados viejos → forma actual (migración perezosa e idempotente, lib normalizarEnvasado): se guardan con la forma nueva
+// en la próxima escritura. datos.familias (costo/kg y catálogo de insumos por familia, spec 2026-11-24) se descarta.
 function normalizarDatos(d) {
-  const o = esObjeto(d) ? d : {};
+  const { familias: _familias, ...o } = esObjeto(d) ? d : {};
   const productos = esObjeto(o.productos) ? o.productos : {};
   return { ...o, productos: Object.fromEntries(Object.entries(productos).map(([id, p]) => [id, produccion.normalizarEnvasado(p)])) };
 }
@@ -435,7 +421,7 @@ function idUnico(base, existentes) {
 const esPlu = clave => PLU.test(String(clave));
 
 // PLUs SIGA que hay que consultar: materias primas, extras, PLUs de presentación y sus insumos; de una variedad envasada, el
-// granel y los insumos de cada PLU.
+// granel y los componentes de cada PLU.
 function plusUsados(productos) {
   const plus = new Set();
   for (const p of Object.values(productos || {})) {
@@ -447,8 +433,7 @@ function plusUsados(productos) {
       ((pr && pr.insumos) || []).forEach(it => plus.add(String(it.plu)));
     }
     if (p.tipo === 'envasado') {
-      plus.add(String(p.granelPlu));
-      Object.values(p.presentaciones || {}).forEach(pr => (pr.componentes || []).forEach(c => plus.add(String(c.plu))));
+      Object.values(p.presentaciones || {}).forEach(pr => [pr.granelPlu, ...(pr.componentes || []).map(c => c.plu)].forEach(x => x != null && plus.add(String(x))));
     }
   }
   return [...plus].filter(esPlu);
@@ -465,17 +450,15 @@ function armarCostoDe({ costos, costeo }) {
   };
 }
 
-// Costea cada producto. Las presentaciones sin nombre propio toman el de SIGA. familias = precio de materia prima por
-// familia (recetas_produccion.json): un envasado de esa familia lo usa en vez del costo de su granel. costeo.costoHora =
-// costo hora de mano de obra (Configuración › Costos).
-function costearTodos({ productos, costos, costeo, familias = {} }) {
+// Costea cada producto. Las presentaciones sin nombre propio toman el de SIGA. costeo.costoHora = costo hora de mano de
+// obra (Configuración › Costos).
+function costearTodos({ productos, costos, costeo }) {
   const cfg = costeo || {};
   const costoDe = armarCostoDe({ costos, costeo: cfg });
   return Object.fromEntries(Object.entries(productos).map(([id, p]) => {
     const presentaciones = Object.fromEntries(Object.entries(p.presentaciones || {}).map(([plu, pr]) =>
       [plu, pr.nombre ? pr : { ...pr, nombre: (costos.get(plu) || {}).nombre || null }]));
-    const costoKgFamilia = p.tipo === 'envasado' ? produccion.costoFamiliaDe(familias, p.familia) : null;
-    return [id, produccion.costearProducto({ producto: { ...p, presentaciones }, costoDe, toleranciaPct: cfg.toleranciaPct, costoKgFamilia, costoHora: cfg.costoHora })];
+    return [id, produccion.costearProducto({ producto: { ...p, presentaciones }, costoDe, toleranciaPct: cfg.toleranciaPct, costoHora: cfg.costoHora })];
   }));
 }
 
@@ -692,26 +675,34 @@ function aplicarValidacion(producto, costeado, { tipo, id }, fecha) {
   return { producto: nuevo, validados, omitidos };
 }
 
-// formulaSiga de un PLU de venta → PLU de una variedad envasada. Granel = el granel de la variedad si la fórmula lo usa; si
-// no, el componente que no es empaque con "granel" en el nombre o el de más cantidad (kg por unidad = su cantidad). El resto
-// (envase, tapa, etiqueta, otros) = insumos con su cantidad por unidad. Sin no-empaque: granel vacío y aviso (se elige a
-// mano). granelPlu (el de la variedad) distinto del de la fórmula → avisoGranel (no bloquea: el PLU usa el de la variedad).
-function envasadoDesdeFormula(formula, { granelPlu = null } = {}) {
+// formulaSiga de un PLU de venta → precarga de un código envasado. Granel = el componente que no es empaque con "granel" en el
+// nombre o el de más cantidad (kg por unidad = su cantidad); el resto = componentes con su cantidad por unidad. Sin no-empaque:
+// granel vacío y aviso. propuesta (spec 2026-11-24, solo propone): el granel como materia prima; de los demás, "tapa" en el
+// nombre → tapa, envase/frasco/pote/bote/botella/bolsa/sachet → envase (el primero de cada uno), el resto → extras.
+// ponytail: heurística por nombre, puede equivocar envase/tapa; el usuario confirma al guardar.
+const ES_TAPA = /tapa/i;
+const ES_ENVASE = /envase|frasco|pote|bote|botella|bolsa|sachet/i;
+function envasadoDesdeFormula(formula) {
   const f = formula || {};
   if (!f.nombre) fallar('El PLU no existe en SIGA');
   const comps = f.componentes || [];
   const candidatos = comps.filter(c => !esEmpaqueSiga(c));
-  const granel = candidatos.find(c => granelPlu != null && String(c.plu) === String(granelPlu))
-    || candidatos.find(c => /granel/i.test(c.nombre || ''))
+  const granel = candidatos.find(c => /granel/i.test(c.nombre || ''))
     || candidatos.reduce((max, c) => (!max || Number(c.cantPorUnidad) > Number(max.cantPorUnidad) ? c : max), null);
   const componentes = sumarPorPlu(comps.filter(c => c !== granel).map(c => ({ plu: c.plu, nombre: c.nombre, cantidad: Number(c.cantPorUnidad), costo: c.costo ?? null, tipo: c.tipo })));
   const mensaje = f.mensaje || (granel ? null : 'La fórmula de SIGA no tiene granel (sólo empaque): elegilo a mano.');
-  const avisoGranel = granel && granelPlu != null && String(granel.plu) !== String(granelPlu)
-    ? `Su fórmula de SIGA usa otro granel (${granel.plu} ${granel.nombre || ''}), no el de la variedad: revisá los kg por unidad.` : null;
+  const kgPorUnidad = granel ? Number(granel.cantPorUnidad) : null;
   return {
     plu: f.plu, nombre: f.nombre, granelPlu: granel ? granel.plu : null, granelNombre: granel ? granel.nombre : null,
-    granelCosto: granel ? granel.costo ?? null : null, kgPorUnidad: granel ? Number(granel.cantPorUnidad) : null, componentes, mensaje, avisoGranel,
+    granelCosto: granel ? granel.costo ?? null : null, kgPorUnidad, componentes, mensaje,
+    propuesta: { granelPlu: granel ? granel.plu : null, granelNombre: granel ? granel.nombre : null, kgPorUnidad, ...propuestaEmpaque(componentes) },
   };
+}
+function propuestaEmpaque(componentes) {
+  const item = c => ({ plu: String(c.plu), nombre: c.nombre || null, cantidad: c.cantidad });
+  const tapa = componentes.find(c => ES_TAPA.test(c.nombre || ''));
+  const envase = componentes.find(c => c !== tapa && ES_ENVASE.test(c.nombre || ''));
+  return { envase: envase ? item(envase) : null, tapa: tapa ? item(tapa) : null, extras: componentes.filter(c => c !== tapa && c !== envase).map(item) };
 }
 
 module.exports.slug = slug;

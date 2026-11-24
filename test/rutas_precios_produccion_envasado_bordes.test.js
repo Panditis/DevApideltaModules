@@ -1,5 +1,5 @@
 'use strict';
-// Bordes de Envasado F2 (QA): familias, granel, concurrencia y dueño único de PLU.
+// Bordes de Envasado F2 + envasado simple 2026-11-24 (QA): familias, granel por código, concurrencia y dueño único de PLU.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -47,7 +47,7 @@ const rechazado = r => r.status === 200 && typeof r.error === "string" && r.erro
 test('PUT familia: renombrar a una familia que ya existe → error sin escribir', async () => {
   const m = await montar();
   try {
-    await m.pedir('POST', '/envasado/variedades', { familia: 'Dulce', nombre: 'Leche', granelPlu: '902' });
+    await m.pedir('POST', '/envasado/variedades', { familia: 'Dulce', nombre: 'Leche' });
     const antes = m.archivo();
     const r = await m.pedir('PUT', '/envasado/familias/Miel', { nombre: 'dulce' });
     assert.ok(rechazado(r), `status ${r.status}`);
@@ -75,42 +75,49 @@ test('PUT familia con nombre __proto__ no contamina el mapa de familias', async 
   } finally { m.cerrar(); }
 });
 
-test('PUT granel: granel inexistente en SIGA → error; SIGA caído → 503; ninguno escribe', async () => {
+// Spec 2026-11-24: el granel va por código (PUT .../codigos); renombrar la variedad, por PUT envasado/variedades/:id.
+const codigo = (plu, granelPlu) => ({ actualizado: '', codigos: [{ plu, kgPorUnidad: 1, granelPlu }] });
+
+test('PUT codigos: granel inexistente en SIGA → error; SIGA caído → 503; ninguno escribe', async () => {
   const m = await montar();
   try {
-    const r1 = await m.pedir('PUT', '/productos/p-miel-alfalfa/granel', { nombre: 'Alfalfa', granelPlu: '777', actualizado: '' });
+    const antes = m.archivo();
+    const r1 = await m.pedir('PUT', '/productos/p-miel-alfalfa/codigos', codigo('902', '777'));
     assert.ok(rechazado(r1));
+    assert.match(r1.errores[0].error, /^granelPlu: el PLU 777 no existe en SIGA/);
     m.estado.sigaCaido = true;
-    const r2 = await m.pedir('PUT', '/productos/p-miel-alfalfa/granel', { nombre: 'Alfalfa', granelPlu: '902', actualizado: '' });
+    const r2 = await m.pedir('PUT', '/productos/p-miel-alfalfa/codigos', codigo('902', '910'));
     assert.strictEqual(r2.status, 503);
-    assert.deepStrictEqual(m.archivo(), DATOS);
+    assert.deepStrictEqual(m.archivo(), antes);
   } finally { m.cerrar(); }
 });
 
-test('PUT granel: granel igual a un PLU de venta propio → error', async () => {
+test('PUT codigos: granel igual a un PLU de venta propio → error', async () => {
   const m = await montar();
   try {
-    const r = await m.pedir('PUT', '/productos/p-miel-pradera/granel', { nombre: 'Pradera', granelPlu: '901', actualizado: '' });
+    const r = await m.pedir('PUT', '/productos/p-miel-pradera/codigos', { actualizado: '', codigos: [{ plu: '901', kgPorUnidad: 0.5, granelPlu: '900' }, { plu: '902', kgPorUnidad: 1, granelPlu: '901' }] });
     assert.ok(rechazado(r));
+    assert.match(r.errores[0].error, /^granelPlu:/);
   } finally { m.cerrar(); }
 });
 
-test('dos PUT granel concurrentes con el mismo actualizado: uno 200 y otro 409', async () => {
+test('dos PUT envasado/variedades/:id concurrentes con el mismo actualizado: uno 200 y otro 409', async () => {
   const m = await montar();
   try {
     const [a, b] = await Promise.all([
-      m.pedir('PUT', '/productos/p-miel-alfalfa/granel', { nombre: 'Uno', granelPlu: '910', actualizado: '' }),
-      m.pedir('PUT', '/productos/p-miel-alfalfa/granel', { nombre: 'Dos', granelPlu: '910', actualizado: '' }),
+      m.pedir('PUT', '/envasado/variedades/p-miel-alfalfa', { nombre: 'Uno', actualizado: '' }),
+      m.pedir('PUT', '/envasado/variedades/p-miel-alfalfa', { nombre: 'Dos', actualizado: '' }),
     ]);
     assert.deepStrictEqual([a.status, b.status].sort(), [200, 409]);
   } finally { m.cerrar(); }
 });
 
-test('POST variedad: granel que ya es PLU de venta de otra variedad → error (spec: sin otro dueño)', async () => {
+test('PUT codigos: granel que ya es PLU de venta de otra variedad → error (spec: sin otro dueño)', async () => {
   const m = await montar();
   try {
-    const r = await m.pedir('POST', '/envasado/variedades', { familia: 'Otra', nombre: 'X', granelPlu: '901' });
+    const r = await m.pedir('PUT', '/productos/p-miel-alfalfa/codigos', codigo('902', '901'));
     assert.ok(rechazado(r), `status ${r.status}: el granel 901 es PLU de venta de Pradera`);
+    assert.match(r.errores[0].error, /^granelPlu: .*Miel Pradera/);
   } finally { m.cerrar(); }
 });
 

@@ -69,7 +69,8 @@ test('GET codigos: forma común con rol, sinSiga para n-…; recetaId debe ser v
     assert.strictEqual(r.tipo, 'receta');
     assert.deepStrictEqual(r.codigos.map(c => [c.plu, c.sinSiga]), [['6319', false], ['n-vieja', true]]);
     const e = await m.pedir('GET', '/productos/p-miel/codigos');
-    assert.deepStrictEqual(e.codigos[0].insumos, [{ plu: '6334', cantidad: 1, rol: null }]);
+    // Envasado (spec 2026-11-24): forma amistosa; el componente viejo sin rol migra a extra y el granel de la variedad al código.
+    assert.deepStrictEqual([e.codigos[0].granelPlu, e.codigos[0].envase, e.codigos[0].extras.map(x => x.plu)], ['900', null, ['6334']]);
     assert.match((await m.pedir('GET', '/productos/p-granola/codigos?recetaId=base')).error, /variedad/);
   } finally { m.cerrar(); }
 });
@@ -116,14 +117,14 @@ test('PUT codigos: lote inválido no guarda nada y lista fila y motivo; SIGA ca�
   } finally { m.cerrar(); }
 });
 
-test('PUT codigos (Envasado): guarda componentes con rol en la forma de siempre', async () => {
+test('PUT codigos (Envasado): guarda granel, componentes con rol y minutos por código', async () => {
   const m = await montar();
   try {
-    const r = await m.pedir('PUT', '/productos/p-miel/codigos', { actualizado: '', codigos: [{ plu: '901', kgPorUnidad: 0.5, insumos: [{ plu: '6334', cantidad: 1, rol: 'tapa' }], minutosPorUnidad: 2 }] });
+    const r = await m.pedir('PUT', '/productos/p-miel/codigos', { actualizado: '', codigos: [{ plu: '901', kgPorUnidad: 0.5, granelPlu: '900', tapa: { plu: '6334' }, minutosPorUnidad: 2 }] });
     assert.strictEqual(r.status, 200);
-    // minutosPorUnidad del body se ignora (spec 2026-11-24): el código previo no tenía → sigue sin.
-    assert.deepStrictEqual(m.archivo().productos['p-miel'].presentaciones['901'], { kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1, rol: 'tapa' }] });
-    assert.match((await m.pedir('PUT', '/productos/p-miel/codigos', { actualizado: r.actualizado, codigos: [{ plu: '900', kgPorUnidad: 1 }] })).errores[0].error, /granel/);
+    // Envasado simple (spec 2026-11-24): minutosPorUnidad va por fila.
+    assert.deepStrictEqual(m.archivo().productos['p-miel'].presentaciones['901'], { kgPorUnidad: 0.5, granelPlu: '900', minutosPorUnidad: 2, componentes: [{ plu: '6334', cantidad: 1, rol: 'tapa' }] });
+    assert.match((await m.pedir('PUT', '/productos/p-miel/codigos', { actualizado: r.actualizado, codigos: [{ plu: '901', kgPorUnidad: 1, granelPlu: '900', envase: { plu: '900' } }] })).errores[0].error, /^envase.plu: .*granel/);
   } finally { m.cerrar(); }
 });
 

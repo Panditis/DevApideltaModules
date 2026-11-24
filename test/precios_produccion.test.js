@@ -492,9 +492,10 @@ const { costearEnvasado, validarEnvasado, normalizarEnvasado } = require('../lib
 const MIEL = { nombre: 'Miel 500 g', plu: '9001', granelPlu: '7067', kgPorUnidad: 0.5,
   componentes: [{ plu: '6334', cantidad: 1 }, { plu: '6320', cantidad: 1 }] };
 // Variedad Pradera (familia Miel): 500 g y 1 kg, el mismo granel.
-const PRADERA = { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', granelPlu: '7067', presentaciones: {
-  9001: { kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1 }, { plu: '6320', cantidad: 1 }] },
-  9002: { kgPorUnidad: 1, componentes: [{ plu: '6320', cantidad: 1 }] },
+// Spec 2026-11-24: el granel vive en cada presentación; componentes con rol envase/tapa/extra.
+const PRADERA = { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', presentaciones: {
+  9001: { kgPorUnidad: 0.5, granelPlu: '7067', componentes: [{ plu: '6334', cantidad: 1, rol: 'envase' }, { plu: '6320', cantidad: 1, rol: 'tapa' }] },
+  9002: { kgPorUnidad: 1, granelPlu: '7067', componentes: [{ plu: '6320', cantidad: 1, rol: 'tapa' }] },
 } };
 
 test('costearEnvasado: granel $/kg × kg por unidad + Σ cantidad × costo de los insumos', () => {
@@ -535,97 +536,99 @@ test('costearProducto: variedad envasada → una presentación por PLU, cada una
   assert.strictEqual(subio.resumen.alertas, 1);
   assert.deepStrictEqual(resumenAlertas({ 'p-miel': subio }).items.map(i => [i.productoId, i.tipo, i.id]), [['p-miel', 'presentacion', '9001']]);
   // Un PLU con insumo sin costo no arrastra a los demás.
-  const falta = costearProducto({ producto: { ...PRADERA, presentaciones: { ...PRADERA.presentaciones, 9002: { kgPorUnidad: 1, componentes: [{ plu: '4444', cantidad: 1 }] } } }, costoDe });
+  const falta = costearProducto({ producto: { ...PRADERA, presentaciones: { ...PRADERA.presentaciones, 9002: { kgPorUnidad: 1, granelPlu: '7067', componentes: [{ plu: '4444', cantidad: 1, rol: 'extra' }] } } }, costoDe });
   assert.deepStrictEqual([falta.presentaciones['9001'].costoUnidad, falta.presentaciones['9002'].costoUnidad, falta.resumen.faltantes], [1625, null, 1]);
   // Variedad sin PLUs todavía: nada que costear.
   assert.deepStrictEqual(costearProducto({ producto: { ...PRADERA, presentaciones: {} }, costoDe }).presentaciones, {});
 });
 
-// ── Precio de materia prima por FAMILIA (ej. Miel: un $/kg para todas sus variedades) ──
-const { validarCostoFamilia, costoFamiliaDe, conCostoFamilia } = require('../lib/precios_produccion');
+// ── Envasado simple (spec 2026-11-24): granel por presentación, sin costo de familia ──
+const { validarPresentacionEnvasada, camposPluEnvasado, ROLES_ENVASADO, validarFamilia } = require('../lib/precios_produccion');
 
-test('validarCostoFamilia: costoKg finito > 0; null / vacío = borrar; familia obligatoria', () => {
-  assert.deepStrictEqual(validarCostoFamilia(' Miel ', { costoKg: 9000 }), { familia: 'Miel', costoKg: 9000 });
-  for (const v of [null, undefined, '']) assert.deepStrictEqual(validarCostoFamilia('Miel', { costoKg: v }), { familia: 'Miel', costoKg: null });
-  assert.deepStrictEqual(validarCostoFamilia('Miel', null), { familia: 'Miel', costoKg: null });
-  for (const v of [0, -1, NaN, Infinity, '9000', {}]) assert.throws(() => validarCostoFamilia('Miel', { costoKg: v }), /costoKg/);
-  assert.throws(() => validarCostoFamilia('  ', { costoKg: 1 }), /familia/);
-  assert.throws(() => validarCostoFamilia('x'.repeat(61), { costoKg: 1 }), /familia/);
+test('costearProducto envasado: cada PLU con SU granel (granel × kg + envase + tapa + extras + MO, costo SIGA de cada uno)', () => {
+  const dos = { ...PRADERA, presentaciones: { ...PRADERA.presentaciones, 9002: { kgPorUnidad: 1, granelPlu: '300', componentes: [{ plu: '6320', cantidad: 2, rol: 'extra' }], minutosPorUnidad: 3 } } };
+  const c = costearProducto({ producto: dos, costoDe, toleranciaPct: 3, costoHora: 6000 });
+  assert.strictEqual(c.presentaciones['9001'].costoUnidad, 1625); // 0,5 × 2800 + 180 + 45
+  assert.strictEqual(c.presentaciones['9002'].costoUnidad, 790); // 1 × 400 + 2 × 45 + 3 min × 6000 ÷ 60
+  assert.deepStrictEqual(c.presentaciones['9002'].componentes.map(l => [l.plu, l.rol]), [['300', 'granel'], ['6320', 'empaque'], ['_manoObra', 'mo']]);
+  // costoKgFamilia ya no existe: se ignora si alguien lo manda.
+  assert.strictEqual(costearProducto({ producto: PRADERA, costoDe, costoKgFamilia: 3000 }).presentaciones['9001'].costoUnidad, 1625);
+  // Sin granel en la presentación → faltante 'granelPlu' (nunca 0).
+  const sin = costearEnvasado({ producto: { kgPorUnidad: 1, componentes: [] }, costoDe });
+  assert.deepStrictEqual([sin.costoUnidad, sin.faltantes], [null, ['granelPlu']]);
 });
 
-test('costoFamiliaDe / conCostoFamilia: la familia se compara sin mayúsculas ni espacios; borrar quita todas las variantes', () => {
-  assert.strictEqual(costoFamiliaDe({ Miel: { costoKg: 9000 } }, ' miel '), 9000);
-  assert.strictEqual(costoFamiliaDe({ Miel: { costoKg: 0 } }, 'Miel'), null);
-  assert.strictEqual(costoFamiliaDe(undefined, 'Miel'), null);
-  assert.strictEqual(costoFamiliaDe({ Miel: { costoKg: 9000 } }, ''), null);
-  const previo = { miel: { costoKg: 1 }, Dulces: { costoKg: 5 } };
-  assert.deepStrictEqual(conCostoFamilia(previo, 'Miel', 9000), { Dulces: { costoKg: 5 }, Miel: { costoKg: 9000 } });
-  assert.deepStrictEqual(conCostoFamilia(previo, 'MIEL', null), { Dulces: { costoKg: 5 } });
-  assert.deepStrictEqual(previo, { miel: { costoKg: 1 }, Dulces: { costoKg: 5 } }); // no muta
+const TODOS_ENV = { 'p-a': { nombre: 'Granola', presentaciones: { 8001: {} } }, 'p-b': { nombre: 'Azahar', familia: 'Miel', tipo: 'envasado', presentaciones: { 8002: {} } } };
+const valEnv = (b, o = {}) => validarPresentacionEnvasada({ kgPorUnidad: 0.5, granelPlu: '7067', ...b }, TODOS_ENV, { plu: '9001', productoId: 'p-miel', ...o });
+
+test('validarPresentacionEnvasada: forma amistosa → componentes con rol; envase/tapa cantidad 1 por defecto; minutos opcionales', () => {
+  assert.deepStrictEqual(ROLES_ENVASADO, ['envase', 'tapa', 'extra']);
+  assert.deepStrictEqual(valEnv({ envase: { plu: 6334 }, tapa: { plu: '6320', cantidad: 2 }, extras: [{ plu: '6400', cantidad: 0.5 }], minutosPorUnidad: 1.5, basura: 1 }), {
+    kgPorUnidad: 0.5, granelPlu: '7067', minutosPorUnidad: 1.5,
+    componentes: [{ plu: '6334', cantidad: 1, rol: 'envase' }, { plu: '6320', cantidad: 2, rol: 'tapa' }, { plu: '6400', cantidad: 0.5, rol: 'extra' }] });
+  assert.deepStrictEqual(valEnv({}), { kgPorUnidad: 0.5, granelPlu: '7067', componentes: [] }); // sin envase/tapa/extras/MO
+  assert.deepStrictEqual(valEnv({ envase: null, minutosPorUnidad: null }).componentes, []);
+  const r = valEnv({ envase: { plu: '1' }, extras: [{ plu: '2', cantidad: 1 }, { plu: '3', cantidad: 1 }] });
+  assert.deepStrictEqual(camposPluEnvasado(r), [['granelPlu', '7067'], ['envase.plu', '1'], ['extras[0].plu', '2'], ['extras[1].plu', '3']]);
 });
 
-test('costearEnvasado con precio de familia: reemplaza el $/kg del granel (aunque el granel no tenga costo)', () => {
-  const c = costearEnvasado({ producto: { ...MIEL, familia: 'Miel' }, costoDe, costoKgFamilia: 3000 });
-  assert.strictEqual(c.costoUnidad, 1725); // 0,5 × 3000 + 180 + 45
-  assert.deepStrictEqual([c.componentes[0].costoUnit, c.componentes[0].importe, c.componentes[0].fuente, c.componentes[0].familia, c.componentes[0].nombre],
-    [3000, 1500, 'familia', 'Miel', 'N7067']);
-  assert.deepStrictEqual(c.costos, { 7067: 3000, 6334: 180, 6320: 45 });
-  // Granel sin costo en su tab: con precio de familia no hay faltante.
-  const sinGranel = costearEnvasado({ producto: { ...MIEL, granelPlu: '5555' }, costoDe, costoKgFamilia: 3000 });
-  assert.deepStrictEqual([sinGranel.costoUnidad, sinGranel.faltantes], [1725, []]);
-  // Sin precio (null / 0) → el del granel, como siempre.
-  assert.strictEqual(costearEnvasado({ producto: MIEL, costoDe, costoKgFamilia: null }).costoUnidad, 1625);
-  assert.strictEqual(costearEnvasado({ producto: MIEL, costoDe, costoKgFamilia: 0 }).componentes[0].fuente, 'sistema');
+test('validarPresentacionEnvasada: errores con el prefijo de su celda', () => {
+  const casos = [
+    [{ kgPorUnidad: 0 }, /^kgPorUnidad:/], [{ granelPlu: '' }, /^granelPlu:/], [{ granelPlu: 'abc' }, /^granelPlu:/],
+    [{ granelPlu: '8001' }, /^granelPlu: .*Granola/], [{ granelPlu: '8002' }, /^granelPlu: .*Miel Azahar/], [{ granelPlu: '9001' }, /^granelPlu: .*PLU de venta/],
+    [{ envase: { plu: 'x' } }, /^envase\.plu:/], [{ envase: { plu: '1', cantidad: 0 } }, /^envase\.cantidad:/], [{ tapa: {} }, /^tapa\.plu:/],
+    [{ extras: {} }, /^extras:/], [{ extras: [{ plu: '1' }] }, /^extras\[0\]\.cantidad:/], [{ extras: [{ plu: '', cantidad: 1 }] }, /^extras\[0\]\.plu:/],
+    [{ envase: { plu: '7067' } }, /^envase\.plu: .*granel/], [{ tapa: { plu: '9001' } }, /^tapa\.plu: .*mismo PLU/],
+    [{ envase: { plu: '1' }, tapa: { plu: '1' } }, /^tapa\.plu: .*repetido/], [{ tapa: { plu: '1' }, extras: [{ plu: '1', cantidad: 1 }] }, /^extras\[0\]\.plu: .*repetido/],
+    [{ minutosPorUnidad: -1 }, /^minutosPorUnidad:/],
+  ];
+  for (const [b, re] of casos) assert.throws(() => valEnv(b), { message: re }, JSON.stringify(b));
+  assert.throws(() => valEnv({}, { plusLote: ['9001', '7067'] }), { message: /^granelPlu: .*PLU de venta/ }); // otro código del mismo lote
+  assert.throws(() => valEnv({}, { plu: '8001' }), /Granola/); // PLU de venta de otro producto
+  assert.throws(() => valEnv({ extras: Array.from({ length: 101 }, (_, i) => ({ plu: String(i + 1), cantidad: 1 })) }), { message: /^extras:/ });
 });
 
-test('costearProducto envasado: cambiar el precio de la familia marca "a revisar" los PLUs validados (antes → ahora)', () => {
-  const c0 = costearProducto({ producto: PRADERA, costoDe, toleranciaPct: 3, costoKgFamilia: 3000 });
-  assert.deepStrictEqual([c0.presentaciones['9001'].costoUnidad, c0.presentaciones['9002'].costoUnidad], [1725, 3045]);
-  const v1 = snapshotDe(c0.presentaciones['9001'], '2026-10-13');
-  assert.strictEqual(v1.costos['7067'], 3000); // el $/kg de materia prima usado queda en el snapshot
-  const validada = { ...PRADERA, presentaciones: { ...PRADERA.presentaciones, 9001: { ...PRADERA.presentaciones['9001'], validado: v1 } } };
-  assert.strictEqual(costearProducto({ producto: validada, costoDe, toleranciaPct: 3, costoKgFamilia: 3000 }).presentaciones['9001'].estado, 'ok');
-  const subio = costearProducto({ producto: validada, costoDe, toleranciaPct: 3, costoKgFamilia: 3300 });
-  assert.strictEqual(subio.presentaciones['9001'].estado, 'cambio');
-  assert.deepStrictEqual(subio.presentaciones['9001'].revisar, [{ plu: '7067', nombre: 'N7067', antes: 3000, ahora: 3300 }]);
-  // Sacar el precio de familia vuelve al granel (2800): también es un cambio.
-  assert.strictEqual(costearProducto({ producto: validada, costoDe, toleranciaPct: 3 }).presentaciones['9001'].estado, 'cambio');
+test('validarEnvasado: sólo familia y nombre (sin granel ni PLUs); validarFamilia', () => {
+  assert.deepStrictEqual(validarEnvasado({ familia: ' Miel ', nombre: ' Pradera ', granelPlu: '7067', presentaciones: { 1: {} } }), { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', presentaciones: {} });
+  assert.deepStrictEqual(validarEnvasado({ nombre: 'Suelta' }).familia, '');
+  assert.throws(() => validarEnvasado({ nombre: '' }), /nombre/);
+  assert.throws(() => validarEnvasado({ nombre: 'x', familia: '~' }), /familia/);
+  assert.throws(() => validarEnvasado({ nombre: 'x', familia: 'x'.repeat(61) }), /familia/);
+  assert.strictEqual(validarFamilia(' Miel '), 'Miel');
+  assert.throws(() => validarFamilia('  '), /familia/);
 });
 
-test('validarEnvasado: limpia la variedad, granel numérico, PLUs numéricos, kg > 0, insumos sin repetir ni granel', () => {
-  const body = { ...PRADERA, familia: ' Miel ', basura: 1, margenEspecial: {}, presentaciones: {
-    9001: { kgPorUnidad: 0.5, componentes: [{ plu: 6334, cantidad: 1, nombre: 'x' }], validado: {}, nombre: 'y' } } };
-  assert.deepStrictEqual(validarEnvasado(body, {}, {}), { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', granelPlu: '7067',
-    presentaciones: { 9001: { kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1 }] } } });
-  // Variedad nueva sin PLUs ni familia: vale (los PLUs se agregan después).
-  assert.deepStrictEqual(validarEnvasado({ nombre: 'Pradera', granelPlu: '7067' }, {}, {}), { tipo: 'envasado', familia: '', nombre: 'Pradera', granelPlu: '7067', presentaciones: {} });
-  const conPres = pr => ({ ...PRADERA, presentaciones: { 9001: pr } });
-  assert.deepStrictEqual(validarEnvasado(conPres({ kgPorUnidad: 1 }), {}, {}).presentaciones['9001'].componentes, []);
-  assert.throws(() => validarEnvasado(conPres({ kgPorUnidad: 0 }), {}, {}), /presentaciones\.9001\.kgPorUnidad/);
-  assert.throws(() => validarEnvasado({ ...PRADERA, granelPlu: '' }, {}, {}), /granelPlu/);
-  assert.throws(() => validarEnvasado({ ...PRADERA, presentaciones: { abc: { kgPorUnidad: 1 } } }, {}, {}), /plu/);
-  assert.throws(() => validarEnvasado({ ...PRADERA, presentaciones: [] }, {}, {}), /presentaciones/);
-  assert.throws(() => validarEnvasado({ ...PRADERA, presentaciones: { 7067: { kgPorUnidad: 1 } } }, {}, {}), /granel/);
-  assert.throws(() => validarEnvasado(conPres({ kgPorUnidad: 1, componentes: [{ plu: '6334', cantidad: 0 }] }), {}, {}), /componentes\[0\]\.cantidad/);
-  assert.throws(() => validarEnvasado(conPres({ kgPorUnidad: 1, componentes: [{ plu: '6334', cantidad: 1 }, { plu: '6334', cantidad: 2 }] }), {}, {}), /repetido/);
-  assert.throws(() => validarEnvasado(conPres({ kgPorUnidad: 1, componentes: [{ plu: '7067', cantidad: 1 }] }), {}, {}), /granel/);
-  assert.throws(() => validarEnvasado(conPres({ kgPorUnidad: 1, componentes: [{ plu: '9001', cantidad: 1 }] }), {}, {}), /mismo PLU/);
-  assert.throws(() => validarEnvasado({ ...PRADERA, nombre: '' }, {}, {}), /nombre/);
-  assert.throws(() => validarEnvasado({ ...PRADERA, familia: 'x'.repeat(61) }, {}, {}), /familia/);
-  // Cada PLU de venta pertenece a un solo producto (de receta o envasado); los propios no chocan.
-  const otros = { 'p-a': { nombre: 'Granola', presentaciones: { 9001: {} } }, 'p-b': { nombre: 'Azahar', familia: 'Miel', tipo: 'envasado', presentaciones: { 9002: {} } } };
-  assert.throws(() => validarEnvasado(PRADERA, otros, {}), /Granola/);
-  assert.throws(() => validarEnvasado({ ...PRADERA, presentaciones: { 9002: { kgPorUnidad: 1 } } }, otros, {}), /Miel Azahar/);
-  assert.deepStrictEqual(Object.keys(validarEnvasado({ ...PRADERA, presentaciones: { 9002: { kgPorUnidad: 1 } } }, otros, { productoId: 'p-b' }).presentaciones), ['9002']);
+test('normalizarEnvasado (spec 2026-11-24): granel de la variedad → cada presentación; roles mapeados; catálogos descartados; idempotente', () => {
+  const vieja = { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', granelPlu: 7067, insumosDelta: { extras: [] }, catalogoInsumos: [{ plu: '1' }], minutosDefault: 2,
+    creado: 'c', actualizado: 'a', margenEspecial: { minorista: 5 }, presentaciones: {
+      9001: { kgPorUnidad: 0.5, minutosPorUnidad: 1, validado: { fecha: 'f', costoUnidad: 1, costos: { 7067: 2800 } },
+        componentes: [{ plu: '6334', cantidad: 1, rol: 'envase' }, { plu: '6335', cantidad: 1, rol: 'envase' }, { plu: '6320', cantidad: 1, rol: 'tapa' }, { plu: '6400', cantidad: 2, rol: 'etiqueta' }, { plu: 6401, cantidad: 1 }] },
+      9002: { kgPorUnidad: 1, granelPlu: '300', componentes: [] },
+    } };
+  const nueva = normalizarEnvasado(vieja);
+  assert.deepStrictEqual(nueva, { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', creado: 'c', actualizado: 'a', margenEspecial: { minorista: 5 }, presentaciones: {
+    9001: { kgPorUnidad: 0.5, granelPlu: '7067', minutosPorUnidad: 1, validado: { fecha: 'f', costoUnidad: 1, costos: { 7067: 2800 } }, componentes: [
+      { plu: '6334', cantidad: 1, rol: 'envase' }, { plu: '6335', cantidad: 1, rol: 'extra' }, { plu: '6320', cantidad: 1, rol: 'tapa' },
+      { plu: '6400', cantidad: 2, rol: 'extra' }, { plu: '6401', cantidad: 1, rol: 'extra' }] },
+    9002: { kgPorUnidad: 1, granelPlu: '300', componentes: [] }, // su granel propio no se pisa
+  } });
+  assert.deepStrictEqual(normalizarEnvasado(nueva), nueva); // segunda lectura: nada cambia
+  assert.strictEqual(vieja.granelPlu, 7067); // no muta
+  assert.strictEqual(vieja.presentaciones['9001'].componentes[1].rol, 'envase');
+  // Costo antes (granel de la variedad) y después (granel por presentación): idéntico.
+  const extra = costosDe({ ...COSTOS, 6335: 10, 6400: 5, 6401: 3 });
+  assert.strictEqual(costearProducto({ producto: nueva, costoDe: extra }).presentaciones['9001'].costoUnidad, 1400 + 180 + 10 + 45 + 2 * 5 + 3);
+  // Variedad sin granel (dato roto): la presentación queda sin granel, no inventa uno.
+  assert.ok(!('granelPlu' in normalizarEnvasado({ tipo: 'envasado', nombre: 'x', presentaciones: { 1: { kgPorUnidad: 1 } } }).presentaciones['1']));
 });
 
 test('normalizarEnvasado: un envasado viejo de un solo PLU pasa a variedad con ese PLU (familia = 1.ª palabra, sacada del nombre); idempotente', () => {
   const viejo = { nombre: 'Miel Pradera 10Kg', tipo: 'envasado', plu: '2279', granelPlu: '9710', kgPorUnidad: 10,
     componentes: [{ plu: '9653', cantidad: 1 }], creado: '2026-10-13', validado: { fecha: 'f', costoUnidad: 1, costos: {} }, margenEspecial: { minorista: 5 } };
   const nuevo = normalizarEnvasado(viejo);
-  assert.deepStrictEqual(nuevo, { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera 10Kg', granelPlu: '9710', creado: '2026-10-13', margenEspecial: { minorista: 5 },
-    presentaciones: { 2279: { kgPorUnidad: 10, componentes: [{ plu: '9653', cantidad: 1 }], validado: { fecha: 'f', costoUnidad: 1, costos: {} } } } });
-  assert.strictEqual(normalizarEnvasado(nuevo), nuevo); // ya migrado: el mismo objeto
+  assert.deepStrictEqual(nuevo, { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera 10Kg', creado: '2026-10-13', margenEspecial: { minorista: 5 },
+    presentaciones: { 2279: { kgPorUnidad: 10, granelPlu: '9710', componentes: [{ plu: '9653', cantidad: 1, rol: 'extra' }], validado: { fecha: 'f', costoUnidad: 1, costos: {} } } } });
+  assert.deepStrictEqual(normalizarEnvasado(nuevo), nuevo); // ya migrado: igual
   assert.strictEqual(viejo.plu, '2279'); // no muta
   assert.strictEqual(normalizarEnvasado({ ...viejo, validado: undefined, nombre: '' }).familia, '');
   assert.deepStrictEqual([normalizarEnvasado({ ...viejo, nombre: 'Miel' }).familia, normalizarEnvasado({ ...viejo, nombre: 'Miel' }).nombre], ['', 'Miel']); // una sola palabra: queda de nombre
@@ -734,13 +737,6 @@ test('validarPresentacion: insumos [{ plu, cantidad > 0 }] sin repetir y minutos
   assert.throws(() => val({ insumos: {} }), /insumos/);
 });
 
-test('validarEnvasado: minutosPorUnidad por PLU (opcional, ≥ 0)', () => {
-  const conPres = pr => ({ ...PRADERA, presentaciones: { 9001: pr } });
-  assert.strictEqual(validarEnvasado(conPres({ kgPorUnidad: 1, minutosPorUnidad: 1.5 }), {}, {}).presentaciones['9001'].minutosPorUnidad, 1.5);
-  assert.ok(!('minutosPorUnidad' in validarEnvasado(conPres({ kgPorUnidad: 1, minutosPorUnidad: null }), {}, {}).presentaciones['9001']));
-  assert.throws(() => validarEnvasado(conPres({ kgPorUnidad: 1, minutosPorUnidad: -2 }), {}, {}), /presentaciones\.9001\.minutosPorUnidad/);
-});
-
 test('validarCostoHora: número finito ≥ 0; null/vacío = sin costo hora', () => {
   assert.deepStrictEqual(validarCostoHora({ costoHora: 8268 }), { costoHora: 8268 });
   assert.deepStrictEqual(validarCostoHora({ costoHora: 0 }), { costoHora: 0 });
@@ -764,7 +760,7 @@ test('limpiarRecetas: conserva insumos, minutosPorUnidad y el MO/insumos del sna
 });
 
 // ── Producto base (= familia): guardado entero desde el modal ──
-const { idsDeFamilia, conFamiliaRenombrada } = require('../lib/precios_produccion');
+const { idsDeFamilia } = require('../lib/precios_produccion');
 const MIELES = {
   'p-miel-pradera': { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', granelPlu: '7067', presentaciones: { 6319: { kgPorUnidad: 0.5, componentes: [] } } },
   'p-miel-monte': { tipo: 'envasado', familia: ' miel ', nombre: 'Monte', granelPlu: '7068', presentaciones: { 6320: { kgPorUnidad: 1, componentes: [] } } },
@@ -778,8 +774,10 @@ test('idsDeFamilia: variedades envasadas del producto base, sin mayúsculas ni e
   assert.deepStrictEqual(idsDeFamilia({ x: { tipo: 'envasado', familia: '', nombre: 'Suelta' } }, ''), ['x']);
 });
 
-test('conFamiliaRenombrada: el precio de materia prima pasa al nombre nuevo; sin precio no cambia nada', () => {
-  assert.deepStrictEqual(conFamiliaRenombrada({ miel: { costoKg: 3000 }, Dulces: { costoKg: 5 } }, 'Miel', 'Mieles'), { Dulces: { costoKg: 5 }, Mieles: { costoKg: 3000 } });
-  const sin = { Dulces: { costoKg: 5 } };
-  assert.strictEqual(conFamiliaRenombrada(sin, 'Miel', 'Mieles'), sin);
+test('normalizarEnvasado: componentes corruptos (no lista, sin plu) no rompen ni generan PLU "undefined"', () => {
+  const noLista = normalizarEnvasado({ tipo: 'envasado', nombre: 'A', presentaciones: { 1: { kgPorUnidad: 1, componentes: {} } } });
+  assert.deepEqual(noLista.presentaciones['1'].componentes, []);
+  const sinPlu = normalizarEnvasado({ tipo: 'envasado', nombre: 'A', granelPlu: 9, presentaciones: { 1: { kgPorUnidad: 1, componentes: [{ cantidad: 1 }, null, { plu: 4, cantidad: 1, rol: 'envase' }] } } });
+  assert.deepEqual(sinPlu.presentaciones['1'], { kgPorUnidad: 1, granelPlu: '9', componentes: [{ plu: '4', cantidad: 1, rol: 'envase' }] });
+  assert.deepEqual(normalizarEnvasado(sinPlu), sinPlu);
 });

@@ -45,9 +45,11 @@ module.exports = function crearRutasCodigos(deps) {
   // Importar receta: fórmula activa de un código de SIGA. Solo lectura. SIGA caído → 503 (crearEnSiga).
   const formulaSiga = crearEnSiga(deps.formulaDePlu, ErrorEntrada);
   const nombresSuaves = insumosRutas.crearNombresSuaves(costosPorPlu);
-  // Vista de Códigos + catálogo efectivo de la variedad (con nombre de SIGA; SIGA caído → nombre null) y sus minutos.
+  // Vista de Códigos. Con receta: + catálogo efectivo de la variedad (con nombre de SIGA; SIGA caído → nombre null) y sus
+  // minutos. Envasado: granel, envase, tapa y extras por código con nombre de SIGA (spec 2026-11-24).
   async function vistaConCatalogo(datos, id, recetaId) {
     const p = datos.productos[id];
+    if (p.tipo === 'envasado') return vistaEnvasado(id, p, await nombresSuaves(plusEnvasado(p)));
     const ef = insumosRutas.efectivoDe(datos, p, recetaId);
     const nombres = await nombresSuaves(ef.catalogo.map(it => it.plu));
     return { ...vistaCodigos(id, p, recetaId), catalogo: insumosRutas.conNombre(ef.catalogo, nombres), minutos: ef.minutos };
@@ -77,13 +79,14 @@ module.exports = function crearRutasCodigos(deps) {
     if (!Array.isArray(lista) || lista.length > CODIGOS_MAX) fallar(`codigos: debe ser una lista de hasta ${CODIGOS_MAX}`);
     if (typeof b.actualizado !== 'string') fallar('actualizado: falta (el valor que trajo GET .../codigos; "" si el producto nunca se guardó)');
     const plus = lista.map(c => String((c && c.plu) ?? '').trim());
-    const nombres = await enSiga(plus.filter(x => PLU.test(x)));
+    // Un solo chequeo de SIGA para todo el lote: códigos y, en Envasado, granel/envase/tapa/extras de cada fila.
+    const nombres = await enSiga([...new Set([...plus, ...lista.flatMap(plusDeFilaEnvasado)])].filter(x => PLU.test(x)));
     let quitados = [];
     const producto = mutarProducto(id, (p, datos) => {
       const recetaId = recetaDelPedido(p, b.recetaId);
       const errores = [];
       const limpios = lista.map((c, i) => {
-        try { return [plus[i], validarFila(c, plus[i], { p, id, recetaId, datos, nombres, vistos: plus.slice(0, i) })]; } catch (err) {
+        try { return [plus[i], validarFila(c, plus[i], { p, id, recetaId, datos, nombres, vistos: plus.slice(0, i), todos: plus })]; } catch (err) {
           errores.push({ fila: i, plu: plus[i], error: err.message });
           return null;
         }
@@ -101,20 +104,22 @@ module.exports = function crearRutasCodigos(deps) {
   }));
 
   // Una fila del lote → presentación limpia (forma guardada de su clase). Mismos validadores que las rutas de siempre.
-  function validarFila(c, plu, { p, id, recetaId, datos, nombres, vistos }) {
+  function validarFila(c, plu, { p, id, recetaId, datos, nombres, vistos, todos }) {
     const f = c && typeof c === 'object' ? c : {};
     if (!PLU.test(plu)) throw new Error('plu: debe ser un código de SIGA (numérico)');
     if (vistos.includes(plu)) throw new Error(`plu: ${plu} repetido en el lote`);
     if (!nombres.has(plu)) throw new Error(`plu: el PLU ${plu} no existe en SIGA`);
     const previa = (p.presentaciones || {})[plu];
+    if (p.tipo === 'envasado') {
+      const v = produccion.validarPresentacionEnvasada(f, datos.productos, { plu, productoId: id, plusLote: todos });
+      const falta = produccion.camposPluEnvasado(v).find(([, x]) => !nombres.has(x));
+      if (falta) throw new Error(`${falta[0]}: el PLU ${falta[1]} no existe en SIGA`);
+      return v;
+    }
     const insumos = f.insumos == null ? [] : f.insumos;
     // Minutos: la fila ya no los manda. Conserva los del código previo; uno nuevo copia los efectivos de la variedad.
     const minutos = previa ? previa.minutosPorUnidad : insumosRutas.efectivoDe(datos, p, recetaId).minutos;
     const opc = minutos == null ? {} : { minutosPorUnidad: minutos };
-    if (p.tipo === 'envasado') {
-      const v = produccion.validarEnvasado({ ...p, presentaciones: { [plu]: { kgPorUnidad: f.kgPorUnidad, componentes: insumos, ...opc } } }, datos.productos, { productoId: id });
-      return v.presentaciones[plu];
-    }
     if (previa && previa.recetaId !== recetaId) throw new Error(`plu: ${plu} ya es de la variedad "${(p.recetas[previa.recetaId] || {}).nombre || previa.recetaId}"`);
     const nombre = previa && previa.nombre ? { nombre: previa.nombre } : {};
     return produccion.validarPresentacion({ recetaId, kgPorUnidad: f.kgPorUnidad, insumos, ...opc, ...nombre }, p, datos.productos, { plu, productoId: id });
@@ -133,7 +138,33 @@ module.exports = function crearRutasCodigos(deps) {
   return router;
 };
 
-// Códigos de la variedad en la forma común (insumos con rol) para las dos clases. sinSiga = clave n-… vieja.
+// PLUs que trae una fila de Envasado en el body (granel, envase, tapa, extras), sin validar: sólo para el chequeo de SIGA.
+function plusDeFilaEnvasado(c) {
+  const f = c && typeof c === 'object' ? c : {};
+  const pl = x => String((x && typeof x === 'object' ? x.plu : null) ?? '').trim();
+  return [String(f.granelPlu ?? '').trim(), pl(f.envase), pl(f.tapa), ...(Array.isArray(f.extras) ? f.extras.map(pl) : [])];
+}
+// PLUs guardados de una variedad envasada (códigos, granel y componentes) para traer sus nombres.
+const plusEnvasado = p => Object.entries(p.presentaciones || {})
+  .flatMap(([plu, pr]) => [plu, pr.granelPlu, ...(pr.componentes || []).map(c => c.plu)]).filter(x => /^\d+$/.test(String(x ?? '')));
+
+// Códigos de una variedad envasada en la forma de la API: { granelPlu, envase, tapa, extras, minutosPorUnidad } con nombres.
+function vistaEnvasado(id, p, nombres) {
+  const nom = plu => (plu == null ? null : (nombres.get(String(plu)) || {}).nombre || null);
+  const item = c => (c ? { plu: String(c.plu), nombre: nom(c.plu), cantidad: c.cantidad } : null);
+  const codigos = Object.entries(p.presentaciones || {}).map(([plu, pr]) => {
+    const cs = pr.componentes || [];
+    return {
+      plu, sinSiga: produccion.CLAVE_PROVISORIA.test(plu), nombre: pr.nombre || nom(plu), kgPorUnidad: pr.kgPorUnidad,
+      granelPlu: pr.granelPlu ?? null, granelNombre: nom(pr.granelPlu),
+      envase: item(cs.find(c => c.rol === 'envase')), tapa: item(cs.find(c => c.rol === 'tapa')),
+      extras: cs.filter(c => c.rol === 'extra').map(item), minutosPorUnidad: pr.minutosPorUnidad ?? null,
+    };
+  });
+  return { id, tipo: 'envasado', recetaId: null, actualizado: p.actualizado || '', codigos };
+}
+
+// Códigos de una variedad Con receta (insumos con rol). sinSiga = clave n-… vieja.
 function vistaCodigos(id, p, recetaId) {
   const codigos = Object.entries(p.presentaciones || {})
     .filter(([, pr]) => p.tipo === 'envasado' || pr.recetaId === recetaId)
@@ -146,3 +177,4 @@ function vistaCodigos(id, p, recetaId) {
 
 module.exports.duenioDe = produccion.duenioDe; // compat: la fuente es lib/precios_produccion
 module.exports.vistaCodigos = vistaCodigos;
+module.exports.vistaEnvasado = vistaEnvasado;

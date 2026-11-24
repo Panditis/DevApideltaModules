@@ -655,9 +655,9 @@ test('PUT margen-especial: valida, guarda en el producto (vacío lo borra) y el 
 // ── Envasado Apidelta: Familia › Variedad › PLUs ─────────────────────────────
 
 const { envasadoDesdeFormula } = rutas;
-// Variedad con un PLU (6319: 0,5 kg de granel 7067 + envase 6334).
-const MIEL_ENV = { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', granelPlu: '7067',
-  presentaciones: { 6319: { kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1 }] } } };
+// Variedad con un PLU (6319: 0,5 kg de granel 7067 + envase 6334). Spec 2026-11-24: el granel va en la presentación.
+const MIEL_ENV = { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera',
+  presentaciones: { 6319: { kgPorUnidad: 0.5, granelPlu: '7067', componentes: [{ plu: '6334', cantidad: 1, rol: 'envase' }] } } };
 // Siembra MIEL_ENV en recetas_produccion.json (el alta vieja POST /envasado se retiró en F2).
 function sembrarVariedad(dir, id = 'p-miel-pradera') {
   fs.writeFileSync(path.join(dir, 'recetas_produccion.json'), JSON.stringify({ productos: { [id]: { ...MIEL_ENV, creado: '2026-01-01' } } }));
@@ -668,10 +668,11 @@ test('plusUsados: una variedad envasada aporta su granel, sus PLUs y los insumos
   assert.deepStrictEqual(plusUsados({ 'p-miel': MIEL_ENV }).sort(), ['6319', '6334', '7067']);
 });
 
-test('normalizarDatos: migra al leer los envasados viejos de un solo PLU (idempotente)', () => {
-  const viejo = { nombre: 'Miel 500', tipo: 'envasado', plu: '6319', granelPlu: '7067', kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1 }] };
-  const d = normalizarDatos({ productos: { 'p-miel': viejo, 'p-granola': PRODUCTO } });
+test('normalizarDatos: migra al leer los envasados viejos (un PLU, granel por variedad) y descarta familias (idempotente)', () => {
+  const viejo = { nombre: 'Miel 500', tipo: 'envasado', plu: '6319', granelPlu: '7067', kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1, rol: 'envase' }] };
+  const d = normalizarDatos({ productos: { 'p-miel': viejo, 'p-granola': PRODUCTO }, familias: { Miel: { costoKg: 1 } } });
   assert.deepStrictEqual(d.productos['p-miel'], { ...MIEL_ENV, nombre: '500' });
+  assert.ok(!('familias' in d));
   assert.strictEqual(d.productos['p-granola'], PRODUCTO);
   assert.deepStrictEqual(normalizarDatos(d), d);
 });
@@ -680,7 +681,7 @@ test('envasadoDesdeFormula: granel = el no-empaque (por nombre "granel" o el de 
   const comp = (plu, nombre, cantPorUnidad, tipo, costo = null) => ({ plu, nombre, cantPorUnidad, tipo, costo, fuente: costo == null ? null : 'sistema' });
   const f = envasadoDesdeFormula({ plu: '6319', nombre: 'MIEL 500G', mensaje: null, componentes: [
     comp('6334', 'ENVASE 500', 1, 'envase', 180), comp('77', 'CAJA', 1, 'otro'), comp('7067', 'MIEL GRANEL', 0.5, 'otro', 2800), comp('812', 'ETIQUETA', 2, 'etiqueta')] });
-  assert.deepStrictEqual([f.plu, f.nombre, f.granelPlu, f.granelNombre, f.kgPorUnidad, f.avisoGranel], ['6319', 'MIEL 500G', '7067', 'MIEL GRANEL', 0.5, null]);
+  assert.deepStrictEqual([f.plu, f.nombre, f.granelPlu, f.granelNombre, f.kgPorUnidad, f.avisoGranel], ['6319', 'MIEL 500G', '7067', 'MIEL GRANEL', 0.5, undefined]);
   assert.deepStrictEqual(f.componentes.map(c => [c.plu, c.cantidad, c.costo]), [['6334', 1, 180], ['77', 1, null], ['812', 2, null]]);
   // Sin "granel" en el nombre: el no-empaque de más cantidad. Sin no-empaque: granel vacío (se elige a mano).
   const sinNombre = envasadoDesdeFormula({ plu: '1', nombre: 'X', componentes: [comp('5', 'MIEL', 0.25, 'otro'), comp('6', 'POLEN', 0.01, 'otro')] });
@@ -694,16 +695,12 @@ test('envasadoDesdeFormula: granel = el no-empaque (por nombre "granel" o el de 
   assert.throws(() => envasadoDesdeFormula({ plu: '1', nombre: null, componentes: [] }), /no existe/);
 });
 
-test('envasadoDesdeFormula con el granel de la variedad: si la fórmula lo usa es el granel; si usa otro, aviso (no bloquea)', () => {
+test('envasadoDesdeFormula: propuesta por nombre (tapa / envase-frasco-pote-bote-botella-bolsa-sachet / resto extras); solo el primero de cada rol', () => {
   const comp = (plu, nombre, cantPorUnidad, tipo) => ({ plu, nombre, cantPorUnidad, tipo, costo: null });
-  const formula = { plu: '9002', nombre: 'MIEL AZAHAR 1KG', componentes: [comp('5', 'MIEL PRADERA GRANEL', 0.2, 'otro'), comp('6', 'MIEL AZAHAR', 1, 'otro'), comp('7', 'TAPA', 1, 'tapa')] };
-  const mismo = envasadoDesdeFormula(formula, { granelPlu: '6' });
-  assert.deepStrictEqual([mismo.granelPlu, mismo.kgPorUnidad, mismo.avisoGranel, mismo.componentes.map(c => c.plu)], ['6', 1, null, ['5', '7']]);
-  const otro = envasadoDesdeFormula(formula, { granelPlu: '99' });
-  assert.deepStrictEqual([otro.granelPlu, otro.kgPorUnidad, otro.componentes.map(c => c.plu)], ['5', 0.2, ['6', '7']]);
-  assert.match(otro.avisoGranel, /otro granel.*5.*MIEL PRADERA GRANEL/);
-  // Sin granel en la fórmula no hay con qué comparar: queda el mensaje de siempre, sin aviso de granel.
-  assert.strictEqual(envasadoDesdeFormula({ plu: '1', nombre: 'X', componentes: [comp('7', 'TAPA', 1, 'tapa')] }, { granelPlu: '6' }).avisoGranel, null);
+  const f = envasadoDesdeFormula({ plu: '9002', nombre: 'MIEL 1KG', componentes: [comp('5', 'MIEL GRANEL', 1, 'otro'), comp('6', 'POTE 1KG', 1, 'envase'),
+    comp('7', 'TAPA 82', 1, 'tapa'), comp('8', 'SACHET', 2, 'otro'), comp('9', 'TAPITA', 1, 'tapa'), comp('10', 'ETIQUETA', 1, 'etiqueta')] });
+  assert.deepStrictEqual(f.propuesta, { granelPlu: '5', granelNombre: 'MIEL GRANEL', kgPorUnidad: 1, envase: { plu: '6', nombre: 'POTE 1KG', cantidad: 1 },
+    tapa: { plu: '7', nombre: 'TAPA 82', cantidad: 1 }, extras: [{ plu: '8', nombre: 'SACHET', cantidad: 2 }, { plu: '9', nombre: 'TAPITA', cantidad: 1 }, { plu: '10', nombre: 'ETIQUETA', cantidad: 1 }] });
 });
 
 test('aplicarValidacion: variedad envasada valida cada PLU (todo o uno); con faltantes no valida', () => {
@@ -733,11 +730,10 @@ test('router envasado: precarga con granel, PLU ocupado, detalle, validar y aler
     method: metodo, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
   })).json();
   try {
-    const pre = await pedir('GET', '/envasado/precarga/6319?granel=7067');
-    assert.deepStrictEqual([pre.nombre, pre.granelPlu, pre.kgPorUnidad, pre.avisoGranel, pre.componentes.map(c => [c.plu, c.cantidad, c.costo])],
-      ['MIEL 500G', '7067', 0.5, null, [['6334', 1, 180]]]);
-    assert.match((await pedir('GET', '/envasado/precarga/6319?granel=300')).avisoGranel, /otro granel/);
-    assert.match((await pedir('GET', '/envasado/precarga/6319?granel=x')).error, /granel/);
+    const pre = await pedir('GET', '/envasado/precarga/6319');
+    assert.deepStrictEqual([pre.nombre, pre.granelPlu, pre.kgPorUnidad, pre.componentes.map(c => [c.plu, c.cantidad, c.costo])],
+      ['MIEL 500G', '7067', 0.5, [['6334', 1, 180]]]);
+    assert.deepStrictEqual(pre.propuesta, { granelPlu: '7067', granelNombre: 'MIEL GRANEL', kgPorUnidad: 0.5, envase: { plu: '6334', nombre: 'ENVASE PET 500', cantidad: 1 }, tapa: null, extras: [] });
     assert.match((await pedir('GET', '/envasado/precarga/5555')).error, /no existe/);
 
     // La variedad con su PLU (el alta y los PLUs van por las rutas de F2: test/rutas_precios_produccion_envasado*.test.js).
@@ -768,7 +764,7 @@ test('router envasado: precarga con granel, PLU ocupado, detalle, validar y aler
   }
 });
 
-test('precio de materia prima por familia: PUT guarda/borra/rechaza, y listado y detalle lo usan igual', async () => {
+test('envasado simple: listado y detalle costean con el granel de la presentación; PUT familias/:f/costo ya no existe', async () => {
   const { server, dir, base } = await montar();
   const { CFG } = require('./precios_esquema_fixture');
   fs.writeFileSync(path.join(dir, 'costeo.json'), JSON.stringify({ ...COSTEO, ...CFG }));
@@ -776,35 +772,14 @@ test('precio de materia prima por familia: PUT guarda/borra/rechaza, y listado y
     method: metodo, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
   })).json();
   const listado = async () => (await (await fetch(base.replace('/produccion', '/esquema/listado?tipo=produccion'))).json()).filas.find(f => f.plu === '6319');
-  const archivo = () => JSON.parse(fs.readFileSync(path.join(dir, 'recetas_produccion.json'), 'utf8'));
   try {
     const alta = sembrarVariedad(dir);
-    await pedir('PUT', `/productos/${alta.id}/margen-especial`, { minorista: 7 });
-    // Sin precio de familia: granel 7067 ($2800/kg) × 0,5 + envase 180.
-    assert.strictEqual((await listado()).costoSistema, 1580);
-    await pedir('POST', `/productos/${alta.id}/validar`, { tipo: 'todo' });
-
-    assert.match((await pedir('PUT', '/familias/Miel/costo', { costoKg: 0 })).error, /costoKg/);
-    assert.match((await pedir('PUT', '/familias/Otra/costo', { costoKg: 100 })).error, /familia/);
-    assert.deepStrictEqual(await pedir('PUT', '/familias/miel/costo', { costoKg: 3000 }), { familia: 'miel', costoKg: 3000 });
-    assert.deepStrictEqual(archivo().familias, { miel: { costoKg: 3000 } });
-
-    // 0,5 × 3000 + 180 = 1680 en el listado y el detalle; mismo sugerido en los dos.
+    // granel 7067 ($2800/kg) × 0,5 + envase 180, igual en el listado y el detalle.
     const fila = await listado();
     const det = (await pedir('GET', `/productos/${alta.id}`)).presentaciones['6319'];
-    assert.deepStrictEqual([fila.costoSistema, det.costoUnidad], [1680, 1680]);
-    const sugerido = x => x.sugeridos.sistema.minorista.precio;
-    assert.ok(sugerido(fila) > 0);
-    assert.strictEqual(sugerido(det.esquema), sugerido(fila));
-    assert.deepStrictEqual([det.componentes[0].fuente, det.componentes[0].familia, det.componentes[0].costoUnit], ['familia', 'Miel', 3000]);
-    // El PLU validado con el granel queda "a revisar": 2800 → 3000.
-    assert.deepStrictEqual(fila.aRevisar.map(r => [r.plu, r.antes, r.ahora]), [['7067', 2800, 3000]]);
-    assert.strictEqual((await pedir('GET', '/alertas')).total, 1);
-
-    // null lo borra: vuelve al costo del granel.
-    assert.deepStrictEqual(await pedir('PUT', '/familias/Miel/costo', { costoKg: null }), { familia: 'Miel', costoKg: null });
-    assert.deepStrictEqual(archivo().familias, {});
-    assert.strictEqual((await listado()).costoSistema, 1580);
+    assert.deepStrictEqual([fila.costoSistema, det.costoUnidad], [1580, 1580]);
+    assert.deepStrictEqual([det.componentes[0].plu, det.componentes[0].fuente, det.componentes[0].rol], ['7067', 'sistema', 'granel']);
+    assert.strictEqual((await fetch(base + '/familias/Miel/costo', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"costoKg":3000}' })).status, 404);
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });

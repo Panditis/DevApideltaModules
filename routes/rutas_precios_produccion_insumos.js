@@ -4,57 +4,41 @@ const produccion = require('../lib/precios_produccion');
 const herencia = require('../lib/precios_produccion_herencia');
 const { crearEnSiga } = require('./rutas_precios_produccion_envasado');
 
-// ── Precios › Producción, spec 2026-11-24: catálogo de insumos + minutos de MO por producto/familia y delta por variedad ──
-// Con receta: base en producto.catalogoInsumos/minutosDefault, delta en recetas[rid].insumosDelta (sello producto.actualizado).
-// Envasado: base en familias[f].catalogoInsumos/minutosDefault con su propio sello familias[f].actualizado (conserva costoKg);
-// delta en producto.insumosDelta (sello del producto). El código sigue guardando insumos y minutosPorUnidad resueltos (copia):
-// costeo, formulaParaSiga, snapshots y Validar no cambian. "Aplicar" es la única ruta que copia el catálogo a los códigos.
+// ── Precios › Producción, spec 2026-11-24: catálogo de insumos + minutos de MO por producto y delta por variedad ──
+// Sólo Con receta: base en producto.catalogoInsumos/minutosDefault, delta en recetas[rid].insumosDelta (sello producto.actualizado).
+// Envasado no usa catálogo (spec envasado simple 2026-11-24): toda ruta de insumos de un envasado → { error }.
+// El código sigue guardando insumos y minutosPorUnidad resueltos (copia): costeo, formulaParaSiga, snapshots y Validar no
+// cambian. "Aplicar" es la única ruta que copia el catálogo a los códigos.
 // Lo monta rutas_precios_produccion_presentaciones con los helpers de siempre. Errores de entrada 200 { error }; 409/503 con status.
 
-const esEnvasado = p => !!p && p.tipo === 'envasado';
 const objeto = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const campoInsumos = p => (esEnvasado(p) ? 'componentes' : 'insumos');
 const CAMPOS_APLICAR = ['cantidad', 'rol'];
+const MSG_ENVASADO = 'Envasado no usa catálogo de insumos';
 
-// Base del catálogo: Con receta = el producto; Envasado = la entrada de su familia.
-function baseDe(datos, p) {
-  if (!esEnvasado(p)) return { origen: 'producto', actualizado: p.actualizado || '', catalogo: p.catalogoInsumos || [], minutosDefault: p.minutosDefault ?? null };
-  const e = produccion.entradaFamilia(datos.familias, p.familia);
-  return { origen: 'familia', familia: p.familia || '', actualizado: e.actualizado || '', catalogo: e.catalogoInsumos || [], minutosDefault: e.minutosDefault ?? null };
-}
-const deltaDe = (p, recetaId) => (esEnvasado(p) ? p.insumosDelta : ((p.recetas || {})[recetaId] || {}).insumosDelta) || null;
-const efectivoDe = (datos, p, recetaId) => herencia.catalogoEfectivo(baseDe(datos, p), deltaDe(p, recetaId));
+const baseDe = p => ({ origen: 'producto', actualizado: p.actualizado || '', catalogo: p.catalogoInsumos || [], minutosDefault: p.minutosDefault ?? null });
+const deltaDe = (p, recetaId) => ((p.recetas || {})[recetaId] || {}).insumosDelta || null;
+// datos queda en la firma (la usa la grilla de Códigos).
+const efectivoDe = (_datos, p, recetaId) => herencia.catalogoEfectivo(baseDe(p), deltaDe(p, recetaId));
 
-// Variedades que heredan de la base: Con receta = recetas con varianteDe; Envasado = las variedades (productos) de la familia.
+// Variedades que heredan de la base: recetas con varianteDe.
 function variedadesDe(datos, id) {
-  const p = datos.productos[id];
-  if (esEnvasado(p)) {
-    return produccion.idsDeFamilia(datos.productos, p.familia).map(pid => ({ productoId: pid, recetaId: null, id: pid, nombre: datos.productos[pid].nombre, delta: datos.productos[pid].insumosDelta || null }));
-  }
-  return Object.entries(p.recetas || {}).filter(([, r]) => r && r.varianteDe)
+  return Object.entries(datos.productos[id].recetas || {}).filter(([, r]) => r && r.varianteDe)
     .map(([rid, r]) => ({ productoId: id, recetaId: rid, id: rid, nombre: r.nombre, delta: r.insumosDelta || null }));
 }
 // Códigos SIGA de una variedad (las claves n-… viejas no se tocan): [[plu, presentación]].
-const codigosDe = (p, recetaId) => Object.entries(p.presentaciones || {}).filter(([k, pr]) => /^\d+$/.test(k) && (esEnvasado(p) || pr.recetaId === recetaId));
+const codigosDe = (p, recetaId) => Object.entries(p.presentaciones || {}).filter(([k, pr]) => /^\d+$/.test(k) && pr.recetaId === recetaId);
 
 // Producto con el delta de la variedad reemplazado (null = hereda todo). No muta.
 function conDelta(p, recetaId, delta) {
-  const poner = o => { const { insumosDelta: _viejo, ...r } = o; return delta ? { ...r, insumosDelta: delta } : r; };
-  return esEnvasado(p) ? poner(p) : { ...p, recetas: { ...p.recetas, [recetaId]: poner(p.recetas[recetaId]) } };
+  const { insumosDelta: _viejo, ...r } = p.recetas[recetaId];
+  return { ...p, recetas: { ...p.recetas, [recetaId]: delta ? { ...r, insumosDelta: delta } : r } };
 }
 
-// datos con la base nueva; los delta de las variedades pierden las quitas que la base ya no tiene (sellan si cambian).
+// datos con la base nueva; los delta de las variedades pierden las quitas que la base ya no tiene.
 function conBase(datos, id, variedades, { catalogo, minutosDefault }, t) {
-  const p = datos.productos[id];
   const cambia = v => JSON.stringify(herencia.podarDelta(v.delta, catalogo)) !== JSON.stringify(v.delta);
-  if (!esEnvasado(p)) {
-    const podado = variedades.filter(cambia).reduce((q, v) => conDelta(q, v.recetaId, herencia.podarDelta(v.delta, catalogo)), p);
-    return { ...datos, productos: { ...datos.productos, [id]: { ...podado, catalogoInsumos: catalogo, minutosDefault, actualizado: t } } };
-  }
-  const e = produccion.entradaFamilia(datos.familias, p.familia);
-  const familias = produccion.conEntradaFamilia(datos.familias, p.familia || '', { ...e, catalogoInsumos: catalogo, minutosDefault, actualizado: t });
-  const podados = Object.fromEntries(variedades.filter(cambia).map(v => [v.productoId, { ...conDelta(datos.productos[v.productoId], null, herencia.podarDelta(v.delta, catalogo)), actualizado: t }]));
-  return { ...datos, familias, productos: { ...datos.productos, ...podados } };
+  const podado = variedades.filter(cambia).reduce((q, v) => conDelta(q, v.recetaId, herencia.podarDelta(v.delta, catalogo)), datos.productos[id]);
+  return { ...datos, productos: { ...datos.productos, [id]: { ...podado, catalogoInsumos: catalogo, minutosDefault, actualizado: t } } };
 }
 
 // Nombres de SIGA para mostrar: si SIGA cae, nombre null (una lectura no se bloquea por eso).
@@ -76,10 +60,14 @@ module.exports = function crearRutasInsumos(deps) {
   const router = express.Router();
   const URL = '/api/precios/produccion/productos/:id/insumos';
 
-  const productoDe = (datos, id) => { if (!Object.hasOwn(datos.productos, id)) fallar(`producto ${id} no encontrado`); return datos.productos[id]; };
-  // Con receta: la variedad (receta con varianteDe) del pedido; Envasado: null (el producto es la variedad).
+  const productoDe = (datos, id) => {
+    if (!Object.hasOwn(datos.productos, id)) fallar(`producto ${id} no encontrado`);
+    if (datos.productos[id].tipo === 'envasado') fallar(MSG_ENVASADO);
+    return datos.productos[id];
+  };
+  // La variedad (receta con varianteDe) del pedido.
   function variedadPedida(p, v, obligatoria) {
-    if (esEnvasado(p)) return null;
+    if (p.tipo === 'envasado') fallar(MSG_ENVASADO);
     if (v == null || v === '') return obligatoria ? fallar('recetaId: falta la variedad') : null;
     const rid = validarId(v, ID_RECETA, 'recetaId');
     const r = (p.recetas || {})[rid];
@@ -95,12 +83,12 @@ module.exports = function crearRutasInsumos(deps) {
 
   async function vista(datos, id, recetaId) {
     const p = datos.productos[id];
-    const base = baseDe(datos, p);
-    const conVariedad = esEnvasado(p) || recetaId != null;
+    const base = baseDe(p);
+    const conVariedad = recetaId != null;
     const efectivo = conVariedad ? efectivoDe(datos, p, recetaId) : null;
     const nombres = await nombresSuaves([...base.catalogo, ...(efectivo ? efectivo.catalogo : [])].map(it => it.plu));
     return {
-      id, tipo: esEnvasado(p) ? 'envasado' : 'receta', recetaId, actualizado: p.actualizado || '',
+      id, tipo: 'receta', recetaId, actualizado: p.actualizado || '',
       base: { ...base, catalogo: conNombre(base.catalogo, nombres) },
       delta: conVariedad ? deltaDe(p, recetaId) : null,
       efectivo: efectivo && { ...efectivo, catalogo: conNombre(efectivo.catalogo, nombres) },
@@ -120,9 +108,10 @@ module.exports = function crearRutasInsumos(deps) {
     if (typeof b.actualizado !== 'string') fallar('actualizado: falta (el base.actualizado que trajo GET .../insumos)');
     const catalogo = entrada(() => produccion.validarCatalogo(b.catalogo));
     const minutosDefault = entrada(() => produccion.validarMinutosDefault(b.minutosDefault));
+    productoDe(leer(), id); // envasado / inexistente: error antes de consultar SIGA
     await existenEnSiga(catalogo.map(it => it.plu), 'catalogo');
     const datos = leer();
-    const base = baseDe(datos, productoDe(datos, id));
+    const base = baseDe(productoDe(datos, id));
     if (b.actualizado !== base.actualizado) throw new ErrorEntrada('otro usuario cambió este catálogo: recargá para ver lo último', 409, { actualizado: base.actualizado || null });
     const variedades = variedadesDe(datos, id);
     const huerfanos = herencia.huerfanosCatalogo(variedades, catalogo);
@@ -139,9 +128,9 @@ module.exports = function crearRutasInsumos(deps) {
     const extras = Array.isArray(objeto(b.delta).extras) ? b.delta.extras : [];
     const nombres = await enSiga(extras.map(e => String(objeto(e).plu ?? '').trim()).filter(x => PLU.test(x)));
     let recetaId = null;
-    mutarProducto(id, (p, datos) => {
+    mutarProducto(id, (p) => {
       recetaId = variedadPedida(p, b.recetaId, true);
-      const delta = entrada(() => produccion.validarInsumosDelta(b.delta, baseDe(datos, p).catalogo));
+      const delta = entrada(() => produccion.validarInsumosDelta(b.delta, baseDe(p).catalogo));
       const falta = ((delta && delta.extras) || []).find(e => !nombres.has(e.plu));
       if (falta) fallar(`extras: el PLU ${falta.plu} no existe en SIGA`);
       return conDelta(p, recetaId, delta);
@@ -202,11 +191,10 @@ module.exports = function crearRutasInsumos(deps) {
 };
 
 // Plan de "Aplicar" (puro): → { productos: { productoId: producto nuevo }, cambios, omitidos }. Alcance 'producto' = todas las
-// variedades que heredan sin sobrescribir; las que sobrescriben (o tienen minutos propios) van a omitidos.
+// variedades que heredan sin sobrescribir; las que sobrescriben (o tienen minutos propios) van a omitidos. Sólo Con receta.
 function planAplicar(datos, id, pedido) {
-  const p = datos.productos[id];
   const todas = variedadesDe(datos, id);
-  const objetivos = pedido.alcance === 'producto' ? todas : todas.filter(v => (esEnvasado(p) ? v.productoId === id : v.recetaId === pedido.recetaId));
+  const objetivos = pedido.alcance === 'producto' ? todas : todas.filter(v => v.recetaId === pedido.recetaId);
   const productos = {}, cambios = [], omitidos = [];
   for (const v of objetivos) {
     const prod = productos[v.productoId] || datos.productos[v.productoId];
@@ -235,7 +223,7 @@ function planVariedad(datos, prod, v, pedido) {
   const motivo = motivoOmitir(v, pedido, ef);
   if (motivo) return { motivo };
   const item = ef.catalogo.find(it => it.plu === pedido.plu);
-  const campo = campoInsumos(prod);
+  const campo = 'insumos';
   const cambios = [];
   const presentaciones = { ...prod.presentaciones };
   for (const [plu, pr] of codigosDe(prod, v.recetaId)) {
