@@ -58,19 +58,19 @@ function preTextoBorrado(tipo, nombre, t) {
   if (tipo === 'familia') return `¿Eliminar la familia “${nombre}”? Se pierden sus ${t.variedades} variedad${t.variedades === 1 ? '' : 'es'} y ${plus}. No se puede deshacer.`;
   return `¿Eliminar la variedad “${nombre}”? Se pierden ${plus}. No se puede deshacer.`;
 }
-// ── Estilos propios del árbol de Envasado (hex fijos, como CSS_PRR) ─────────────────
+// ── Estilos propios del árbol de Envasado (colores = variables --prr-* de CSS_PRR) ─────────────────
 const CSS_PRE = `
 .prr-fam{display:flex;align-items:center}
 .prr-fam .prr-nodo{flex:1;min-width:0}
 .prr-nodo .caret{flex:none;transition:transform 120ms ease}
 .prr-nodo[aria-expanded="true"] .caret{transform:rotate(90deg)}
-.prr-mn{flex:none;width:28px;height:28px;margin-right:4px;display:inline-grid;place-items:center;border-radius:6px;color:#5c5f52}
-.prr-mn:hover{background:rgba(64,89,54,.12);color:#405936}
-.prr-mn:focus-visible{outline:2px solid #405936;outline-offset:-2px}
-.prr-menu{position:fixed;z-index:70;min-width:200px;padding:4px;background:#fff;border:1px solid rgba(26,28,24,.16);border-radius:10px;box-shadow:0 6.4px 14.4px rgba(26,28,24,.18),0 1.2px 3.6px rgba(26,28,24,.12)}
-.prr-menu button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:6px;font-size:13px;color:#242423}
-.prr-menu button:hover,.prr-menu button:focus-visible{background:rgba(64,89,54,.1);outline:none}
-.prr-menu button.peligro{color:#a4262c}
+.prr-mn{flex:none;width:28px;height:28px;margin-right:4px;display:inline-grid;place-items:center;border-radius:6px;color:var(--prr-muted)}
+.prr-mn:hover{background:var(--prr-producto-bg);color:var(--prr-verde)}
+.prr-mn:focus-visible{outline:2px solid var(--prr-verde);outline-offset:-2px}
+.prr-menu{position:fixed;z-index:70;min-width:200px;padding:4px;background:var(--prr-blanco);border:1px solid var(--prr-borde-fuerte);border-radius:10px;box-shadow:0 6.4px 14.4px rgba(26,28,24,.18),0 1.2px 3.6px rgba(26,28,24,.12)}
+.prr-menu button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:6px;font-size:13px;color:var(--prr-ink)}
+.prr-menu button:hover,.prr-menu button:focus-visible{background:var(--prr-hover);outline:none}
+.prr-menu button.peligro{color:var(--prr-falta)}
 .prr-fam-lista{width:100%}
 @media (prefers-reduced-motion:reduce){.prr-nodo .caret{transition:none}}
 `;
@@ -176,16 +176,16 @@ function prePintarDer() {
   if (!prr.det) return;
   const ubic = preVariedadDe(pre.arbol, prr.id), d = prr.det.definicion;
   der.innerHTML = `
-    <div class="prr-der-cab"><h2>${esc(preNombreFamilia(d.familia))} › ${esc(d.nombre)}</h2></div>
-    ${htmlSubTabsEnv(ubic ? ubic.variedad.plus : 0)}
+    <div class="prr-der-cab"><h2><span class="prr-h-pre">${esc(preNombreFamilia(d.familia))} › </span>${esc(d.nombre)}</h2><span class="prr-nivel">${prrNivel('envasado', true)}</span></div>
+    ${htmlSubTabsEnv(d.nombre, ubic ? ubic.variedad.plus : 0)}
     <div id="prrPanel" role="tabpanel" aria-labelledby="prrS-codigos"></div>`;
   preMarcarSucio();
   prePintarPanel();
 }
 // Una sola pestaña (Códigos); se mantiene como tablist para el contador y la marca de "sin guardar".
-function htmlSubTabsEnv(nPlus) {
+function htmlSubTabsEnv(nombre, nPlus) {
   const g = prr.grids[PRE_TAB], n = g && g.filas ? g.filas.length : nPlus;
-  return `<div class="prr-tabs prr-sub" role="tablist" aria-label="Variedad" id="prrSubs"><button type="button" role="tab" class="cfg-tab" id="prrS-codigos" data-sub="codigos" aria-selected="true" tabindex="0">Códigos (<span id="prrNCod">${n}</span>)</button></div>`;
+  return htmlSeccionesProd(nombre, [{ k: 'codigos', txt: 'Códigos', n }], 'codigos', prrAyudaSub('codigos', true, 'envasado')); // precios_prod_recetas.js
 }
 // "Cambios sin guardar" en las sub-pestañas sin repintar (no pierde el foco del campo).
 function preMarcarSucio() {

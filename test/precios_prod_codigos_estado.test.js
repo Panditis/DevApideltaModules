@@ -45,3 +45,29 @@ test('respuesta de validar: red, SIGA, conflicto, error y éxito con omitidos', 
   assert.match(e.prceTextoOmitidos(om, o => `Pepas ${o.id}`, () => 'merma'), /Pepas 101 \(merma\)/);
   assert.strictEqual(e.prceTextoOmitidos([]), '');
 });
+
+// ── Qué falta, resumen por estado y salto ──
+test('faltantes: PLU sin costo junto, claves fijas con texto, nombres sólo en el tooltip', () => {
+  const d = { presentaciones: { 101: { faltantes: ['493', '9607', 'granelPlu'], componentes: [{ plu: 493, nombre: 'Envase Alba' }] }, 102: { faltantes: [] } } };
+  const f = e.prceFaltantes('101', d);
+  assert.strictEqual(f.corto, 'Falta materia prima · Falta costo: 493, 9607');
+  assert.strictEqual(f.completo, 'Falta materia prima · Falta costo: Envase Alba (493), 9607');
+  assert.strictEqual(f.n, 3);
+  assert.deepStrictEqual(e.prceFaltantes('102', d), { corto: '', completo: '', n: 0 });
+  assert.strictEqual(e.prceFaltantes('999', d).n, 0);
+  assert.strictEqual(e.prceFaltantes('101', null).n, 0);
+});
+test('resumen: conteos, primer índice y errores por fila; editadas sin guardar no cuentan como estado', () => {
+  const d = { presentaciones: { 1: { estado: 'ok', faltantes: [] }, 2: { estado: 'cambio', faltantes: [] }, 3: { faltantes: ['granelPlu'] } } };
+  const filas = [{ plu: '1', err: {} }, { plu: '2', err: {} }, { plu: '3', err: { kg: 'x' } }, { plu: '4', err: {}, editada: true }, { plu: 'n-5', sinSiga: true, err: {} }, { plu: '6', err: {} }];
+  const r = e.prceResumen(filas, d);
+  assert.deepStrictEqual([r.total, r.sinValidar, r.faltantes, r.error, r.sinSiga], [6, 2, 1, 1, 1]);
+  assert.deepStrictEqual(r.primero, { sinValidar: 1, faltantes: 2, error: 2, sinSiga: 4 });
+  assert.deepStrictEqual(e.prceResumen([], d).primero, {});
+});
+test('resumen: textos con singular/plural y error con salto', () => {
+  const txt = r => e.prceTextoResumen(r).map(p => p.txt).join(' · ');
+  assert.strictEqual(txt({ total: 3, sinValidar: 1, faltantes: 2, error: 0, sinSiga: 0 }), '3 códigos · 1 sin validar · 2 con faltantes · 0 con error');
+  assert.strictEqual(txt({ total: 1, sinValidar: 0, faltantes: 0, error: 1, sinSiga: 0 }), '1 código · 0 sin validar · 0 con faltantes · 1 código con error');
+  assert.ok(txt({ total: 4, sinValidar: 0, faltantes: 0, error: 2, sinSiga: 1 }).endsWith('2 códigos con error · 1 sin SIGA'));
+});

@@ -40,7 +40,7 @@ function prePintarLista() {
       : `<div role="tree" aria-label="Familias de Envasado">${fams.map(f => htmlNodoFamilia(f, buscando || pre.abiertas.has(preClave(f.familia)), pre.fam === preClave(f.familia))).join('')}</div>`;
   }
   if (!cont.querySelector('#preBuscar')) {
-    cont.innerHTML = `<div class="prr-lista-cab"><input id="preBuscar" type="search" class="prr-in" style="height:30px" placeholder="Buscar familia o variedad…" aria-label="Buscar familia o variedad" value="${esc(pre.q)}" autocomplete="off">
+    cont.innerHTML = `<div class="prr-lista-cab"><input id="preBuscar" type="search" class="prr-in" placeholder="Buscar familia o variedad…" aria-label="Buscar familia o variedad" value="${esc(pre.q)}" autocomplete="off">
       <button type="button" class="${btnPrim} whitespace-nowrap" id="preNuevaFam">+ Familia</button></div><div id="preArbol"></div>`;
     $prr('preBuscar').addEventListener('input', e => { pre.q = e.target.value; prePintarLista(); });
     $prr('preNuevaFam').onclick = preNuevaFamilia;
@@ -188,14 +188,14 @@ function htmlFamiliaEnv(f) {
   const t = preTotales(f), nombre = preNombreFamilia(f.familia);
   const filas = f.variedades.map(v => `<tr><td><button type="button" class="prr-lk" data-abrir="${esc(v.id)}">${esc(v.nombre)}</button></td>
       <td class="num">${v.plus || 0}</td><td>${preMarca(preMotivoVariedad(v))}</td></tr>`).join('');
-  return `<div class="prr-der-cab"><h2>${esc(nombre)}</h2><span class="text-sm text-gris">${t.variedades} variedad${t.variedades === 1 ? '' : 'es'} · ${t.plus} código${t.plus === 1 ? '' : 's'}</span></div>
+  return `<div class="prr-der-cab"><h2>${esc(nombre)}</h2><span class="prr-nivel">${prrNivel('envasado', false)}</span><span class="text-sm text-gris">${t.variedades} variedad${t.variedades === 1 ? '' : 'es'} · ${t.plus} código${t.plus === 1 ? '' : 's'}</span></div>
     <div class="prr-caja" data-familia="${esc(f.familia)}">
       <div class="prr-campos"><span class="text-sm text-gris" style="max-width:34rem">${f.familia === '' ? 'Estas variedades no tienen familia: renombrá el grupo para asignarles una. ' : ''}La materia prima, el envase, la tapa y los extras se cargan en cada código de la variedad.</span></div>
       <div class="prr-barra"><button type="button" class="${btnCls}" id="preFamNueva">+ Variedad</button><button type="button" class="${btnCls}" id="preFamRen">Renombrar</button>
         <button type="button" class="prr-lk peligro ml-auto" id="preFamDel">Eliminar familia</button></div>
       <table class="prr-t"><caption class="sr-only">Variedades de ${esc(nombre)}</caption>
         <thead><tr><th>Variedad</th><th class="num">Códigos</th><th><span class="sr-only">Estado</span></th></tr></thead>
-        <tbody>${filas || '<tr><td colspan="3" class="prr-vacio">Sin variedades.</td></tr>'}</tbody></table></div>`;
+        <tbody>${filas || `<tr><td colspan="3" class="prr-vacio"><span class="prr-vacio-acc">Sin variedades <button type="button" class="${btnPrim}" data-nueva>+ Nueva variedad</button></span></td></tr>`}</tbody></table></div>`;
 }
 function conectarFamiliaEnv() {
   const raiz = document.querySelector('[data-familia]');
@@ -204,7 +204,7 @@ function conectarFamiliaEnv() {
   $prr('preFamNueva').onclick = () => preNuevaVariedad(familia);
   $prr('preFamRen').onclick = () => preRenombrarFamilia(familia);
   $prr('preFamDel').onclick = () => preBorrarFamilia(familia);
-  raiz.addEventListener('click', e => { const b = e.target.closest('[data-abrir]'); if (b) preElegirVariedad(b.dataset.abrir); });
+  raiz.addEventListener('click', e => { if (e.target.closest('[data-nueva]')) { preNuevaVariedad(familia); return; } const b = e.target.closest('[data-abrir]'); if (b) preElegirVariedad(b.dataset.abrir); });
 }
 
 if (typeof module === 'object' && module.exports) module.exports = { preUrlFamilia, preItemsMenu };

@@ -53,7 +53,7 @@ async function cerrarPresentacion({ forzar = false } = {}) {
 // ── Estado ──────────────────────────────────────────────────────────────────────
 function estadoInicialPres(plu) {
   const def = plu ? prodDet.definicion.presentaciones[plu] || {} : {};
-  const variedades = opcionesVariedad(prodDet.definicion.recetas);
+  const variedades = opcionesVariedad(prodDet.definicion.recetas, esModoIndependiente(prodDet));
   const v = {
     plu: plu || null, recetaId: def.recetaId || (variedades[0] || [''])[0], kg: def.kgPorUnidad ?? null,
     // Decisión 13: presentación que todavía no está en SIGA (clave n-…): nombre propio en vez de PLU.
@@ -175,14 +175,14 @@ function htmlBloquePlu(p) {
   return modo + elegido + htmlBuscadorSiga('dpPlu', presEd.plu ? 'Cambiar PLU…' : 'Buscá el PLU vendible de SIGA, ej. GRANOLA 500');
 }
 function htmlBloqueVariedad() {
-  const variedades = opcionesVariedad(prodDet.definicion.recetas);
+  const variedades = opcionesVariedad(prodDet.definicion.recetas, esModoIndependiente(prodDet));
   if (!variedades.length) {
     return `<div class="rounded-lg border border-dashed border-borde bg-bg/60 p-3 text-xs text-gris flex flex-wrap items-center gap-2">
       <span>No hay variedades. Si el producto no tiene sabores, creá una variedad sin extras (ej. Clásica).</span>
       <button type="button" data-pr-accion="paso" data-paso="2" class="${btnCls}">Crear variedad (paso 2)</button></div>`;
   }
   const actual = prodDet.recetas[presEd.recetaId];
-  const sobreBase = actual && !actual.varianteDe ? `<option value="" selected disabled>${esc(actual.nombre)} (receta base: elegí una variedad)</option>` : '';
+  const sobreBase = actual && !actual.varianteDe && !esModoIndependiente(prodDet) ? `<option value="" selected disabled>${esc(actual.nombre)} (receta base: elegí una variedad)</option>` : '';
   const opciones = sobreBase + variedades.map(([id, t]) => {
     const c = (prodDet.recetas[id] || {}).costoKg;
     return `<option value="${esc(id)}"${id === presEd.recetaId ? ' selected' : ''}>${esc(t)} · ${c != null ? '$ ' + fmtMoney(c) + '/kg' : 'sin costo'}</option>`;

@@ -1,8 +1,9 @@
-// ── Precios · Producción › Recetas: pestaña Receta (base o variante con herencia y delta) ─────────────────────
+// ── Precios · Producción › Recetas: pestaña Receta (base o variante con herencia y delta; en modo independiente, receta completa) ──
 // Script clásico después de precios_prod_recetas.js. La base guarda sus materias primas; una variante guarda sólo el delta
 // sobre la base: extras (filas propias), sobrescribe { plu: cantidad } y quita [plu]. El costo/kg en vivo usa la misma
 // cuenta que lib/precios_produccion.js (línea redondeada a 2 decimales, costoKg = lote ÷ (rinde × (1 − merma))); los costos
 // por unidad salen del server (costosDeDetalle). Sin costo conocido (ingrediente recién agregado) el vivo espera al guardado.
+// Modo independiente (ed.indep): cada variedad es una receta completa (esVar=false: sin heredado/sobrescrito/quitado, body sin varianteDe).
 
 // ── Puros ───────────────────────────────────────────────────────────────────────
 const prrNum = v => {
@@ -52,9 +53,9 @@ function costoVivo(filas, rend, merma) {
 // Validación de cliente (el server manda): mensaje o ''.
 function errorReceta(ed) {
   if (!String(ed.nombre || '').trim()) return 'Poné el nombre de la receta.';
-  if (!ed.esVar && !ed.items.length) return 'La receta base necesita al menos un ingrediente (buscalo en SIGA).';
+  if (!ed.esVar && !ed.items.length) return ed.indep ? 'La receta necesita al menos un ingrediente (buscalo en SIGA).' : 'La receta base necesita al menos un ingrediente (buscalo en SIGA).';
   if (!ed.esVar && !(prrNum(ed.rend) > 0)) return 'Completá cuántos kg rinde una tanda (mayor a 0).';
-  if (ed.esVar && ed.rend !== '' && !(prrNum(ed.rend) > 0)) return 'El rinde propio de la variante tiene que ser mayor a 0 (o vacío para heredar).';
+  if (ed.esVar && ed.rend !== '' && !(prrNum(ed.rend) > 0)) return 'El rinde propio de la variedad tiene que ser mayor a 0 (o vacío para heredar).';
   const m = prrNum(ed.merma);
   if (ed.merma !== '' && !(m >= 0 && m < 100)) return 'La merma tiene que estar entre 0 y menos de 100 %.';
   const mal = ed.items.find(it => !(prrNum(it.cant) > 0));
@@ -73,6 +74,9 @@ function bodyReceta2(ed, baseId, baseMp, actualizado) {
   return { ...comun, varianteDe: baseId, extras: items, sobrescribe, quita: ed.quita };
 }
 
+// Texto del botón de baja del pie ('' = sin botón): una variedad independiente nueva se descarta (no existe en el server).
+const prrTextoBorrar = ed => (ed.indep ? (ed.nueva ? 'Descartar variedad nueva' : 'Eliminar variedad') : ed.nueva ? '' : ed.esVar ? 'Eliminar variedad' : 'Eliminar receta base');
+
 // ── Estado de edición ───────────────────────────────────────────────────────────
 function prrEdDe(id) {
   if (prr.eds[id]) return prr.eds[id];
@@ -80,7 +84,7 @@ function prrEdDe(id) {
   const costo = costosDeDetalle(prr.det);
   const lista = def ? (def.varianteDe ? def.extras || [] : def.materiasPrimas || []) : [];
   prr.eds[id] = {
-    id, nombre: def ? def.nombre : (prr.det.definicion.nombre || ''), esVar: !!(def && def.varianteDe), nueva: !def,
+    id, nombre: def ? def.nombre : (prr.borradores[id] || prr.det.definicion.nombre || ''), esVar: !!(def && def.varianteDe), nueva: !def, indep: modoDeDetalle(prr.det) === 'independiente',
     rend: prrTxt(def && def.rendimientoKg), merma: prrTxt(def && def.mermaPct),
     items: lista.map(it => ({ plu: String(it.plu), cant: prrTxt(it.cantidad), unidad: it.unidad || 'kg', nombre: (costo.get(String(it.plu)) || {}).nombre || null })),
     sob: Object.fromEntries(Object.entries((def && def.sobrescribe) || {}).map(([k, v]) => [k, prrTxt(v)])),
@@ -126,6 +130,7 @@ function htmlEditorReceta(id) {
   const nHer = ed.esVar ? poContar(c.filas) : 0, ocultar = nHer > 0 && poLeer(PO_CLAVE_RECETA); // sólo visual: c.filas sigue completo
   const filas = poVisibles(c.filas, ocultar).map(f => htmlFilaReceta(f, ed)).join('') + poHtmlResumen(nHer, ocultar, 6);
   const vacio = !c.filas.length ? `<tr><td colspan="6" class="prr-vacio">${ed.esVar ? 'Sin filas: heredá de la base o agregá un ingrediente propio.' : 'Todavía no hay ingredientes: buscá uno en SIGA para empezar.'}</td></tr>` : '';
+  const textoBorrar = prrTextoBorrar(ed);
   return `<div class="prr-caja" data-receta="${esc(id)}">
     <div class="prr-campos">
       <label>Nombre<input class="prr-in" style="width:15rem" data-f="nombre" value="${esc(ed.nombre)}" maxlength="60"></label>
@@ -144,7 +149,7 @@ function htmlEditorReceta(id) {
       <thead><tr><th>Ingrediente</th><th class="num" style="width:7.5rem">Cantidad</th><th style="width:3.5rem">Unidad</th><th class="num">$ / un</th><th class="num">Subtotal</th><th><span class="sr-only">Acciones</span></th></tr></thead>
       <tbody id="prrFilasRec">${filas}${vacio}</tbody></table>
     <div class="prr-pie"><span>Presentaciones que la usan: <b class="tabular-nums text-ink">${usan}</b>${usan ? ` · <a class="prr-lk" href="#produccion/${esc(encodeURIComponent(prr.id))}">verlas</a>` : ''}</span>
-      ${!ed.nueva ? `<button type="button" class="prr-lk peligro ml-auto" id="prrBorrarRec">${ed.esVar ? 'Eliminar variante' : 'Eliminar receta base'}</button>` : ''}</div></div>`;
+      ${textoBorrar ? `<button type="button" class="prr-lk peligro ml-auto" id="prrBorrarRec">${textoBorrar}</button>` : ''}</div></div>`;
 }
 
 // Actualiza importes y costo sin repintar (el foco queda en el campo que se está tipeando).
@@ -215,7 +220,7 @@ async function prrGuardarReceta(id) {
   const r = await prrPedir('PUT', urlProd(prr.id, '/recetas/' + encodeURIComponent(id)), bodyReceta2(ed, est.baseId, prrBaseMp(), prrActualizado()));
   if (r.ok) {
     delete prr.eds[id];
-    if (ed.nueva) prr.tab = id;
+    if (ed.nueva) { prr.tab = id; const { [id]: _b, ...resto } = prr.borradores; prr.borradores = resto; }
     await prrRecargarProducto();
     avisoExito('Receta guardada');
     return;
@@ -231,7 +236,7 @@ async function prrResolverHuerfanas(baseId, variantes) {
   const sucias = variantes.filter(v => prr.eds[v.id] && prr.eds[v.id].sucio);
   if (sucias.length) { await avisar(`Guardá o descartá primero los cambios de: ${sucias.map(v => v.nombre).join(', ')}.`); return; }
   const lista = variantes.map(v => `• ${v.nombre}: ${v.claves.join(', ')}`).join('\n');
-  const ok = await confirmar(`La base ya no tiene filas que estas variantes sobrescribían:\n${lista}\n\n¿Convertirlas en filas propias de cada variante (conservan su cantidad)? Cancelar deja todo como estaba.`, { textoOk: 'Convertir en fila propia' });
+  const ok = await confirmar(`La base ya no tiene filas que estas variedades sobrescribían:\n${lista}\n\n¿Convertirlas en filas propias de cada variedad (conservan su cantidad)? Cancelar deja todo como estaba.`, { textoOk: 'Convertir en fila propia' });
   if (!ok) return;
   const recetas = prr.det.definicion.recetas;
   let actualizado = prrActualizado();
@@ -255,15 +260,24 @@ async function prrResolverHuerfanas(baseId, variantes) {
 }
 async function prrBorrarReceta(id) {
   const ed = prr.eds[id] || prrEdDe(id);
-  if (!(await confirmar(`¿Eliminar ${ed.esVar ? 'la variante' : 'la receta base'} “${ed.nombre}”? No se puede si la usan presentaciones${ed.esVar ? '' : ' o variantes'}.`, { textoOk: 'Eliminar' }))) return;
+  if (ed.indep && ed.nueva) { // borrador nunca guardado: no hay nada que borrar en el server
+    delete prr.eds[id]; delete prr.grids[id];
+    const { [id]: _b, ...resto } = prr.borradores; prr.borradores = resto;
+    prr.tab = estructuraProducto(prr.det).tabInicial;
+    prrPintarLista(); prrPintarDerecha();
+    return;
+  }
+  const usan = presentacionesQueUsan(prr.det, id), nom = ed.esVar || ed.indep ? 'la variedad' : 'la receta base';
+  const aviso = usan ? `\n\nLa usan ${usan} código${usan === 1 ? '' : 's'}: no se puede eliminar hasta pasarlos a otra variedad.` : '';
+  if (!(await confirmar(`¿Eliminar ${nom} “${ed.nombre}”? No se puede si la usan presentaciones${ed.esVar || ed.indep ? '' : ' o variedades'}.${aviso}`, { textoOk: 'Eliminar' }))) return;
   const r = await prrPedir('DELETE', urlProd(prr.id, '/recetas/' + encodeURIComponent(id)));
   if (!r.ok) { prrAvisoRec(r.datos.error || 'No se pudo eliminar'); return; }
   delete prr.eds[id]; delete prr.grids[id];
   prr.tab = null;
   await prrRecargarProducto();
-  avisoExito('Receta eliminada');
+  avisoExito(ed.indep ? 'Variedad eliminada' : 'Receta eliminada');
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { prrNum, filasReceta, rindeEfectivo, mermaEfectiva, costoVivo, errorReceta, bodyReceta2 };
+  module.exports = { prrTextoBorrar, prrNum, filasReceta, rindeEfectivo, mermaEfectiva, costoVivo, errorReceta, bodyReceta2 };
 }

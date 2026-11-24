@@ -42,13 +42,14 @@ function htmlVariedadesTabla() {
       <button type="button" class="${btnPrim} ml-auto" id="vtNueva"${est.baseId ? '' : ' disabled'}>+ Nueva variedad</button></div>
     <table class="prr-t"><caption class="sr-only">Variedades del producto y qué cambia cada una respecto de la base</caption>
       <thead><tr><th>Variedad</th><th>Qué cambia vs. la base</th><th class="num">Códigos</th><th class="num">$ / kg</th><th><span class="sr-only">Abrir</span></th></tr></thead>
-      <tbody>${filas || '<tr><td colspan="5" class="prr-vacio">Todavía no hay variedades. Creá la primera con “+ Nueva variedad”: hereda todo de la base.</td></tr>'}</tbody></table></div>`;
+      <tbody>${filas || `<tr><td colspan="5" class="prr-vacio"><span class="prr-vacio-acc">Sin variedades · hereda todo de la base <button type="button" class="${btnPrim}" data-nuevavar${est.baseId ? '' : ' disabled'}>+ Nueva variedad</button></span></td></tr>`}</tbody></table></div>`;
 }
 function conectarVariedadesTabla() {
   const raiz = document.querySelector('[data-variedades]');
   if (!raiz) return;
   $prr('vtNueva').onclick = prrNuevaVariante; // precios_prod_recetas.js
   raiz.addEventListener('click', e => {
+    if (e.target.closest('[data-nuevavar]')) { prrNuevaVariante(); return; }
     const b = e.target.closest('[data-abrir]');
     if (b) prrElegirProducto(prr.id, { id: b.dataset.abrir, sub: 'receta' });
   });

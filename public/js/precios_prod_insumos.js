@@ -118,7 +118,7 @@ function htmlInsumosVariedad(ctx, ed) {
     <div class="prr-barra">${htmlBuscadorSiga('piBusca', 'Agregar insumo propio de la variedad (PLU o nombre de SIGA)…')}
       ${piBarraGuardar(ed, volver)}</div>
     ${poHtmlControl(nHer, ocultar)}
-    ${piTabla(PI_CAB, filas, `El catálogo base está vacío: definilo en la pestaña “Insumos y MO” de la base o agregá insumos propios acá.`, 'Insumos de la variedad')}</div>`;
+    ${piTabla(PI_CAB, filas, estructuraProducto(prr.det).independiente ? `El catálogo del producto está vacío: definilo en “Insumos del producto” o agregá insumos propios acá.` : `El catálogo base está vacío: definilo en la pestaña “Insumos y MO” de la base o agregá insumos propios acá.`, 'Insumos de la variedad')}</div>`;
 }
 
 // ── Eventos ─────────────────────────────────────────────────────────────────────

@@ -12,9 +12,9 @@ if (typeof module === 'object' && module.exports) Object.assign(globalThis, requ
 const PRC_ENV_PLU = /^\d{1,12}$/;
 const PRC_ENV_SLOTS = [['granel', 'Materia prima'], ['envase', 'Envase'], ['tapa', 'Tapa']]; // buscadores de un solo ítem
 const PRC_ENV_ROTULO = { granel: 'Materia prima', envase: 'Envase', tapa: 'Tapa', extras: 'Extra' };
-const PRC_ENV_NCOL_IZQ = 8; // Código … Min/u (las celdas que ocupa una fila "Sin SIGA" antes de Costo/u)
-const PRC_ENV_NCOL = 13;
-const PRC_ENV_TXT_PEGADO = 'Pegá columnas de Excel: Código y Peso (kg); si querés, después PLU de materia prima, envase y tapa. Una fila por línea.';
+// Parte de color de cada espacio (tokens --prr-mp/envase/tapa/extra).
+const PRC_ENV_PARTE = { granel: 'mp', envase: 'envase', tapa: 'tapa', extras: 'extra' };
+const PRC_ENV_TXT_PEGADO = 'Pegá la columna de códigos de Excel; si querés, al lado el peso (kg) y después los PLU de materia prima, envase y tapa. Una fila por línea; lo que falte se propone desde la fórmula de SIGA.';
 
 // ── Puras ───────────────────────────────────────────────────────────────────────
 const prcEnvItem = (x, conCant) => (x && x.plu != null ? { plu: String(x.plu), nombre: x.nombre || null, ...(conCant ? { cantidad: prrTxt(x.cantidad ?? 1) } : {}) } : null);
@@ -67,6 +67,18 @@ function prcEnvAplicarPropuesta(f, p) {
   }
   return Object.keys(campos).length ? { ...campos, prop } : null;
 }
+// Destinos a los que se puede MOVER un extra (la migración dejó envase y tapa viejos en Extras): sólo celdas vacías, en orden Envase, Tapa.
+const PRC_ENV_DESTINOS = ['envase', 'tapa'];
+const prcEnvDestinosExtra = (f, plu) => ((f.extras || []).some(x => x.plu === String(plu)) ? PRC_ENV_DESTINOS.filter(s => !f[s]) : []);
+// Mueve el extra `plu` a la celda vacía `slot` conservando su cantidad → { campos } | { error }. No muta.
+function prcEnvMoverExtra(f, plu, slot) {
+  const x = (f.extras || []).find(e => e.plu === String(plu));
+  if (!x) return { error: 'Ese extra ya no está en la fila' };
+  if (!PRC_ENV_DESTINOS.includes(slot)) return { error: 'Destino inválido' };
+  if (f[slot]) return { error: `La celda de ${PRC_ENV_ROTULO[slot].toLowerCase()} ya tiene un ítem` };
+  const prop = f.prop || {};
+  return { campos: { extras: f.extras.filter(e => e !== x), [slot]: { plu: x.plu, nombre: x.nombre || null, cantidad: x.cantidad ?? '1' }, prop: { ...prop, extras: (prop.extras || []).filter(pl => pl !== x.plu) } } };
+}
 // Filas editables → body del PUT + errores de cliente [{ i, campo, error }] (i = índice en `filas`). Las "Sin SIGA" no se mandan.
 function prcEnvArmarLote(filas) {
   const errores = [], codigos = [], indices = [], vistos = new Map();
@@ -95,14 +107,14 @@ function prcEnvArmarLote(filas) {
   });
   return { codigos, indices, errores };
 }
-// Pegado de Excel (TSV): Código, Peso (kg) y, opcional, PLU de materia prima, envase y tapa (celda vacía = sin dato).
+// Pegado de Excel (TSV): Código y, opcional, Peso (kg; vacío = lo propone SIGA), más PLU de materia prima, envase y tapa (celda vacía = sin dato).
 function prcEnvParsearPegado(texto) {
   const filas = [], rechazos = [];
   String(texto || '').split(/\r?\n/).forEach((linea, n) => {
     if (!linea.trim()) return;
     const [plu = '', kg = '', granel = '', envase = '', tapa = ''] = linea.split('\t').map(s => s.trim());
     const malo = [['granel', granel], ['envase', envase], ['tapa', tapa]].find(([, v]) => v && !PRC_ENV_PLU.test(v));
-    const motivo = !PRC_ENV_PLU.test(plu) ? 'el código tiene que ser numérico' : !(prrNum(kg) > 0) ? 'peso inválido (kg mayor a 0)'
+    const motivo = !PRC_ENV_PLU.test(plu) ? 'el código tiene que ser numérico' : kg && !(prrNum(kg) > 0) ? 'peso inválido (kg mayor a 0)'
       : malo ? `${PRC_ENV_ROTULO[malo[0]].toLowerCase()}: código numérico de SIGA` : '';
     if (motivo) { rechazos.push({ linea: n + 1, motivo }); return; }
     filas.push({ plu, kg, ...(granel ? { granel: { plu: granel, nombre: null } } : {}), ...(envase ? { envase: { plu: envase, nombre: null, cantidad: '1' } } : {}),
@@ -123,15 +135,19 @@ function prcEnvCampoDeError(msg) {
 
 // ── Render ──────────────────────────────────────────────────────────────────────
 const CSS_PRC_ENV = `
-.prce-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:1px 2px 1px 8px;margin:0 4px 4px 0;border-radius:999px;background:#f5f8f1;border:1px solid rgba(26,28,24,.16);font-size:12px}
-.prce-chip.prop,.prr-in.prop{background:#fff8d6;border-color:#c9a400}
-.prce-chip .nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9rem}
-.prce-chip button{width:22px;height:22px;border-radius:999px;color:#5c5f52;line-height:1}
-.prce-chip button:hover{background:rgba(164,38,44,.12);color:#a4262c}
-.prce-chip button:focus-visible{outline:2px solid #405936;outline-offset:1px}
-.prce-chip input{width:3.4rem;height:22px;text-align:right;border:1px solid rgba(26,28,24,.2);border-radius:4px;background:#fff;font-size:12px}
-.prce-prop{display:block;font-size:11px;color:#7a6200}
-.prce-celda{min-width:10rem}
+.prce-chip{display:inline-flex;align-items:center;gap:var(--prr-gap);max-width:100%;min-height:var(--prr-chip-h);padding:var(--prr-chip-pad);margin:0 var(--prr-gap) var(--prr-gap) 0;border-radius:6px;background:var(--prr-blanco);border:1px solid var(--parte);border-left:4px solid var(--parte);font-size:13px;color:var(--prr-ink)}
+.prce-chip b{font-weight:800}
+.prce-chip.prop{background:var(--prr-pend-bg)}
+.prr-in.prop{background:var(--prr-pend-bg);border-color:var(--prr-aviso)}
+.prce-chip .nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9rem;color:var(--prr-muted)}
+.prce-chip button.x{min-width:var(--prr-btn-h);height:var(--prr-btn-h);margin:-4px -6px -4px -4px;border-radius:6px;font-size:16px;color:var(--prr-muted);line-height:1}
+.prce-chip button.x:hover{background:var(--prr-falta-bg);color:var(--prr-falta)}
+.prce-chip button:focus-visible{outline:2px solid var(--prr-verde);outline-offset:1px}
+.prce-chip input{width:56px;flex:none;height:calc(var(--prr-in-h) - 6px);padding:0 6px;text-align:right;border:1px solid var(--prr-borde-fuerte);border-radius:4px;background:var(--prr-blanco);font-size:var(--prr-fs)}
+.prce-mv{display:flex;flex-wrap:wrap;gap:var(--prr-gap);margin:-2px 0 var(--prr-gap)}
+.prce-mv button{min-height:var(--prr-btn-h);padding:4px 10px;border:1px solid var(--parte);border-radius:6px;background:var(--parte-bg);color:var(--parte);font-size:12px;font-weight:600;opacity:.75}
+.prce-mv button:hover,.prce-mv button:focus-visible{opacity:1}
+.prce-prop{display:block;font-size:12px;color:var(--prr-pend)}
 `;
 function prcEnvEstilos() {
   if (document.getElementById('prcEnvEstilos')) return;
@@ -141,45 +157,39 @@ const prcEnvIdBusca = (f, slot) => `ebs-${f.rid}-${slot}`;
 function prcEnvBuscador(f, slot, n) {
   const id = prcEnvIdBusca(f, slot), inv = f.err[slot] ? ` aria-invalid="true" aria-describedby="e-${f.rid}-${slot}"` : '';
   return `<input type="search" id="${id}" data-busca="${slot}" data-rid="${f.rid}" class="prr-in" autocomplete="off" aria-expanded="false" aria-controls="${id}-lista"
-      placeholder="Buscar en SIGA…" aria-label="${PRC_ENV_ROTULO[slot]}, fila ${n}: buscar por código o nombre"${inv}>
+      placeholder="Buscar en SIGA…" aria-label="${PRC_ENV_ROTULO[slot]}, tarjeta ${n}: buscar por código o nombre"${inv}>
     <div id="${id}-lista" role="listbox" class="bs-lista hidden fixed z-[60] bg-card border border-borde rounded-xl shadow-fluent overflow-y-auto" style="max-height:280px"></div>`;
 }
 function prcEnvChip(f, slot, it, n, { conCant = false, esProp = false } = {}) {
   const rot = PRC_ENV_ROTULO[slot];
-  const cant = conCant ? `<input data-q="${esc(it.plu)}" data-slot="${slot}" data-rid="${f.rid}" inputmode="decimal" autocomplete="off" value="${esc(it.cantidad ?? '1')}" aria-label="Cantidad de ${esc(it.nombre || it.plu)}, fila ${n}">` : '';
-  return `<span class="prce-chip${esProp ? ' prop' : ''}" title="${esc(`${it.plu} · ${it.nombre || 'sin nombre hasta guardar'}`)}"><b class="tabular-nums">${esc(it.plu)}</b><span class="nom">${esc(it.nombre || '')}</span>${cant}
-    <button type="button" data-a="env-quitar" data-slot="${slot}" data-plu="${esc(it.plu)}" data-rid="${f.rid}" aria-label="Quitar ${rot.toLowerCase()} ${esc(it.plu)} de la fila ${n}">×</button></span>`;
+  const cant = conCant ? `<input data-q="${esc(it.plu)}" data-slot="${slot}" data-rid="${f.rid}" inputmode="decimal" autocomplete="off" value="${esc(it.cantidad ?? '1')}" aria-label="Cantidad de ${esc(it.nombre || it.plu)}, tarjeta ${n}">` : '';
+  return `<span class="prce-chip p-${PRC_ENV_PARTE[slot]}${esProp ? ' prop' : ''}" role="group" aria-label="${esc(`${rot} ${it.plu}${it.nombre ? ' ' + it.nombre : ''}`)}" title="${esc(`${rot} ${it.plu} · ${it.nombre || 'sin nombre hasta guardar'}`)}"><b class="tabular-nums">${esc(it.plu)}</b><span class="nom">${esc(it.nombre || '')}</span>${cant}
+    <button type="button" class="x" data-a="env-quitar" data-slot="${slot}" data-plu="${esc(it.plu)}" data-rid="${f.rid}" aria-label="Quitar ${rot.toLowerCase()} ${esc(it.plu)} de la tarjeta ${n}">×</button></span>`;
 }
-function prcEnvCelda(f, slot, n) {
+const prcEnvRotuloEsp = slot => (slot === 'extras' ? 'Extras' : PRC_ENV_ROTULO[slot]);
+// Botón "↑": copia este espacio de la tarjeta anterior (sólo si hay algo que copiar; mismo efecto que Ctrl+↑).
+function prcEnvBtnCopiar(f, slot, n, ant) {
+  if (!ant || prcfCopiar(f, ant, slot).error) return '';
+  return `<button type="button" class="prct-up" data-a="env-copiar" data-slot="${slot}" data-rid="${f.rid}" aria-label="Copiar ${prcEnvRotuloEsp(slot).toLowerCase()} de la tarjeta anterior, tarjeta ${n}" title="Copiar de la tarjeta anterior (Ctrl+↑)">↑</button>`;
+}
+// Un espacio de composición (materia prima, envase, tapa o extras) con su rótulo de color, el "↑" y su error.
+function prcEnvCelda(f, slot, n, ant) {
   const p = f.prop || {};
   let cuerpo;
   if (slot === 'extras') {
-    const chips = (f.extras || []).map(x => prcEnvChip(f, 'extras', x, n, { conCant: true, esProp: (p.extras || []).includes(x.plu) })).join('');
-    cuerpo = chips + prcEnvBuscador(f, 'extras', n) + ((p.extras || []).some(pl => (f.extras || []).some(x => x.plu === pl)) ? '<span class="prce-prop">propuesto: confirmalo guardando</span>' : '');
+    const mover = x => { const d = prcEnvDestinosExtra(f, x.plu); return d.length ? `<div class="prce-mv">${d.map(s => `<button type="button" class="p-${PRC_ENV_PARTE[s]}" data-a="env-mover" data-slot="${s}" data-plu="${esc(x.plu)}" data-rid="${f.rid}" aria-label="Mover ${esc(x.plu)} a ${PRC_ENV_ROTULO[s].toLowerCase()}, tarjeta ${n}" title="Mover a ${PRC_ENV_ROTULO[s].toLowerCase()}">→ ${PRC_ENV_ROTULO[s]}</button>`).join('')}</div>` : ''; };
+    const chips = (f.extras || []).map(x => `<div>${prcEnvChip(f, 'extras', x, n, { conCant: true, esProp: (p.extras || []).includes(x.plu) })}${mover(x)}</div>`).join('');
+    cuerpo = `<div class="prct-chips-x">${chips}<div class="prct-busca-x">${prcEnvBuscador(f, 'extras', n)}</div></div>` + ((p.extras || []).some(pl => (f.extras || []).some(x => x.plu === pl)) ? '<span class="prce-prop">propuesto: confirmalo guardando</span>' : '');
   } else if (f[slot]) {
     cuerpo = prcEnvChip(f, slot, f[slot], n, { esProp: !!p[slot] }) + (p[slot] ? '<span class="prce-prop">propuesto: confirmalo guardando</span>' : '');
-  } else cuerpo = prcEnvBuscador(f, slot, n);
-  return `<td class="prce-celda" data-ec="${slot}">${cuerpo}${prcErr(f, slot)}</td>`;
+  } else cuerpo = prcEnvBuscador(f, slot, n) + (slot === 'granel' ? '<span class="prr-falta">falta</span>' : '');
+  const rot = prcEnvRotuloEsp(slot);
+  return `<div class="prct-sp p-${PRC_ENV_PARTE[slot]}${slot === 'extras' ? ' prct-extras' : ''}" role="group" aria-label="${rot}, tarjeta ${n}" data-ec="${slot}"><div class="prct-sp-cab"><span class="prct-rot" aria-hidden="true">${rot}</span>${prcEnvBtnCopiar(f, slot, n, ant)}</div>${cuerpo}${prcErr(f, slot)}</div>`;
 }
-function prcEnvHtmlFila(f, n) {
-  const lab = c => `${c}, fila ${n}`, p = f.prop || {};
-  const pk = tipo => prcpHtmlCelda(f.plu, prr.id, prcpFilas(prr.det, f.plu), tipo);
-  const c = prcCosto(f), est = prcEstadoValidacion(f);
-  const quitar = `<button type="button" class="prr-lk peligro" data-a="quitar" data-rid="${f.rid}" aria-label="Quitar fila ${n}" title="Quitar fila">${prrIcono('err')}</button>`;
-  return `<tr data-rid="${f.rid}"><td>${prcInput(f, 'plu', { cls: 'font-semibold', etiqueta: lab('Código SIGA') })}${prcErr(f, 'plu')}</td>
-    <td><div class="prr-nom" data-e="nom">${f.nombre ? esc(f.nombre) : ''}</div></td>
-    <td>${prcInput(f, 'kg', { cls: 'num' + (p.kg ? ' prop' : ''), modo: 'decimal', etiqueta: lab('Peso en kg') })}${prcErr(f, 'kg')}${p.kg ? '<span class="prce-prop">propuesto</span>' : ''}</td>
-    ${prcEnvCelda(f, 'granel', n)}${prcEnvCelda(f, 'envase', n)}${prcEnvCelda(f, 'tapa', n)}${prcEnvCelda(f, 'extras', n)}
-    <td>${prcInput(f, 'min', { cls: 'num', modo: 'decimal', etiqueta: lab('Minutos de mano de obra por unidad'), ph: '0' })}${prcErr(f, 'min')}</td>
-    <td class="num" data-c="costo">${c != null ? '$ ' + fmtMoney(c) : '—'}</td>
-    <td>${pk('pack')}</td><td>${pk('bulto')}</td>
-    <td data-e="estado">${prcEstadoCelda(f)}</td>
-    <td class="acc">${f.editada ? '' : prceHtmlValidar(f.plu, est)}${quitar}</td></tr>`;
-}
-function prcEnvHtmlEncabezado() {
-  const th = (t, e = '') => `<th${e}>${t}</th>`;
-  return `<thead><tr>${th('Código', ' style="width:8rem"')}${th('Nombre')}${th('Peso (kg)', ' class="num" style="width:6rem"')}${th('Materia prima')}${th('Envase')}${th('Tapa')}${th('Extras')}
-    ${th('Min/u', ' class="num" style="width:5rem"')}${th('Costo/u', ' class="num"')}${th('Pack')}${th('Bulto')}${th('Estado', ' style="width:9rem"')}${th('<span class="sr-only">Acciones</span>')}</tr></thead>`;
+// Líneas 2 y 3 de la tarjeta de Envasado: materia prima / envase / tapa; extras, MO, Pack y Bulto.
+function prcEnvHtmlLineas(f, n, ant) {
+  return `<div class="prct-l2 prct-comp">${['granel', 'envase', 'tapa'].map(s => prcEnvCelda(f, s, n, ant)).join('')}</div>
+    <div class="prct-l3">${prcEnvCelda(f, 'extras', n, ant)}<div class="prct-mo">${prcRot('MO min/u')}${prcInput(f, 'min', { cls: 'num', modo: 'decimal', etiqueta: `Minutos de mano de obra por unidad, tarjeta ${n}`, ph: '0' })}${prcErr(f, 'min')}</div>${prcHtmlPack(f, 'pack')}${prcHtmlPack(f, 'bulto')}</div>`;
 }
 
 // ── Eventos ─────────────────────────────────────────────────────────────────────
@@ -210,9 +220,32 @@ function prcEnvConectar(raiz, g, { repintar, marcar }) {
     f.editada = true; f.err = { ...f.err, [t.dataset.slot]: '' };
     marcar(); prcPintarFilaEstado(g, f);
   });
+  // Copiar un espacio de la tarjeta anterior (botón ↑ o Ctrl+↑): errores en el propio espacio, foco al próximo buscador vacío.
+  const copiar = (f, slot) => {
+    const r = prcfCopiar(f, prcfAnterior(g.filas, f), slot);
+    if (r.error) { f.err = { ...f.err, [slot]: r.error }; prcPintarFilaEstado(g, f); return; }
+    Object.assign(f, r.campos, { editada: true, err: { ...f.err, [slot]: '' } });
+    marcar(); repintar();
+  };
+  raiz.addEventListener('keydown', e => { // en captura: el buscador usa ↑↓ para su lista
+    if (!(e.ctrlKey && e.key === 'ArrowUp')) return;
+    const sp = e.target.closest && e.target.closest('[data-ec]'), f = sp && filaDe(g, sp.closest('[data-rid]').dataset.rid);
+    if (!f) return;
+    e.preventDefault(); e.stopPropagation(); copiar(f, sp.dataset.ec);
+  }, true);
   raiz.addEventListener('click', e => {
+    const cp = e.target.closest('[data-a=env-copiar]');
+    if (cp) { const f = filaDe(g, cp.dataset.rid); if (f) copiar(f, cp.dataset.slot); return; }
     const rei = e.target.closest('[data-a=env-reintentar]');
     if (rei) { const f = filaDe(g, rei.dataset.rid); if (f) { f._pre = null; prcRepintar(g.id); prcEnvPrecargar(g, f); } return; }
+    const mv = e.target.closest('[data-a=env-mover]');
+    if (mv) {
+      const f = filaDe(g, mv.dataset.rid), slot = mv.dataset.slot, r = f ? prcEnvMoverExtra(f, mv.dataset.plu, slot) : { error: 'La fila ya no existe' };
+      if (r.error) { if (f) { f.err = { ...f.err, extras: r.error }; prcPintarFilaEstado(g, f); } return; }
+      Object.assign(f, r.campos, { editada: true, err: { ...f.err, extras: '', [slot]: '' } });
+      marcar(); repintar(`.prct[data-rid="${f.rid}"] [data-ec="${slot}"] button`);
+      return;
+    }
     const b = e.target.closest('[data-a=env-quitar]');
     if (!b) return;
     const f = filaDe(g, b.dataset.rid), slot = b.dataset.slot;
@@ -248,5 +281,5 @@ async function prcEnvPrecargar(g, f) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { prcEnvFilaDeCodigo, prcEnvCopia, prcEnvErrorItem, prcEnvConItem, prcEnvAplicarPropuesta, prcEnvArmarLote, prcEnvParsearPegado, prcEnvCampoDeError, prcEnvNotaFallo, prcEnvSinNotaFallo };
+  module.exports = { prcEnvDestinosExtra, prcEnvMoverExtra, prcEnvFilaDeCodigo, prcEnvCopia, prcEnvErrorItem, prcEnvConItem, prcEnvAplicarPropuesta, prcEnvArmarLote, prcEnvParsearPegado, prcEnvCampoDeError, prcEnvNotaFallo, prcEnvSinNotaFallo };
 }

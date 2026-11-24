@@ -113,7 +113,7 @@ test('estructuraProducto y presentacionesQueUsan: base, variantes con códigos y
   assert.deepStrictEqual(est.variantes.map(v => [v.id, v.codigos, v.falta]), [['v1', 2, false], ['v2', 0, true]]);
   assert.strictEqual(rec.presentacionesQueUsan(det, 'b'), 3);
   assert.strictEqual(rec.presentacionesQueUsan(det, 'v2'), 0);
-  assert.deepStrictEqual(rec.estructuraProducto(null), { baseId: null, baseTab: 'base', baseNombre: null, baseIncompleta: false, variantes: [] });
+  assert.deepStrictEqual(rec.estructuraProducto(null), { modo: 'compartida', independiente: false, puedeNuevaVariedad: false, tabInicial: 'base', baseId: null, baseTab: 'base', baseNombre: null, baseIncompleta: false, variantes: [] });
 });
 
 test('costosDeDetalle: un costo conocido no lo pisa una línea sin costo', () => {

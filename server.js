@@ -698,6 +698,7 @@ app.get('/js/precios_prod_codigos_insumos.js', (_req, res) => res.sendFile(path.
 app.get('/js/precios_prod_codigos_grilla.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_codigos_grilla.js')));
 app.get('/js/precios_prod_codigos_env.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_codigos_env.js')));
 app.get('/js/precios_prod_codigos_pack.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_codigos_pack.js')));
+app.get('/js/precios_prod_codigos_flujo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_codigos_flujo.js')));
 app.get('/js/precios_prod_codigos_estado.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_codigos_estado.js')));
 app.get('/js/precios_prod_insumos_aplicar.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_insumos_aplicar.js')));
 app.get('/js/precios_pack_bulto.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_pack_bulto.js')));

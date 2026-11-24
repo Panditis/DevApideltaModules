@@ -7,8 +7,9 @@
 //   GET  siga/formula/:plu → { componentes:[{plu,nombre,cantidad,unidad}] } · GET/PUT productos/:id/insumos[/variedad] (extras del autocompletado)
 // Los códigos "Sin SIGA" (clave n-… vieja) no entran al PUT: sólo se vinculan o se eliminan con las rutas de presentación.
 // Los minutos son de la variedad (pestaña Insumos): acá sólo se muestran. Pack/Bulto y Validar vienen de _pack.js / _estado.js.
-// Envasado (prcEsEnv) usa esta misma grilla con otras columnas: lo propio (fila, lote, pegado, errores, propuesta de SIGA) está en
-// precios_prod_codigos_env.js (cargar después). Su contrato difiere: ver el encabezado de ese archivo.
+// Cada código es una TARJETA de tres líneas (sin tabla ni scroll horizontal). Envasado (prcEsEnv) usa las mismas tarjetas con otra
+// composición: lo propio (tarjeta, lote, pegado, errores, propuesta de SIGA) está en precios_prod_codigos_env.js (cargar después) y las
+// reglas puras de copiar/Enter/guardar→validar en precios_prod_codigos_flujo.js. Su contrato difiere: ver el encabezado de env.
 
 if (typeof module === 'object' && module.exports) Object.assign(globalThis, require('./precios_prod_codigos_insumos.js'));
 
@@ -69,7 +70,7 @@ const PRC_MSG_SIGA = 'No se pudo verificar en SIGA, reintentá';
 const prcEsEnv = () => prr.clase === 'envasado';
 const prcQsReceta = (id, sep) => (prcEsEnv() ? '' : `${sep}recetaId=${encodeURIComponent(id)}`);
 const filaDe = (g, rid) => g.filas.find(f => f.rid === rid);
-const prcGridNueva = id => ({ id, filas: null, actualizado: '', sucio: false, caido: false, error: null, pegar: false, foco: null,
+const prcGridNueva = id => ({ id, filas: null, actualizado: '', sucio: false, caido: false, error: null, pegar: false, gyv: false, valFallo: '',
   catalogo: [], minutos: null, pend: [], notas: [], cola: Promise.resolve(), auto: 0 });
 // Costo vivo: sale del detalle del producto (se refresca tras validar o asignar pack); una fila editada no tiene costo hasta guardar.
 const prcCosto = f => { const p = ((prr.det && prr.det.presentaciones) || {})[f.plu]; return f.editada || f.sinSiga ? null : (p && p.costoUnidad != null ? p.costoUnidad : f.costo); };
@@ -86,57 +87,92 @@ async function prcCargar(id) {
 function prcAplicar(g, datos) {
   const pres = (prr.det && prr.det.presentaciones) || {};
   g.actualizado = datos.actualizado || '';
-  g.catalogo = datos.catalogo || []; g.minutos = datos.minutos ?? null; g.pend = []; g.notas = [];
+  g.catalogo = datos.catalogo || []; g.minutos = datos.minutos ?? null; g.pend = []; g.notas = []; g.valFallo = '';
   const aFila = prcEsEnv() ? prcEnvFilaDeCodigo : prcFilaDeCodigo;
   g.filas = (datos.codigos || []).map(c => aFila(c, (pres[c.plu] || {}).nombre, (pres[c.plu] || {}).costoUnidad ?? null));
   g.sucio = false; g.error = null;
 }
 
 // ── Render ──────────────────────────────────────────────────────────────────────
+// Cada código es una tarjeta (<article class="prct">): línea 1 = código, nombre, kg, costo, estado (y a la derecha Validar y el menú ⋯);
+// línea 2 = composición (Envasado: materia prima / envase / tapa; Con receta: tildes de insumos); línea 3 = extras + MO (Envasado) y Pack/Bulto.
+// El DOM va en orden de Tab (acciones al final); el CSS (.prct en CSS_PRR) las ubica arriba a la derecha.
 const prcInput = (f, col, { cls = '', ph = '', modo = 'numeric', etiqueta }) => `<input class="prr-in ${cls}" data-c="${col}" data-rid="${f.rid}" inputmode="${modo}" autocomplete="off" value="${esc(f[col])}" placeholder="${ph}" aria-label="${etiqueta}"${f.err[col] ? ` aria-invalid="true" aria-describedby="e-${f.rid}-${col}"` : ''}>`;
+// Peso: obligatorio; vacío = borde de aviso + "falta" (se actualiza al tipear, ver conectarGrillaCodigos).
+const prcInputKg = (f, etiqueta, extra = '') => `${prcInput(f, 'kg', { cls: 'num' + extra + (String(f.kg).trim() ? '' : ' vacio-req'), modo: 'decimal', etiqueta })}<span class="prr-falta" data-falta="kg"${String(f.kg).trim() ? ' hidden' : ''}>falta</span>`;
 const prcErr = (f, col) => `<div class="prr-err" id="e-${f.rid}-${col}" data-e="${col}">${f.err[col] ? esc(f.err[col]) : ''}</div>`;
+const prcRot = t => `<span class="prct-rot" aria-hidden="true">${t}</span>`;
 function htmlEstadoFila(f) {
   const t = f.estado.t, ico = { ok: 'ok', err: 'err', chk: 'chk', sin: 'sin', caido: 'err' }[t];
   return f.estado.m ? `<span class="prr-est ${t === 'caido' ? 'err' : t}">${prrIcono(ico)}${esc(f.estado.m)}</span>` : '';
 }
-// Estado de la celda: lo de SIGA mientras se tipea/verifica, "Sin guardar" si hay cambios, y si no el estado de validación del costo.
+// Estado de la tarjeta: lo de SIGA mientras se tipea/verifica, "Sin guardar" si hay cambios, y si no el estado de validación del costo.
 const prcEstadoValidacion = f => prceEstado({ plu: f.plu, sinSiga: f.sinSiga, validado: f.validado }, prr.det);
 function prcEstadoCelda(f) {
-  if (f.sinSiga) return prceHtmlEstado(prcEstadoValidacion(f));
+  if (f.sinSiga) return prceHtmlEstado(prcEstadoValidacion(f), f.plu, prr.det);
   if (['err', 'chk', 'caido'].includes(f.estado.t)) return htmlEstadoFila(f);
   if (f.editada) return '<span class="text-gris text-sm">Sin guardar</span>';
-  return prceHtmlEstado(prcEstadoValidacion(f));
+  return prceHtmlEstado(prcEstadoValidacion(f), f.plu, prr.det);
 }
-function htmlFilaCodigo(f, n, cols) {
-  if (prcEsEnv() && !f.sinSiga) return prcEnvHtmlFila(f, n);
-  const lab = c => `${c}, fila ${n}`;
-  const quitar = `<button type="button" class="prr-lk peligro" data-a="quitar" data-rid="${f.rid}" aria-label="Quitar fila ${n}" title="Quitar fila">${prrIcono('err')}</button>`;
-  if (f.sinSiga) {
-    return `<tr data-rid="${f.rid}" data-sin="1"><td colspan="${prcEsEnv() ? PRC_ENV_NCOL_IZQ : 3 + cols.length}"><span class="font-semibold tabular-nums">${esc(f.plu)}</span> <span class="text-gris text-xs">${esc(f.nombre || 'código viejo, no existe en SIGA')} · ${esc(f.kg)} kg · solo lectura hasta vincular</span></td>
-      <td class="num">—</td><td>—</td><td>—</td><td data-e="estado">${prcEstadoCelda(f)}</td>
-      <td class="acc"><button type="button" class="prr-lk" data-a="vincular" data-rid="${f.rid}" aria-label="Vincular ${esc(f.plu)} a un código SIGA">Vincular</button>
-      <button type="button" class="prr-lk peligro" data-a="eliminar" data-rid="${f.rid}" aria-label="Eliminar ${esc(f.plu)}">Eliminar</button></td></tr>`;
-  }
-  const tilde = c => `<td class="text-center"><input type="checkbox" style="width:16px;height:16px;margin-top:7px;accent-color:#0e700e" data-c="t:${esc(c.plu)}" data-t="${esc(c.plu)}" data-rid="${f.rid}" aria-label="${esc(lab(`${c.nombre || c.plu} ${prciDetalle(c)}`))}"${prciTiene(f.ins, c.plu) ? ' checked' : ''}></td>`;
-  const pk = tipo => prcpHtmlCelda(f.plu, prr.id, prcpFilas(prr.det, f.plu), tipo);
-  const c = prcCosto(f), est = prcEstadoValidacion(f);
-  return `<tr data-rid="${f.rid}"><td>${prcInput(f, 'plu', { cls: 'font-semibold', etiqueta: lab('Código SIGA') })}${prcErr(f, 'plu')}</td>
-    <td><div class="prr-nom" data-e="nom">${f.nombre ? esc(f.nombre) : ''}${f.aviso ? ` · ${esc(f.aviso)}` : ''}</div>${prcErr(f, 'ins')}</td>
-    <td>${prcInput(f, 'kg', { cls: 'num', modo: 'decimal', etiqueta: lab('Peso en kg') })}${prcErr(f, 'kg')}</td>
-    ${cols.map(tilde).join('')}
-    <td class="num" data-c="costo">${c != null ? '$ ' + fmtMoney(c) : '—'}</td>
-    <td>${pk('pack')}</td><td>${pk('bulto')}</td>
-    <td data-e="estado">${prcEstadoCelda(f)}</td>
-    <td class="acc">${f.editada ? '' : prceHtmlValidar(f.plu, est)}${quitar}</td></tr>`;
+// Borde de la tarjeta según su estado (ver prcfNivelTarjeta).
+const prcNivel = f => prcfNivelTarjeta(f, prcEstadoValidacion(f).t);
+// Costo/u de la tarjeta; sin costo muestra "—" con el motivo en el title.
+function prcCostoHtml(f) {
+  const c = prcCosto(f);
+  if (c != null) return '$ ' + fmtMoney(c);
+  const falta = f.editada || f.sinSiga ? '' : prceFaltantes(f.plu, prr.det).completo;
+  return `<span title="${esc(f.sinSiga ? 'Sin SIGA: no tiene costo' : f.editada ? 'Sin costo hasta guardar' : falta ? 'Sin costo: ' + falta.replace(/^Falta /, 'falta ') : 'Sin costo calculado')}">—</span>`;
 }
-function htmlEncabezadoCodigos(cols) {
-  if (prcEsEnv()) return prcEnvHtmlEncabezado();
-  const rs = cols.length ? ' rowspan="2"' : '';
-  const th = (txt, extra = '') => `<th${rs}${extra}>${txt}</th>`;
-  const ins = cols.length ? `<th colspan="${cols.length}" class="text-center">Insumos</th>` : '';
-  const sub = cols.length ? `<tr>${cols.map(c => `<th style="text-align:center" title="${esc(`${c.nombre || c.plu} (${c.plu}) ${prciDetalle(c)}`)}"><span>${esc(prciCorto(c.nombre, c.plu))}</span><small style="display:block;font-weight:400;letter-spacing:0;text-transform:none">${esc(prciDetalle(c))}</small></th>`).join('')}</tr>` : '';
-  return `<thead><tr>${th('Código', ' style="width:9rem"')}${th('Nombre')}${th('Peso (kg)', ' class="num" style="width:6rem"')}${ins}${th('Costo/u', ' class="num"')}${th('Pack')}${th('Bulto')}${th('Estado', ' style="width:9rem"')}${th('<span class="sr-only">Acciones</span>')}</tr>${sub}</thead>`;
+// Densidad (Cómoda por defecto): se recuerda en sessionStorage y se aplica como data-dens en .prr (tokens en precios_prod_recetas.js).
+const CLAVE_DENS_CODIGOS = 'prr.densidad';
+function prcDensidad() { try { return prrDensidadValida(sessionStorage.getItem(CLAVE_DENS_CODIGOS)); } catch { return 'comoda'; } }
+function prcFijarDensidad(d) {
+  try { sessionStorage.setItem(CLAVE_DENS_CODIGOS, d); } catch { /* sin storage: vale solo para esta vista */ }
+  document.querySelectorAll('.prr').forEach(r => { r.dataset.dens = d; });
+  document.querySelectorAll('.prr-dens button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dens === d)));
 }
+const PRC_ROL_PARTE = { envase: 'envase', tapa: 'tapa', etiqueta: 'extra' }; // color de cada tilde según su rol (sin rol: neutro)
+// Línea 1: código, nombre (una línea, completo en el title), kg, costo/u y estado.
+function prcHtmlLinea1(f, n) {
+  const lab = c => `${c}, tarjeta ${n}`, p = f.prop || {};
+  return `<div class="prct-l1">
+    <div class="prct-c prct-c-plu">${prcRot('Código')}${prcInput(f, 'plu', { cls: 'font-semibold', etiqueta: lab('Código SIGA') })}${prcErr(f, 'plu')}</div>
+    <div class="prct-c prct-c-nom">${prcRot('Nombre')}<div class="prct-nom" data-e="nom" title="${esc(f.nombre || '')}">${f.nombre ? esc(f.nombre) : ''}${f.aviso ? ` · ${esc(f.aviso)}` : ''}</div></div>
+    <div class="prct-c prct-c-kg">${prcRot('kg')}${prcInputKg(f, lab('Peso en kg'), p.kg ? ' prop' : '')}${prcErr(f, 'kg')}${p.kg ? '<span class="prce-prop">propuesto</span>' : ''}</div>
+    <div class="prct-c prct-c-costo">${prcRot('Costo/u')}<span class="prct-costo" data-costo>${prcCostoHtml(f)}</span></div>
+    <div class="prct-c prct-c-est">${prcRot('Estado')}<span class="prct-est" data-e="estado">${prcEstadoCelda(f)}</span></div></div>`;
+}
+// Validar (si se puede) y menú ⋯ con Duplicar y Quitar.
+function prcHtmlAcciones(f, n) {
+  return `<div class="prct-acc">${f.editada ? '' : prceHtmlValidar(f.plu, prcEstadoValidacion(f))}
+    <details class="prct-menu"><summary aria-label="Más acciones de la tarjeta ${n}" title="Más acciones">⋯</summary>
+      <div class="prct-menu-lista"><button type="button" data-a="dup" data-rid="${f.rid}">Duplicar</button><button type="button" class="peligro" data-a="quitar" data-rid="${f.rid}">Quitar</button></div></details></div>`;
+}
+// Con receta, línea 2: una fila de tildes con el insumo del catálogo efectivo (nombre corto, detalle completo en el title).
+function prcHtmlInsumos(f, n, cols) {
+  if (!cols.length) return prcErr(f, 'ins');
+  const tilde = c => `<label class="prct-tilde${PRC_ROL_PARTE[c.rol] ? ' p-' + PRC_ROL_PARTE[c.rol] : ''}" title="${esc(`${c.nombre || c.plu} (${c.plu}) ${prciDetalle(c)}`)}"><input type="checkbox" data-c="t:${esc(c.plu)}" data-t="${esc(c.plu)}" data-rid="${f.rid}" aria-label="${esc(`${c.nombre || c.plu} ${prciDetalle(c)}, tarjeta ${n}`)}"${prciTiene(f.ins, c.plu) ? ' checked' : ''}><span>${esc(prciCorto(c.nombre, c.plu))}</span><small>${esc(prciDetalle(c))}</small></label>`;
+  return `<div class="prct-l2 prct-ins" role="group" aria-label="Insumos de la tarjeta ${n}">${cols.map(tilde).join('')}</div>${prcErr(f, 'ins')}`;
+}
+// Pack / Bulto: texto chico con su rótulo; "+ asignar" o el editor inline salen de precios_prod_codigos_pack.js.
+const prcHtmlPack = (f, tipo) => `<div class="prct-pk">${prcRot(tipo === 'pack' ? 'Pack' : 'Bulto')}${prcpHtmlCelda(f.plu, prr.id, prcpFilas(prr.det, f.plu), tipo)}</div>`;
+// "Sin SIGA" (clave vieja): una sola línea, solo lectura hasta vincular.
+function prcHtmlSinSiga(f, n) {
+  return `<article class="prct" data-rid="${f.rid}" data-sin="1" data-est="" aria-label="Código ${esc(f.plu)} sin SIGA">
+    <div class="prct-l1"><div class="prct-c prct-c-plu"><b class="tabular-nums">${esc(f.plu)}</b></div>
+      <div class="prct-c prct-c-nom"><div class="prct-nom" title="${esc(f.nombre || '')}">${esc(f.nombre || 'código viejo, no existe en SIGA')}</div></div>
+      <div class="prct-c text-gris text-sm">${esc(f.kg)} kg · solo lectura hasta vincular</div>
+      <div class="prct-c prct-c-est"><span class="prct-est" data-e="estado">${prcEstadoCelda(f)}</span></div></div>
+    <div class="prct-acc"><button type="button" class="prr-lk" data-a="vincular" data-rid="${f.rid}" aria-label="Vincular ${esc(f.plu)} a un código SIGA">Vincular</button>
+      <button type="button" class="prr-lk peligro" data-a="eliminar" data-rid="${f.rid}" aria-label="Eliminar ${esc(f.plu)}">Eliminar</button></div></article>`;
+}
+// ant = tarjeta anterior (para los botones "↑ copiar", sólo Envasado).
+function htmlFilaCodigo(f, n, cols, ant = null) {
+  if (f.sinSiga) return prcHtmlSinSiga(f, n);
+  const resto = prcEsEnv() ? prcEnvHtmlLineas(f, n, ant) : `${prcHtmlInsumos(f, n, cols)}<div class="prct-l3">${prcHtmlPack(f, 'pack')}${prcHtmlPack(f, 'bulto')}</div>`;
+  return `<article class="prct" data-rid="${f.rid}" data-est="${prcNivel(f)}" aria-label="Código ${esc(f.plu || 'nuevo')}, tarjeta ${n}">${prcHtmlLinea1(f, n)}${prcHtmlAcciones(f, n)}${resto}</article>`;
+}
+const prcTxtPegado = () => (prcEsEnv() ? PRC_ENV_TXT_PEGADO : 'Pegá la columna de códigos de Excel y, si querés, el peso (kg) al lado. Una fila por línea; los insumos se tildan solos desde la fórmula de SIGA.');
 function htmlGrillaCodigos(id) {
   let g = prcGrid(id);
   if (!g) { prcCargar(id); g = prcGrid(id); }
@@ -144,44 +180,62 @@ function htmlGrillaCodigos(id) {
   if (!g.filas) return '<div class="prr-caja prr-vacio"><span class="spin"></span> Cargando códigos…</div>';
   const nombreVar = ((prr.det.definicion.recetas || {})[id] || {}).nombre || prr.det.definicion.nombre || '';
   const cols = prciColumnas(g.catalogo, g.pend, g.filas);
-  const vacio = !g.filas.length ? `<tr><td colspan="${prcEsEnv() ? PRC_ENV_NCOL : 8 + cols.length}" class="prr-vacio">Todavía no hay códigos cargados. Agregá una fila o pegá desde Excel.</td></tr>` : '';
+  const vacio = !g.filas.length ? `<div class="prr-vacio"><span class="prr-vacio-acc">Esta variedad no tiene códigos todavía <button type="button" class="${btnPrim}" data-a="vacio-mas">+ Agregar código</button></span></div>` : '';
   const nVal = prceParaValidar(g.filas.filter(f => !f.editada && !f.sinSiga), prr.det).length;
-  const sinCat = !cols.length && !prcEsEnv() ? '<div class="prr-aviso" role="status">Definí los insumos en la pestaña <button type="button" class="prr-lk" data-a="irinsumos">Insumos</button> para tildarlos en cada código.</div>' : '';
+  const sinCat = !cols.length && !prcEsEnv() ? '<div class="prr-aviso" role="status">Sin catálogo de insumos · <button type="button" class="prr-btn2" data-a="irinsumos">Definir insumos</button> para tildarlos en cada código.</div>' : '';
   const notas = g.notas.map(t => (typeof t === 'object' // nota con reintento (precios_prod_codigos_env.js)
     ? `<div class="prr-aviso" role="status">${esc(t.t)} <button type="button" class="prr-lk" data-a="env-reintentar" data-rid="${esc(t.rid)}">Reintentar propuesta</button></div>`
     : `<div class="prr-aviso" role="status">${esc(t)}</div>`)).join('');
   return `<div class="prr-caja" data-grilla="${esc(id)}">
-    <div class="prr-barra">
-      <button type="button" class="${btnCls}" id="prcMas">+ Fila</button>
-      <button type="button" class="${btnCls}" id="prcDup" title="Copia la fila donde estás, sin código">Duplicar fila</button>
-      <button type="button" class="${btnCls}" id="prcPegar" aria-expanded="${g.pegar}">Pegar de Excel</button>
-      <span id="prcTodos">${prceHtmlValidarTodos(nVal)}</span>
-      <span class="ml-auto flex gap-2"><button type="button" class="${btnCls}" id="prcDescartar"${g.sucio ? '' : ' disabled'}>Descartar cambios</button>
-        <button type="button" class="${btnPrim}" id="prcGuardar">Guardar códigos</button></span></div>
+    <div class="prct-top">
+      <div class="prr-barra">
+        <button type="button" class="${btnCls}" id="prcMas">+ Código</button>
+        <button type="button" class="${btnCls}" id="prcPegar" aria-expanded="${g.pegar}" title="Pega la columna de códigos desde Excel">Pegar códigos</button>
+        <span class="prr-dens" role="group" aria-label="Densidad de las tarjetas">${['comoda', 'compacta'].map(d => `<button type="button" data-dens="${d}" aria-pressed="${prcDensidad() === d}">${d === 'comoda' ? 'Cómoda' : 'Compacta'}</button>`).join('')}</span>
+        <span id="prcTodos">${prceHtmlValidarTodos(nVal)}</span>
+        <span class="ml-auto flex gap-2 flex-wrap"><button type="button" class="${btnCls}" id="prcDescartar"${g.sucio ? '' : ' disabled'}>Descartar</button>
+          <button type="button" class="${btnCls}" id="prcGuardar">Guardar códigos</button>
+          <button type="button" class="${btnPrim}" id="prcGuardarValidar" title="Guarda los códigos y, si se guardaron bien, valida el costo de los que se puedan validar">Guardar y validar</button></span></div>
+      <div class="prr-resumen" id="prcResumen" role="status" aria-label="Resumen de códigos por estado">${htmlResumenCodigos(g)}</div></div>
     ${prcEsEnv() ? '' : `<div class="px-3 py-2 text-sm" id="prcMO">Mano de obra: <b class="tabular-nums text-ink">${esc(prciMinutosTxt(g.minutos))}</b> <span class="text-gris">(de la variedad)</span> · <button type="button" class="prr-lk" data-a="irinsumos">Cambiar en Insumos</button></div>`}
-    <div id="prcAviso" role="status"></div>${sinCat}${notas}
-    <div id="prcPegado" class="${g.pegar ? '' : 'hidden'} prr-aviso" style="background:#f5f8f1;color:#242423;border-color:rgba(26,28,24,.16)">
-      <label class="block text-xs mb-1" for="prcTxt">${prcEsEnv() ? PRC_ENV_TXT_PEGADO : 'Pegá columnas de Excel: Código y Peso (kg). Una fila por línea; los insumos se tildan solos desde la fórmula de SIGA.'}</label>
-      <textarea id="prcTxt" class="prr-in" style="height:90px;padding:6px" spellcheck="false"></textarea>
-      <div class="flex gap-2 mt-2"><button type="button" class="${btnPrim}" id="prcPegarOk">Agregar filas</button><button type="button" class="${btnCls}" id="prcPegarX">Cancelar</button></div>
+    <div id="prcAviso" role="status"></div><div id="prcValFallo">${htmlValFallo(g)}</div>${sinCat}${notas}
+    <div id="prcPegado" class="${g.pegar ? '' : 'hidden'} prr-aviso" style="background:var(--prr-fondo-cab);color:var(--prr-ink);border-color:var(--prr-borde-fuerte)">
+      <label class="block text-xs mb-1" for="prcTxt">${prcTxtPegado()}</label>
+      <textarea id="prcTxt" class="prr-in" style="height:220px;padding:8px 10px" spellcheck="false"></textarea>
+      <div class="flex gap-2 mt-2"><button type="button" class="${btnPrim}" id="prcPegarOk">Agregar códigos</button><button type="button" class="${btnCls}" id="prcPegarX">Cancelar</button></div>
       <div id="prcRechazos" role="alert" class="prr-err mt-1"></div></div>
-    <table class="prr-t"><caption class="sr-only">Códigos de ${esc(nombreVar)}</caption>
-      ${htmlEncabezadoCodigos(cols)}
-      <tbody id="prcFilas">${g.filas.map((f, i) => htmlFilaCodigo(f, i + 1, cols)).join('')}${vacio}</tbody></table>
+    <div class="prct-lista" id="prcFilas" aria-label="Códigos de ${esc(nombreVar)}">${g.filas.map((f, i) => htmlFilaCodigo(f, i + 1, cols, prcfAnterior(g.filas, f))).join('')}${vacio}</div>
     <div class="prr-pie" id="prcPie">${htmlPieCodigos(g)}</div></div>`;
+}
+// Aviso persistente cuando el guardado salió bien pero la validación no: se reintenta sólo la validación.
+const htmlValFallo = g => (g.valFallo ? `<div class="prr-aviso crit" role="alert">${esc(g.valFallo)} <button type="button" class="prr-btn2" data-a="reintentar-validar">Reintentar validar</button></div>` : '');
+// Barra de resumen: conteos por estado; cada uno salta a la primera tarjeta de ese estado.
+function htmlResumenCodigos(g) {
+  const clase = { sinValidar: 'sin-validar', faltantes: 'falta', error: 'falta' };
+  return prceTextoResumen(prceResumen(g.filas, prr.det)).map((p, i) => (i ? '<span class="sep" aria-hidden="true">·</span>' : '') + (p.k === 'total' ? `<b class="tabular-nums">${esc(p.txt)}</b>`
+    : `<button type="button" data-a="salto" data-k="${p.k}" class="${clase[p.k] || ''}"${p.n ? ' title="Ir al primero"' : ' disabled'}>${esc(p.txt)}</button>`)).join('');
+}
+// Salto a la primera tarjeta de un estado: la centra y enfoca el campo con error, el código o la acción de la tarjeta.
+function prcSaltar(g, k) {
+  const i = prceResumen(g.filas, prr.det).primero[k], f = i === undefined ? null : g.filas[i];
+  const tarjeta = f && document.querySelector(`#prcFilas .prct[data-rid="${f.rid}"]`);
+  if (!tarjeta) return;
+  tarjeta.scrollIntoView({ block: 'center' });
+  const e = tarjeta.querySelector('[aria-invalid=true]') || tarjeta.querySelector('[data-c=plu]') || tarjeta.querySelector('button');
+  if (e) e.focus();
 }
 function htmlPieCodigos(g) {
   const cs = g.filas.map(prcCosto).filter(c => c != null);
   const rango = cs.length ? ` · costo por unidad de $ ${fmtMoney(Math.min(...cs))} a $ ${fmtMoney(Math.max(...cs))}` : '';
   return `<span><b class="tabular-nums text-ink">${g.filas.length}</b> código${g.filas.length === 1 ? '' : 's'}${rango}</span>
-    <span class="ml-auto">Enter baja de fila · Tab avanza · ↑↓ entre filas${prcEsEnv() ? '' : ' · Espacio tilda'} · Esc deshace la celda</span>`;
+    <span class="ml-auto">Tab avanza · Enter pasa al campo siguiente${prcEsEnv() ? ' · Ctrl+↑ copia de la tarjeta anterior' : ''} · ↑↓ entre tarjetas · Esc deshace el campo</span>`;
 }
 // Repinta la grilla conservando el foco (la usan los eventos, Pack/Bulto, Validar y el autocompletado).
 function prcRepintar(id, foco = null, forzar = false) {
   const g = prcGrid(id), panel = $prr('prrPanel');
   if (!g || !panel || (!forzar && !panel.querySelector(`[data-grilla="${CSS.escape(id)}"]`))) return;
   const a = document.activeElement;
-  const sel = foco || (a && a.dataset && a.dataset.c && panel.contains(a) ? `tr[data-rid="${a.dataset.rid}"] [data-c="${a.dataset.c}"]` : null);
+  const sel = foco || (a && panel.contains(a) ? prcfSelectorFoco(a.dataset) : null);
   panel.innerHTML = htmlGrillaCodigos(id);
   conectarGrillaCodigos(id);
   prrMarcarSucio(); prcActualizarContador(g);
@@ -191,20 +245,23 @@ function prcRepintar(id, foco = null, forzar = false) {
 
 // ── Chequeo por celda ───────────────────────────────────────────────────────────
 function prcPintarFilaEstado(g, f) {
-  const tr = document.querySelector(`#prcFilas tr[data-rid="${f.rid}"]`);
+  const tr = document.querySelector(`#prcFilas .prct[data-rid="${f.rid}"]`);
   if (!tr) return;
+  tr.dataset.est = prcNivel(f);
   tr.querySelectorAll('[data-e]').forEach(e => {
     const k = e.dataset.e;
     if (k === 'estado') e.innerHTML = prcEstadoCelda(f);
-    else if (k === 'nom') e.textContent = (f.nombre || '') + (f.aviso ? ` · ${f.aviso}` : '');
+    else if (k === 'nom') { e.textContent = (f.nombre || '') + (f.aviso ? ` · ${f.aviso}` : ''); e.title = f.nombre || ''; }
     else e.textContent = f.err[k] || '';
   });
   tr.querySelectorAll('input[data-c]').forEach(i => {
     if (f.err[i.dataset.c]) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', `e-${f.rid}-${i.dataset.c}`); }
     else { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }
   });
-  const c = tr.querySelector('td[data-c=costo]'), costo = prcCosto(f);
-  if (c) c.textContent = costo != null ? '$ ' + fmtMoney(costo) : '—';
+  const c = tr.querySelector('[data-costo]');
+  if (c) c.innerHTML = prcCostoHtml(f);
+  const fk = tr.querySelector('[data-falta=kg]'), ik = tr.querySelector('input[data-c=kg]');
+  if (fk && ik) { const v = !String(f.kg).trim(); fk.hidden = !v; ik.classList.toggle('vacio-req', v); }
   prcAvisoGlobal(g);
 }
 function prcAvisoGlobal(g) {
@@ -212,11 +269,13 @@ function prcAvisoGlobal(g) {
   if (a) a.innerHTML = g.caido ? `<div class="prr-aviso crit">${prrIcono('err')} ${esc(PRC_MSG_SIGA)}. No se puede guardar hasta que SIGA responda. <button type="button" class="prr-lk" id="prcReint2">Reintentar</button></div>` : '';
   const re = $prr('prcReint2');
   if (re) re.onclick = () => { g.caido = false; g.filas.filter(f => f.estado.t === 'caido').forEach(f => prcChequear(g, f)); prcAvisoGlobal(g); };
-  const b = $prr('prcGuardar');
-  if (b) b.disabled = g.caido || g.guardando || g.filas.some(f => f.estado.t === 'chk');
+  const ocupado = g.caido || g.guardando || g.gyv || g.filas.some(f => f.estado.t === 'chk');
+  ['prcGuardar', 'prcGuardarValidar'].forEach(k => { const b = $prr(k); if (b) b.disabled = ocupado; });
   $prr('prcDescartar') && ($prr('prcDescartar').disabled = !g.sucio);
   const pie = $prr('prcPie');
   if (pie) pie.innerHTML = htmlPieCodigos(g);
+  const res = $prr('prcResumen');
+  if (res) res.innerHTML = htmlResumenCodigos(g);
   prrMarcarSucio();
 }
 async function prcChequear(g, f) {
@@ -279,6 +338,15 @@ async function prcAutoUno(g, f, plu) {
 }
 
 // ── Eventos ─────────────────────────────────────────────────────────────────────
+// Campo de cada clave de prcfOrden*: el primero que exista en la tarjeta (un espacio con ítem elegido no tiene buscador y se salta).
+const PRC_SEL_CAMPO = { plu: '[data-c="plu"]', kg: '[data-c="kg"]', granel: 'input[data-busca="granel"]', envase: 'input[data-busca="envase"]', tapa: 'input[data-busca="tapa"]',
+  extras: 'input[data-busca="extras"]', min: '[data-c="min"]', ins: 'input[data-t]' };
+// Duplicar desde el menú ⋯: copia la tarjeta sin código (ni nombre) justo debajo.
+function prcDuplicar(g, f, { marcar, repintar }) {
+  const copia = prcNuevaFila({ kg: f.kg, ins: f.ins.map(prciInsumo), editada: true, ...(prcEsEnv() ? prcEnvCopia(f) : {}) });
+  g.filas.splice(g.filas.indexOf(f) + 1, 0, copia);
+  marcar(); repintar(`.prct[data-rid="${copia.rid}"] [data-c=plu]`);
+}
 function conectarGrillaCodigos(id) {
   const raiz = document.querySelector(`[data-grilla="${CSS.escape(id)}"]`), g = prcGrid(id);
   if (!raiz) { const re = $prr('prcReint'); if (re) re.onclick = () => { delete prr.grids[id]; prrPintarPanel(); }; return; }
@@ -287,7 +355,7 @@ function conectarGrillaCodigos(id) {
   prcpConectar(raiz, { repintar: () => prcRepintar(id), alGuardar: prcRecargarDet });
   prceConectar(raiz, { productoId: prr.id, pedidoTodos: prcePedidoTodos(prcEsEnv() ? null : id), repintar: () => prcRepintar(id), alValidar: res => prcTrasValidar(g, res) });
   let valorAlEntrar = '';
-  raiz.addEventListener('focusin', e => { if (e.target.dataset.c) { valorAlEntrar = e.target.value; g.foco = e.target.dataset.rid; } });
+  raiz.addEventListener('focusin', e => { if (e.target.dataset.c) valorAlEntrar = e.target.value; });
   raiz.addEventListener('input', e => {
     const col = e.target.dataset.c, f = filaDe(g, e.target.dataset.rid);
     if (!col || !f || e.target.type === 'checkbox') return;
@@ -307,25 +375,29 @@ function conectarGrillaCodigos(id) {
     marcar(); prcPintarFilaEstado(g, f);
   });
   if (prcEsEnv()) prcEnvConectar(raiz, g, { repintar, marcar });
-  raiz.addEventListener('keydown', e => prcTeclas(e, g, id, valorAlEntrar, repintar, marcar));
+  raiz.addEventListener('keydown', e => prcTeclas(e, g, valorAlEntrar));
   raiz.addEventListener('click', e => {
     const b = e.target.closest('[data-a]');
     if (!b) return;
     const f = filaDe(g, b.dataset.rid);
     if (b.dataset.a === 'quitar') { g.filas = g.filas.filter(x => x !== f); marcar(); repintar(); }
+    else if (b.dataset.a === 'dup') { if (f) prcDuplicar(g, f, { marcar, repintar }); }
     else if (b.dataset.a === 'vincular') prcVincular(id, f);
     else if (b.dataset.a === 'eliminar') prcEliminar(id, f);
     else if (b.dataset.a === 'irinsumos') prcIrAInsumos();
+    else if (b.dataset.a === 'salto') prcSaltar(g, b.dataset.k);
+    else if (b.dataset.a === 'reintentar-validar') prcReintentarValidar(id);
+    else if (b.dataset.a === 'vacio-mas') $prr('prcMas').click();
   });
-  $prr('prcMas').onclick = () => { g.filas.push(prcNuevaFila()); marcar(); repintar(`tr:last-child [data-c=plu]`); };
-  $prr('prcDup').onclick = () => {
-    const f = filaDe(g, g.foco) || g.filas[g.filas.length - 1];
-    if (!f || f.sinSiga) { avisar('Poné el foco en la fila que querés duplicar.'); return; }
-    g.filas.splice(g.filas.indexOf(f) + 1, 0, prcNuevaFila({ kg: f.kg, ins: f.ins.map(prciInsumo), editada: true, ...(prcEsEnv() ? prcEnvCopia(f) : {}) }));
-    marcar(); repintar(`tr[data-rid="${g.filas[g.filas.indexOf(f) + 1].rid}"] [data-c=plu]`);
-  };
+  if (!document._prctMenuOk) { // el menú ⋯ se cierra al hacer clic afuera
+    document._prctMenuOk = true;
+    document.addEventListener('click', e => document.querySelectorAll('.prct-menu[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); }));
+  }
+  document.querySelectorAll('.prr').forEach(r => { r.dataset.dens = prcDensidad(); });
+  document.querySelectorAll('.prr-dens button').forEach(b => { b.onclick = () => prcFijarDensidad(b.dataset.dens); });
+  $prr('prcMas').onclick = () => { g.filas.push(prcNuevaFila()); marcar(); repintar('.prct:last-child [data-c=plu]'); };
   $prr('prcPegar').onclick = () => { g.pegar = !g.pegar; $prr('prcPegado').classList.toggle('hidden', !g.pegar); $prr('prcPegar').setAttribute('aria-expanded', String(g.pegar)); if (g.pegar) $prr('prcTxt').focus(); };
-  $prr('prcPegarX').onclick = () => { g.pegar = false; $prr('prcPegado').classList.add('hidden'); $prr('prcPegar').focus(); };
+  $prr('prcPegarX').onclick = () => { g.pegar = false; $prr('prcPegado').classList.add('hidden'); $prr('prcPegar').setAttribute('aria-expanded', 'false'); $prr('prcPegar').focus(); };
   $prr('prcPegarOk').onclick = () => {
     const { filas, rechazos } = (prcEsEnv() ? prcEnvParsearPegado : prcParsearPegado)($prr('prcTxt').value);
     $prr('prcRechazos').innerHTML = rechazos.map(r => `Línea ${r.linea}: ${esc(r.motivo)}`).join('<br>');
@@ -338,6 +410,7 @@ function conectarGrillaCodigos(id) {
   };
   $prr('prcDescartar').onclick = () => { delete prr.grids[id]; prrPintarPanel(); prrMarcarSucio(); };
   $prr('prcGuardar').onclick = () => prcGuardar(id);
+  $prr('prcGuardarValidar').onclick = () => prcGuardarYValidar(id);
   prcAvisoGlobal(g);
 }
 function prcActualizarContador(g) { const n = $prr('prrNCod'); if (n && g.filas) n.textContent = g.filas.length; }
@@ -352,20 +425,30 @@ async function prcTrasValidar(g, res) {
   g.notas = t ? [t] : [];
   await prcRecargarDet();
 }
-// Enter baja de fila (en la última agrega una), ↑↓ entre filas de la misma columna, Esc deshace la celda.
-function prcTeclas(e, g, id, valorAlEntrar, repintar, marcar) {
+// Enter: al campo siguiente de la tarjeta y, desde el último, al código de la siguiente (no crea tarjetas; para eso está "+ Código").
+function prcEnter(el, tarjetas, i) {
+  const tarjeta = tarjetas[i];
+  if (!tarjeta) return;
+  const d = prcfDestinoEnter({ orden: prcEsEnv() ? PRCF_ORDEN_ENV : PRCF_ORDEN_REC, actual: prcfClaveCampo(el.dataset.c), haySiguiente: i + 1 < tarjetas.length,
+    disponibles: Object.keys(PRC_SEL_CAMPO).filter(k => tarjeta.querySelector(PRC_SEL_CAMPO[k])) });
+  const destino = d && (d.tarjeta === 'misma' ? tarjeta : tarjetas[i + 1]);
+  const x = destino && destino.querySelector(PRC_SEL_CAMPO[d.campo]);
+  if (x) { x.focus(); if (typeof x.select === 'function') x.select(); }
+}
+// Enter avanza (ver prcEnter), ↑↓ entre tarjetas en el mismo campo, Esc deshace el campo.
+function prcTeclas(e, g, valorAlEntrar) {
+  const menu = e.target.closest && e.target.closest('.prct-menu[open]');
+  if (menu && e.key === 'Escape') { e.preventDefault(); menu.removeAttribute('open'); menu.querySelector('summary').focus(); return; }
   const col = e.target.dataset.c;
   if (!col) return;
-  const filas = [...document.querySelectorAll('#prcFilas tr[data-rid]:not([data-sin])')], i = filas.findIndex(tr => tr.dataset.rid === e.target.dataset.rid);
-  const ir = k => { const tr = filas[k]; const inp = tr && tr.querySelector(`[data-c="${col}"]`); if (inp) { inp.focus(); inp.select(); return true; } return false; };
+  const tarjetas = [...document.querySelectorAll('#prcFilas .prct[data-rid]:not([data-sin])')], i = tarjetas.findIndex(t => t.dataset.rid === e.target.dataset.rid);
+  const ir = k => { const t = tarjetas[k]; const inp = t && t.querySelector(`[data-c="${col}"]`); if (inp) { inp.focus(); inp.select(); return true; } return false; };
   if (e.key === 'Escape') {
     if (e.target.type === 'checkbox') return;
     e.preventDefault(); e.stopPropagation();
     if (e.target.value !== valorAlEntrar) { e.target.value = valorAlEntrar; e.target.dispatchEvent(new Event('input', { bubbles: true })); }
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    if (!ir(i + 1)) { g.filas.push(prcNuevaFila()); marcar(); repintar(`tr:last-child [data-c="${col}"]`); }
-  } else if (e.key === 'ArrowDown') { e.preventDefault(); ir(i + 1); }
+  } else if (e.key === 'Enter') { e.preventDefault(); prcEnter(e.target, tarjetas, i); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); ir(i + 1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); ir(i - 1); }
 }
 
@@ -383,19 +466,22 @@ async function prcGuardarCatalogo(g, extras) {
   g.pend = [];
   return null;
 }
-async function prcGuardar(id) {
+// → true si los códigos quedaron guardados (la grilla ya se rearmó con la respuesta); false si no (el motivo ya está en pantalla).
+// silencioso: no avisa el éxito (lo avisa quien la llamó, p. ej. "Guardar y validar").
+async function prcGuardar(id, { silencioso = false } = {}) {
   const g = prcGrid(id);
+  if (g.guardando) return false;
   g.guardando = true; prcAvisoGlobal(g);
   await g.cola; // el autocompletado en curso termina de tildar antes de armar el lote
   const { codigos, indices, errores } = (prcEsEnv() ? prcEnvArmarLote : prcArmarLote)(g.filas);
   g.filas.forEach(f => { f.err = {}; });
   errores.forEach(x => { g.filas[x.i].err[x.campo] = x.error; g.filas[x.i].estado = { t: 'err', m: x.error }; });
-  if (errores.length) { g.guardando = false; g.filas.forEach(f => prcPintarFilaEstado(g, f)); const p = document.querySelector('#prcFilas [aria-invalid=true]'); if (p) p.focus(); return; }
+  if (errores.length) { g.guardando = false; g.filas.forEach(f => prcPintarFilaEstado(g, f)); const p = document.querySelector('#prcFilas [aria-invalid=true]'); if (p) p.focus(); return false; }
   const extras = prcEsEnv() ? [] : prciExtrasAGuardar(g.filas, g.pend);
   let prefijo = '';
   if (extras.length) {
     const falla = await prcGuardarCatalogo(g, extras);
-    if (falla) { g.guardando = false; await prcFallo(g, id, falla.r, falla.msg, indices, ''); return; }
+    if (falla) { g.guardando = false; await prcFallo(g, id, falla.r, falla.msg, indices, ''); return false; }
     prefijo = 'Los insumos nuevos ya se agregaron al catálogo de la variedad, pero los códigos no se guardaron. ';
   }
   const r = await prrPedir('PUT', urlProd(prr.id, '/codigos'), { actualizado: g.actualizado, ...(prcEsEnv() ? {} : { recetaId: id }), codigos });
@@ -405,12 +491,13 @@ async function prcGuardar(id) {
     await prrRecargarProducto(); // costos nuevos y contadores; la grilla se rearma con la respuesta
     prcAplicar(prr.grids[id] || (prr.grids[id] = prcGridNueva(id)), r.datos);
     prrPintarPanel();
-    avisoExito(quitados.length ? `Códigos guardados (${quitados.length} quitado${quitados.length === 1 ? '' : 's'})` : 'Códigos guardados');
-    return;
+    if (!silencioso) avisoExito(quitados.length ? `Códigos guardados (${quitados.length} quitado${quitados.length === 1 ? '' : 's'})` : 'Códigos guardados');
+    return true;
   }
   await prcFallo(g, id, r, r.datos.error || 'No se pudo guardar', indices, prefijo, r.datos.errores);
+  return false;
 }
-// Fallo de cualquiera de los dos PUT: 503 bloquea hasta que SIGA responda, 409 recarga, errores de fila van a su celda.
+// Fallo de cualquiera de los dos PUT: 503 bloquea hasta que SIGA responda, 409 recarga, errores de fila van a su tarjeta.
 async function prcFallo(g, id, r, msg, indices, prefijo, errores) {
   prcAvisoGlobal(g);
   if (r.status === 503) { g.caido = true; prcAvisoGlobal(g); if (prefijo) prcMostrarError(g, prefijo + msg); return; }
@@ -433,6 +520,51 @@ async function prcFallo(g, id, r, msg, indices, prefijo, errores) {
 function prcMostrarError(g, msg) {
   const a = $prr('prcAviso');
   if (a) a.innerHTML = `<div class="prr-aviso crit" role="alert">${esc(msg)}</div>`;
+}
+// Valida todos los códigos validables (mismo pedido y mismo manejo que "Validar todos") → resultado de prceInterpretar.
+// Nunca lanza ni deja la validación "ocupada": prceEst.ocupado se libera siempre.
+async function prcValidarTodosYa(g) {
+  if (prceEst.ocupado) return { tipo: 'error', msg: 'Ya hay una validación en curso' };
+  prceEst.ocupado = 'todos'; prcRepintar(g.id);
+  try {
+    const x = prceInterpretar(await prrPedir('POST', urlProd(prr.id, '/validar'), prcePedidoTodos(prcEsEnv() ? null : g.id)));
+    if (x.tipo !== 'ok') return x;
+    try { await prcTrasValidar(g, { omitidos: x.omitidos }); }
+    catch (e) { return { tipo: 'error', msg: `Se validó, pero no se pudo recargar el costo (${e && e.message ? e.message : 'error desconocido'})` }; }
+    return x;
+  } finally { prceEst.ocupado = null; }
+}
+// "Guardar y validar": guarda y, solo si guardó bien, valida; si la validación falla queda el aviso con "Reintentar validar".
+async function prcGuardarYValidar(id) {
+  const g0 = prcGrid(id);
+  if (g0.gyv) return;
+  g0.gyv = true; g0.valFallo = ''; prcAvisoGlobal(g0);
+  let res = { estado: 'no-guardo' };
+  try {
+    res = await prcfGuardarYValidar({
+      guardar: () => prcGuardar(id, { silencioso: true }),
+      cuantos: () => { const h = prcGrid(id); return h ? prceParaValidar(h.filas.filter(f => !f.editada && !f.sinSiga), prr.det).length : 0; },
+      validar: () => prcValidarTodosYa(prcGrid(id)),
+    });
+  } finally {
+    g0.gyv = false;
+    const h = prcGrid(id);
+    if (h) { h.gyv = false; if (res.estado === 'guardo-sin-validar') h.valFallo = prcfMensaje(res); }
+  }
+  if (res.estado === 'listo' || res.estado === 'guardo') avisoExito(prcfMensaje(res));
+  if (prcGrid(id)) prcRepintar(id);
+}
+async function prcReintentarValidar(id) {
+  const g = prcGrid(id);
+  if (!g || g.gyv) return;
+  g.gyv = true; g.valFallo = '';
+  try {
+    const x = await prcValidarTodosYa(g);
+    const h = prcGrid(id) || g;
+    h.valFallo = x.tipo === 'ok' ? '' : prcfMensaje({ estado: 'guardo-sin-validar', msg: x.msg });
+    if (x.tipo === 'ok') avisoExito('Códigos validados');
+  } finally { g.gyv = false; const h = prcGrid(id); if (h) h.gyv = false; }
+  prcRepintar(id);
 }
 
 // ── Sin SIGA: vincular a un código real o eliminar ──────────────────────────────

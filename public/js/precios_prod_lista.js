@@ -26,7 +26,7 @@ function htmlNodoProducto(p, abierto) {
   const est = abierto && prr.det ? estructuraProducto(prr.det) : null;
   const motivo = motivoAdvertenciaProducto(p, est);
   const marca = motivo ? `<span class="prr-warn" title="${esc(motivo)}">${prrIcono('warn')}<span class="sr-only">${esc(motivo)}</span></span>` : '';
-  const hijos = est ? `<div role="group">${[{ id: est.baseId, nombre: 'Base', motivos: est.baseIncompleta ? ['Receta incompleta'] : [], n: null }, ...est.variantes.map(v => ({ id: v.id, nombre: v.nombre, motivos: v.motivos, n: v.codigos }))]
+  const hijos = est ? `<div role="group">${[{ id: est.baseId, nombre: 'Receta base', motivos: est.baseIncompleta ? ['Receta incompleta'] : [], n: null }, ...est.variantes.map(v => ({ id: v.id, nombre: v.nombre, motivos: v.motivos, n: v.codigos }))]
     .filter(h => h.id).map(h => `<button type="button" role="treeitem" class="prr-nodo prr-var" data-id="${esc(p.id)}" data-tab="${esc(h.id)}" aria-current="${prr.tab === h.id}">
       ${esc(h.nombre)}${htmlPuntoFalta(h.motivos)}${h.n != null ? `<span class="n" title="Códigos">${h.n}</span>` : ''}</button>`).join('')}</div>` : '';
   return `<div role="none"><button type="button" role="treeitem" class="prr-nodo" data-id="${esc(p.id)}" aria-expanded="${abierto}" aria-current="${abierto && !est}">
@@ -77,9 +77,9 @@ function teclasArbolProd(e) {
 }
 
 async function prrNuevoProducto() {
-  const v = await pedirCampos('Nuevo producto', [{ name: 'nombre', label: 'Nombre (ej. Granola, Pepas)', required: true }], 'Crear'); // precios_produccion.js
+  const v = await pedirCampos('Nuevo producto', camposAltaProducto(), 'Crear'); // precios_produccion.js
   if (!v) return;
-  const r = await prrPedir('POST', API_PROD + '/productos', { nombre: v.nombre });
+  const r = await prrPedir('POST', API_PROD + '/productos', bodyAltaProducto(v));
   if (!r.ok) { avisar(r.datos.error || 'No se pudo crear el producto'); return; }
   await prrCargarLista();
   await prrElegirProducto(r.datos.id);

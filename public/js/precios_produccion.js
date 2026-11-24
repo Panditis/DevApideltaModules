@@ -123,15 +123,25 @@ function mensajeFaltante(clave, { nombres = {}, plu = null } = {}) {
 const textoFaltante = (clave, nombres = {}) => mensajeFaltante(clave, { nombres }).texto;
 
 // Checklist de progreso del producto (encabezado del detalle). estado: ok | parcial | falta | opcional.
+// Campos del diálogo de alta: nombre + modo de recetas (default compartida). El modo no se puede cambiar después.
+const AYUDA_MODO_RECETAS = 'Compartida: una receta base y cada variedad hereda de ella (ej. pepas con distintos rellenos). Independiente: cada variedad es una receta completa propia, sin base (ej. granolas).';
+const camposAltaProducto = () => [{ name: 'nombre', label: 'Nombre (ej. Granola, Pepas)', required: true },
+  { name: 'modoRecetas', label: 'Cómo se arman las recetas (no se puede cambiar después)', value: 'compartida', ayuda: AYUDA_MODO_RECETAS, options: [
+    ['compartida', 'Con receta base compartida (las variedades heredan de una base)'],
+    ['independiente', 'Recetas independientes (cada variedad tiene su propia receta, ej. granolas)']] }];
+// Body del POST productos: solo manda modoRecetas si es independiente (ausente = compartida, como los productos existentes).
+const bodyAltaProducto = v => ({ nombre: v.nombre, ...(v.modoRecetas === 'independiente' ? { modoRecetas: 'independiente' } : {}) });
+// Modo independiente: no hay base ni herencia; toda receta es una variedad completa (los pasos 1 y 2 miran las mismas recetas).
+const esModoIndependiente = det => ((det && det.definicion) || {}).modoRecetas === 'independiente';
 function progresoProducto(det) {
-  const recetas = Object.values(det.recetas || {});
-  const bases = recetas.filter(r => !r.varianteDe), variedades = recetas.filter(r => r.varianteDe);
+  const recetas = Object.values(det.recetas || {}), indep = esModoIndependiente(det);
+  const bases = indep ? recetas : recetas.filter(r => !r.varianteDe), variedades = indep ? recetas : recetas.filter(r => r.varianteDe);
   const pres = Object.values(det.presentaciones || {});
   const filas = [...recetas, ...pres];
   const conPrecio = pres.filter(p => sugeridoProd(p) != null).length;
   const validadas = filas.filter(f => f.estado === 'ok').length;
   return [
-    { clave: 'base', paso: 1, texto: 'Receta base', estado: !bases.length ? 'falta' : bases.some(r => r.costoKg != null) ? 'ok' : 'parcial',
+    { clave: 'base', paso: 1, texto: indep ? 'Recetas completas' : 'Receta base', estado: !bases.length ? 'falta' : bases.some(r => r.costoKg != null) ? 'ok' : 'parcial',
       detalle: !bases.length ? 'cargá ingredientes y kg por tanda' : bases.some(r => r.costoKg != null) ? 'con costo/kg' : 'le faltan datos para costear' },
     { clave: 'variedades', paso: 2, texto: 'Variedades', estado: variedades.length ? 'ok' : 'falta',
       detalle: variedades.length ? `${variedades.length} cargada${variedades.length === 1 ? '' : 's'}` : 'se crea sola al guardar la receta base' },
@@ -146,9 +156,10 @@ function progresoProducto(det) {
 // (decisión 14: la presentación elige variedad, no base). paso = adónde lleva el botón del bloqueo.
 function pasosHabilitados(det) {
   const recetas = Object.values(det.recetas || {});
-  const hayBase = recetas.some(r => !r.varianteDe), hayVariedad = recetas.some(r => r.varianteDe);
+  const indep = esModoIndependiente(det);
+  const hayBase = indep ? recetas.length > 0 : recetas.some(r => !r.varianteDe), hayVariedad = indep ? hayBase : recetas.some(r => r.varianteDe);
   const libre = { ok: true, motivo: '', paso: null };
-  const p2 = hayBase ? libre : { ok: false, motivo: 'Primero guardá una receta base (paso 1).', paso: 1 };
+  const p2 = hayBase ? libre : { ok: false, motivo: indep ? 'Primero guardá una receta (paso 1).' : 'Primero guardá una receta base (paso 1).', paso: 1 };
   const p3 = !hayBase ? p2 : hayVariedad ? libre
     : { ok: false, motivo: 'Primero creá una variedad (paso 2). Si el producto no tiene sabores, una variedad sin extras.', paso: 2 };
   return { 1: libre, 2: p2, 3: p3 };
@@ -223,8 +234,10 @@ const bodyPresentacion = ({ recetaId, kgPorUnidad, insumos = [], minutosPorUnida
 });
 
 // Opciones del selector "Variedad / receta" de una presentación: bases primero, después cada variedad.
-function opcionesVariedad(recetas) {
+// Modo independiente: toda receta es una variedad elegible.
+function opcionesVariedad(recetas, independiente = false) {
   const nombre = id => (recetas[id] || {}).nombre || id;
+  if (independiente) return Object.entries(recetas || {}).map(([id, r]) => [id, r.nombre || id]);
   return Object.entries(recetas || {}).filter(([, r]) => r.varianteDe).map(([id, r]) => [id, `${r.nombre} (de ${nombre(r.varianteDe)})`]);
 }
 
@@ -330,7 +343,7 @@ if (typeof module === 'object' && module.exports) {
   module.exports = {
     parsearHashProduccion, vistaToggleProduccion, claseProduccion, hashEntradaProduccion, seccionesAbiertas, firmaAlertas, destinoToast, productosConCambios, plusCambiados, estadoFila, nombreComponente, textoFaltante, textoToast,
     textoRevisar, sugeridoProd, columnasSelectorProd, columnasPresProd,
-    mensajeFaltante, progresoProducto, pasosHabilitados, alertasDetalle, formatoPeso, presentacionSucia, faltaObligatorioPres, esProvisoria, claveProvisoria, textoFormulaSiga,
+    esModoIndependiente, camposAltaProducto, bodyAltaProducto, mensajeFaltante, progresoProducto, pasosHabilitados, alertasDetalle, formatoPeso, presentacionSucia, faltaObligatorioPres, esProvisoria, claveProvisoria, textoFormulaSiga,
     escalarCantidades, componentesAIngredientes, esEmpaque, htmlResultadosSiga,
     slugProd, idRecetaNueva, bodyReceta, bodyPresentacion, opcionesVariedad, rendimientoSugerido,
     ordenarFilas: require('./precios_comun.js').ordenarFilas, siguienteOrden: require('./precios_comun.js').siguienteOrden,
@@ -397,7 +410,8 @@ function htmlCampoDialogo(c) {
   const control = c.options
     ? `<select ${attrs}>${c.options.map(([v, t]) => `<option value="${esc(v)}"${v === c.value ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`
     : `<input ${attrs} type="${c.type || 'text'}"${c.type === 'number' ? ' step="any" min="0"' : ' maxlength="60"'} value="${esc(c.value ?? '')}">`;
-  return `<label class="block text-sm">${esc(c.label)}${control}</label>`;
+  const ayuda = c.ayuda ? `<span class="block mt-1 text-xs text-gris">${esc(c.ayuda)}</span>` : '';
+  return `<label class="block text-sm">${esc(c.label)}${control}${ayuda}</label>`;
 }
 function pedirCampos(titulo, campos, textoOk = 'Guardar') {
   const d = dialogoCampos();
@@ -564,10 +578,10 @@ function salirDeProduccion() {
 
 // ── Alta de producto (lo llama precios_listados.js desde "+ Nuevo") ──
 async function nuevoProducto() {
-  const v = await pedirCampos('Nuevo producto', [{ name: 'nombre', label: 'Nombre (ej. Granola, Pepas)', required: true }], 'Crear');
+  const v = await pedirCampos('Nuevo producto', camposAltaProducto(), 'Crear');
   if (!v) return;
   try {
-    const j = await pedirJson('POST', API_PROD + '/productos', { nombre: v.nombre });
+    const j = await pedirJson('POST', API_PROD + '/productos', bodyAltaProducto(v));
     irAProduccion(j.id);
   } catch (e) { avisar(e.message); }
 }
@@ -582,6 +596,8 @@ async function cargarDetalleProduccion(id, { silencioso = false, abrirPlu = null
     const mismo = prodDet && prodDet.id === d.id;
     prodDet = d;
     if (d.definicion && d.definicion.tipo === 'envasado') { abrirEnvasadoVariedad(id, abrirPlu); return; } // precios_prod_envasado.js: esa variedad en el editor
+    // El detalle viejo asume base+varianteDe: un producto independiente se abre en el maestro-detalle de Recetas.
+    if (d.definicion && d.definicion.modoRecetas === 'independiente') { prr.abrir = { id }; history.replaceState(null, '', '#produccion/recetas'); rutearProduccion(); return; }
     if (!mismo) prodSeccionesElegidas = {};
     iniciarEdicionesProd(mismo); // precios_produccion_detalle.js
     pintarDetalleProduccion();

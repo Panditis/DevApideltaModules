@@ -48,22 +48,59 @@ function prceTextoOmitidos(omitidos, nombreDe = o => o.id, textoFalta = k => k) 
   return `No se validaron porque les faltan datos: ${omitidos.map(o => `${nombreDe(o)} (${(o.faltantes || []).map(textoFalta).join(', ')})`).join('; ')}.`;
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { prceEstado, prceValidable, prceParaValidar, prcePedidoCodigo, prcePedidoTodos, prceInterpretar, prceTextoOmitidos };
+// ── Qué falta, resumen por estado y salto (puras) ───────────────────────────────
+// Claves del costeo: PLU numérico (sin costo en SIGA) o clave fija del modelo.
+const PRCE_FALTA_FIJA = { granelPlu: 'materia prima', kgPorUnidad: 'peso por unidad', rendimientoKg: 'rendimiento de la tanda', mermaPct: 'merma válida', receta: 'costo de la receta', variedad: 'variedad' };
+const prceEsPlu = k => /^[0-9]+$/.test(String(k));
+// Texto corto (una línea) y completo (con nombres, para el tooltip) de lo que falta en un código. Sin faltantes: textos vacíos.
+function prceFaltantes(plu, det) {
+  const p = det && det.presentaciones && det.presentaciones[plu], claves = (p && p.faltantes) || [];
+  if (!claves.length) return { corto: '', completo: '', n: 0 };
+  const nombres = {};
+  (p.componentes || []).forEach(c => { if (c && c.plu != null && c.nombre) nombres[String(c.plu)] = c.nombre; });
+  const plus = claves.filter(prceEsPlu), fijas = claves.filter(k => !prceEsPlu(k)).map(k => 'Falta ' + (PRCE_FALTA_FIJA[k] || k));
+  const costo = fn => (plus.length ? ['Falta costo: ' + plus.map(fn).join(', ')] : []);
+  return { corto: [...fijas, ...costo(String)].join(' · '), completo: [...fijas, ...costo(k => (nombres[k] ? nombres[k] + ' (' + k + ')' : k))].join(' · '), n: claves.length };
+}
+// Conteos por estado y primer índice de cada uno (las filas editadas sin guardar no tienen estado de costeo; los errores salen de f.err).
+function prceResumen(filas, det) {
+  const r = { total: filas.length, sinValidar: 0, faltantes: 0, error: 0, sinSiga: 0, primero: {} };
+  filas.forEach((f, i) => {
+    const marca = k => { r[k]++; if (r.primero[k] === undefined) r.primero[k] = i; };
+    if (Object.values(f.err || {}).some(Boolean)) marca('error');
+    if (f.sinSiga) { marca('sinSiga'); return; }
+    if (f.editada) return;
+    const t = prceEstado({ plu: f.plu, sinSiga: false, validado: f.validado }, det).t;
+    if (t === 'faltantes') marca('faltantes'); else if (t === 'sin-validar' || t === 'cambio') marca('sinValidar');
+  });
+  return r;
+}
+// Partes del texto del resumen: [{ k, n, txt }] (k = 'total' | 'sinValidar' | 'faltantes' | 'error' | 'sinSiga').
+function prceTextoResumen(r) {
+  const cod = n => n + (n === 1 ? ' código' : ' códigos');
+  return [{ k: 'total', n: r.total, txt: cod(r.total) }, { k: 'sinValidar', n: r.sinValidar, txt: r.sinValidar + ' sin validar' },
+    { k: 'faltantes', n: r.faltantes, txt: r.faltantes + ' con faltantes' }, { k: 'error', n: r.error, txt: r.error ? cod(r.error) + ' con error' : '0 con error' },
+    ...(r.sinSiga ? [{ k: 'sinSiga', n: r.sinSiga, txt: r.sinSiga + ' sin SIGA' }] : [])];
+}
+if (typeof module === 'object' && module.exports) module.exports = { prceEstado, prceValidable, prceParaValidar, prcePedidoCodigo, prcePedidoTodos, prceInterpretar, prceTextoOmitidos, prceFaltantes, prceResumen, prceTextoResumen };
 
 // ── UI (solo navegador) ─────────────────────────────────────────────────────────
 // ocupado = clave en curso ('todos' o plu); error = { clave, msg } último fallo (se limpia al reintentar).
 const prceEst = { ocupado: null, error: null };
-const PRCE_CLASE = { faltantes: 'text-crit', cambio: 'text-warn', 'sin-validar': 'text-gris', ok: 'text-verde', 'sin-siga': 'text-gris' };
+const PRCE_ICONO = { faltantes: 'err', cambio: 'warn', 'sin-validar': 'chk', ok: 'ok', 'sin-siga': 'off' };
 
-function prceHtmlEstado(est) {
-  return `<span class="${PRCE_CLASE[est.t] || 'text-gris'} text-sm">${esc(est.m)}</span>`;
+// Etiqueta unificada: ícono + texto + color; con faltantes, segunda línea con QUÉ falta (plu/det opcionales).
+function prceHtmlEstado(est, plu = null, det = null) {
+  const f = est.t === 'faltantes' && plu != null ? prceFaltantes(plu, det) : null;
+  const ico = typeof prrIcono === 'function' ? prrIcono(PRCE_ICONO[est.t] || 'chk', 13) : '';
+  return `<span class="prr-badge ${est.t}"${f && f.completo ? ` title="${esc(f.completo)}"` : ''}>${ico}${esc(est.m)}</span>${f && f.corto ? `<span class="prr-est-det" title="${esc(f.completo)}">${esc(f.corto)}</span>` : ''}`;
 }
 // Botón Validar de una fila (solo si es validable) con su error inline reintentable.
 function prceHtmlValidar(plu, est) {
   const err = prceEst.error && prceEst.error.clave === String(plu) ? `<div class="text-crit text-xs" role="alert">${esc(prceEst.error.msg)}</div>` : '';
   if (prceEst.ocupado === String(plu)) return '<span class="text-gris text-xs"><span class="spin"></span> Validando…</span>';
   if (!prceValidable(est)) return err;
-  return `<button type="button" class="prr-lk" data-prce="validar" data-plu="${esc(plu)}" aria-label="Validar el costo de ${esc(plu)}"${prceEst.ocupado ? ' disabled' : ''}>${prceEst.error && prceEst.error.clave === String(plu) ? 'Reintentar' : 'Validar'}</button>${err}`;
+  return `<button type="button" class="prr-btn2" data-prce="validar" data-plu="${esc(plu)}" aria-label="Validar el costo de ${esc(plu)}"${prceEst.ocupado ? ' disabled' : ''}>${prceEst.error && prceEst.error.clave === String(plu) ? 'Reintentar' : 'Validar'}</button>${err}`;
 }
 // Botón "Validar todos (n)" de la variedad; n = cantidad que se puede validar.
 function prceHtmlValidarTodos(n) {

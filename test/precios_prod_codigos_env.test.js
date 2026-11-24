@@ -97,3 +97,31 @@ test('nota de fallo de precarga: lleva el rid para el botón Reintentar y se ree
   assert.strictEqual(quedan.length, 2);
   assert.strictEqual(quedan[1].rid, 'r2');
 });
+
+// ── Mover un extra a Envase / Tapa (arregla lo que dejó la migración) ──
+test('mover extra: destinos sólo en celdas vacías y el extra tiene que estar en la fila', () => {
+  const f = prcNuevaFila({ plu: '1', extras: [{ plu: '493', nombre: 'Envase Vidrio', cantidad: '1' }], tapa: { plu: '9', nombre: null, cantidad: '1' } });
+  assert.deepStrictEqual(env.prcEnvDestinosExtra(f, '493'), ['envase']);
+  assert.deepStrictEqual(env.prcEnvDestinosExtra(f, '777'), []);
+  assert.deepStrictEqual(env.prcEnvDestinosExtra({ ...f, tapa: null }, '493'), ['envase', 'tapa']);
+});
+test('mover extra: conserva la cantidad, saca el extra y la propuesta, y no muta', () => {
+  const f = prcNuevaFila({ plu: '1', extras: [{ plu: '3022737', nombre: 'Tapa Axial', cantidad: '2' }, { plu: '5', nombre: null, cantidad: '1' }], prop: { extras: ['3022737', '5'] } });
+  const r = env.prcEnvMoverExtra(f, '3022737', 'tapa');
+  assert.deepStrictEqual(r.campos.tapa, { plu: '3022737', nombre: 'Tapa Axial', cantidad: '2' });
+  assert.deepStrictEqual(r.campos.extras.map(x => x.plu), ['5']);
+  assert.deepStrictEqual(r.campos.prop.extras, ['5']);
+  assert.strictEqual(f.extras.length, 2); assert.strictEqual(f.tapa, null);
+});
+test('mover extra: errores (celda ocupada, destino inválido, extra inexistente)', () => {
+  const f = prcNuevaFila({ plu: '1', extras: [{ plu: '493', nombre: null, cantidad: '1' }], envase: { plu: '8', nombre: null, cantidad: '1' } });
+  assert.match(env.prcEnvMoverExtra(f, '493', 'envase').error, /ya tiene un ítem/);
+  assert.match(env.prcEnvMoverExtra(f, '493', 'granel').error, /Destino/);
+  assert.match(env.prcEnvMoverExtra(f, '000', 'tapa').error, /ya no está/);
+});
+
+test('pegado de una sola columna: el peso es opcional (lo propone SIGA); si viene, tiene que ser mayor a 0', () => {
+  const { filas, rechazos } = env.prcEnvParsearPegado('9001\n9002\t\n9003\t0,25\n9004\t0');
+  assert.deepStrictEqual(filas.map(f => [f.plu, f.kg]), [['9001', ''], ['9002', ''], ['9003', '0,25']]);
+  assert.deepStrictEqual(rechazos.map(r => r.linea), [4]);
+});
