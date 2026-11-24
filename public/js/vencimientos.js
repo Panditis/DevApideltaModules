@@ -30,6 +30,16 @@ async function api(url, opciones) {
 
 // Sucursales sin ofertas (7, 9, 10): el server manda usuario.sinOferta; en lugar de oferta se cargan devoluciones a Central.
 function esSinOferta() { return !!(estado.datos && estado.datos.usuario && estado.datos.usuario.sinOferta); }
+// Nombre que ve el empleado de un tipo de movimiento SIGA: descripcion del server (config.tiposDescripcion) o el codigo.
+const nombreTipo = codigo => {
+  const d = estado.datos, m = d && (d.tiposDescripcion || (d.config && d.config.tiposDescripcion));
+  const txt = m && m[codigo];
+  return typeof txt === 'string' && txt.trim() ? txt.trim() : codigo;
+};
+// Codigos de tipo configurados: el server los manda en datos.tipos; si falta (backend viejo) se usa el default.
+const tipoCfg = (k, def) => { const t = estado.datos && estado.datos.tipos; return (t && t[k]) || def; };
+const nombreTipoOferta = () => nombreTipo(tipoCfg('oferta', 'PARA OFERTA'));
+const nombreTipoVencido = () => nombreTipo(esSinOferta() ? tipoCfg('noVendido', 'VENCIDO') : tipoCfg('ofertaVencida', 'OFERTA VENCIDO'));
 const devueltoDe = c => Number(c.devuelto || 0);
 const nombreSuc = id => estado.nombres[id] || `Suc. ${id}`;
 const signo = n => (n > 0 ? '+' : '−') + fmtNum(Math.abs(n));
@@ -69,6 +79,11 @@ function pillSemaforo(lote) {
   const txt = lote.semaforo === 'rojo' && lote.dias < 0 ? 'Vencido' : SEMAFORO[lote.semaforo] || lote.semaforo;
   return `<span class="dot dot--${esc(lote.semaforo)}" title="${esc(txt)}" aria-hidden="true"></span><span class="sr-only">${esc(txt)}: </span>`;
 }
+// Badge de texto (no solo color) para filas en alerta; el resto conserva el texto gris.
+const badgeDias = l => (l.semaforo === 'rojo' || l.semaforo === 'amarillo'
+  ? `<span class="badge-dias">${esc(textoDias(l.dias))}</span>`
+  : `<span class="sub">${esc(textoDias(l.dias))}</span>`);
+const claseSemaforo = l => (l.semaforo === 'rojo' || l.semaforo === 'amarillo' ? ` fila--${l.semaforo}` : '');
 const celdaPlu = v => `<td class="plu">${esc(v || '—')}</td>`;
 // Ventas de la sucursal asignada al usuario (admin: la activa); null si no hay datos para el lote.
 const ventasDe = idLote => (estado.ventas && estado.ventas[idLote]) || null;
@@ -189,7 +204,7 @@ function renderOtras() {
   }
   $('otrasMsg').innerHTML = '';
   $('tablaOtras').innerHTML = `<thead><tr><th>PLU</th><th>Producto</th><th>Sucursal</th><th>Vence</th><th class="num" title="Ventas promedio por mes del producto en tu sucursal, últimos 12 meses">Prom. mensual (12 m)</th></tr></thead><tbody>${filas.map(({ l, suc }) =>
-    `<tr>${celdaPlu(l.idProducto)}<td>${celdaProducto(l)}</td><td>${esc(nombreSuc(suc))}</td><td class="whitespace-nowrap">${pillSemaforo(l)}${esc(fmtFecha(l.vencimiento))}</td>${celdaProm(l)}</tr>`).join('')}</tbody>`;
+    `<tr class="${claseSemaforo(l).trim()}">${celdaPlu(l.idProducto)}<td>${celdaProducto(l)}</td><td>${esc(nombreSuc(suc))}</td><td class="whitespace-nowrap">${pillSemaforo(l)}${esc(fmtFecha(l.vencimiento))}</td>${celdaProm(l)}</tr>`).join('')}</tbody>`;
 }
 $('fOtrasTexto').addEventListener('input', renderOtras);
 
@@ -208,9 +223,11 @@ function renderAvisos() {
   const banda = $('avisosBanda');
   const avisos = lotesSinOferta();
   if (!avisos.length) { banda.hidden = true; banda.innerHTML = ''; return; }
-  const chips = avisos.map(l => `<button type="button" class="chip${estado.filtroLote === l.id ? ' on' : ''}" data-aviso="${esc(l.id)}" aria-pressed="${estado.filtroLote === l.id}" title="Vence ${esc(fmtFecha(l.vencimiento))}: falta pasar a oferta">${esc(l.nombre || l.idProducto)}</button>`).join(' · ');
+  const chips = avisos.map(l => `<button type="button" class="aviso-chip${estado.filtroLote === l.id ? ' on' : ''}" data-aviso="${esc(l.id)}" aria-pressed="${estado.filtroLote === l.id}" title="Vence ${esc(fmtFecha(l.vencimiento))}: falta pasar a oferta">${esc(l.nombre || l.idProducto)}</button>`).join(' ');
+  const urgente = avisos.some(l => l.semaforo === 'rojo' || l.dias < 0);
+  banda.className = `banda banda--${urgente ? 'rojo' : 'amarillo'}`;
   banda.hidden = false;
-  banda.innerHTML = `<span class="font-medium text-ink">${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}</span> sin pasar a oferta: ${chips}${estado.filtroLote ? ' <button type="button" class="chip" data-aviso="">Quitar filtro</button>' : ''}`;
+  banda.innerHTML = `<span class="banda-ico" aria-hidden="true">⚠</span><div><span class="banda-n">${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}</span> sin pasar a oferta: ${chips}${estado.filtroLote ? ' <button type="button" class="aviso-chip aviso-chip--sec" data-aviso="">Quitar filtro</button>' : ''}</div>`;
 }
 $('avisosBanda').addEventListener('click', e => {
   const b = e.target.closest('[data-aviso]'); if (!b) return;
@@ -366,9 +383,9 @@ function renderHist() {
   cargarHistorial();
 }
 
-function celdasVentas(l) {
+function celdaDesdeCarga(l) {
   const v = ventasDe(l.id);
-  return v ? `<td class="num">${fmtNum(v.vendidoDesdeCarga)}</td><td class="num">${fmtDec(v.promMensual12)}</td>` : '<td class="num">—</td><td class="num">—</td>';
+  return `<td class="num">${v ? fmtNum(v.vendidoDesdeCarga) : '—'}</td>`;
 }
 const celdaProm = l => { const v = ventasDe(l.id); return `<td class="num">${v ? fmtDec(v.promMensual12) : '—'}</td>`; };
 
@@ -385,7 +402,7 @@ function celdaCargado(c) {
 // atenuado: el escalón ya no rige (hay movimientos del siguiente): total tachado y estado sin botón.
 function estadoCel(l, c, k, atenuado) {
   const e = c[CLASES[k].est], id = esc(l.id);
-  if (e === 'ok') return '<span class="est est-ok">OK</span>';
+  if (e === 'ok') return `<span class="est est-ok">${k === 'oferta' ? 'En oferta' : 'OK'}</span>`;
   if (atenuado) return `<span class="est ${e === 'corregir' ? 'est-corr' : 'est-pend'}">${e === 'corregir' ? 'Corregir' : 'Confirmar'}</span>`;
   const btn = (cls, txt) => `<button type="button" class="lnk est ${cls}" ${CLASES[k].cmpAttr}="${id}" aria-label="${txt} cantidades de ${esc(l.nombre || l.idProducto)}">${txt}</button>`;
   return e === 'corregir' ? btn('est-corr', 'Corregir') : btn('est-pend', 'Confirmar');
@@ -403,11 +420,6 @@ function celdaDevuelto(c) {
 function celdaOferta(l, c) {
   if (!ofertasDe(c).length) return '<td class="text-gris">—</td>';
   return celdaSistema(l, c, 'oferta', vencidosDe(c).length > 0, 'La oferta ya no rige: el valor real es el total vencido');
-}
-function celdaVencido(l, c) {
-  if (vencidosDe(c).length) return celdaSistema(l, c, 'vencido', false);
-  const viejo = Number(c.vencido || 0); // valor manual histórico
-  return viejo > 0 ? `<td class="num cel-off" title="Vencido cargado antes de usar movimientos de SIGA">${fmtNum(viejo)}</td>` : '<td class="text-gris">—</td>';
 }
 
 // Etapa actual del registro: vencido > oferta > cargado. Resalta su celda (con texto oculto y title, no solo color).
@@ -486,11 +498,11 @@ function renderMisLotes() {
   if (!lotes.length) { $('tablaMia').innerHTML = ''; return; }
   const filas = lotes.map(l => {
     const c = l.sucursales[suc], pend = pendienteDe(c), alerta = loteAlerta(l);
-    return `<tr class="${alerta ? 'alerta' : ''}"${alerta ? ' title="Falta pasar a oferta"' : ''}><td>${celdaProductoPlu(l, l.idProducto)}</td>
-      <td class="whitespace-nowrap">${pillSemaforo(l)}${esc(fmtFecha(l.vencimiento))}<span class="sub">${esc(textoDias(l.dias))}</span></td>
-      ${conEtapa(celdaCargado(c), c, 'cargado')}${noOf ? conEtapa(celdaDevuelto(c), c, 'devuelto') : conEtapa(celdaOferta(l, c), c, 'oferta')}<td class="num">${fmtNum(c.vendido)}</td>${conEtapa(celdaVencido(l, c), c, 'vencido')}${celdasVentas(l)}${celdaAcciones(l, c, pend)}</tr>`;
+    return `<tr class="${alerta ? 'alerta' : ''}${claseSemaforo(l)}"${alerta ? ' title="Falta pasar a oferta"' : ''}><td>${celdaProductoPlu(l, l.idProducto)}</td>
+      <td class="whitespace-nowrap">${pillSemaforo(l)}<span class="venc">${esc(fmtFecha(l.vencimiento))}</span>${badgeDias(l)}</td>
+      ${conEtapa(celdaCargado(c), c, 'cargado')}${noOf ? conEtapa(celdaDevuelto(c), c, 'devuelto') : conEtapa(celdaOferta(l, c), c, 'oferta')}${celdaDesdeCarga(l)}${celdaAcciones(l, c, pend)}</tr>`;
   }).join('');
-  $('tablaMia').innerHTML = `<thead><tr><th>Producto</th><th>Vence</th><th class="num" title="Unidades cargadas del lote en esta sucursal">Cargado</th>${noOf ? '<th class="num" title="Unidades devueltas a Central">Devuelto a Central</th>' : '<th title="Total de los movimientos PARA OFERTA de SIGA asignados a este registro">En oferta</th>'}<th class="num">Vendido</th><th title="Total de los movimientos ${noOf ? '' : 'OFERTA '}VENCIDO de SIGA asignados a este registro">Vencido</th><th class="num" title="Unidades vendidas del producto en esta sucursal desde que se cargó el lote (conteo automático de ventas)">Vendidas desde carga</th><th class="num" title="Ventas promedio por mes del producto en esta sucursal, últimos 12 meses">Prom. mensual (12 m)</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${filas}</tbody>`;
+  $('tablaMia').innerHTML = `<thead><tr><th>Producto</th><th>Vence</th><th class="num" title="Unidades cargadas del lote en esta sucursal">Cargado</th>${noOf ? '<th class="num" title="Unidades devueltas a Central">Devuelto a Central</th>' : '<th title="Total de los movimientos &quot;${esc(nombreTipoOferta())}&quot; de SIGA asignados a este registro">En oferta</th>'}<th class="num" title="Unidades vendidas del producto en esta sucursal desde que se cargó el lote (conteo automático de ventas)">Vendidas desde carga</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${filas}</tbody>`;
 }
 
 // Historial: un registro (idLote) por fila desplegable; la línea de tiempo lista todos sus movimientos.
