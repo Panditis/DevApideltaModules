@@ -508,6 +508,7 @@ const marcaCorregir = m => esConfirmacion(m) && (m.estado === 'corregir' || m.co
 function etapaRegistro(movs) {
   const vigente = new Map(); // `${etapa}:${nMov}` -> { etapa, t }
   for (const m of movs) { // ascendente
+    if (m.tipo === 'reabierto') { for (const k of [...vigente.keys()]) if (/^(vencido|vendido|devuelto):/.test(k)) vigente.delete(k); continue; }
     const etapa = ETAPA_DE_TIPO[m.tipo] || QUITADA[m.tipo];
     if (!etapa) continue;
     const k = `${etapa}:${nMovDe(m) ?? ''}`;
@@ -540,7 +541,9 @@ function htmlRegistro(id, movs) {
   const venc = asc.map(m => m.vencimiento).find(Boolean) || lote.vencimiento;
   const etapa = etapaRegistro(asc);
   const abierto = estado.histAbiertos.has(id) ? ' open' : '';
-  return `<details class="hist-reg" data-id="${esc(id)}"${abierto}><summary aria-label="${esc(`${nombre}, PLU ${plu}, ${ETAPA_TXT[etapa]}`)}"><span class="hist-chev" aria-hidden="true"></span><span class="plu">${esc(plu || '—')}</span><span class="hist-nom" title="${esc(nombre)}">${esc(nombre)}</span><span class="whitespace-nowrap">${venc ? esc(fmtFecha(venc)) : '—'}</span><span class="hist-etapa et-${etapa}">${ETAPA_TXT[etapa]}</span><button type="button" class="hist-del" data-eliminar-reg="${esc(id)}" data-nombre="${esc(nombre)}" data-plu="${esc(plu)}" data-venc="${venc ? esc(fmtFecha(venc)) : ''}" aria-label="${esc(`Eliminar registro de ${nombre} (PLU ${plu})`)}" title="Eliminar registro"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9h6.6l.7-9M6.5 6.5v4.5M9.5 6.5v4.5"/></svg></button></summary><ol class="hist-lin" aria-label="Movimientos del registro">${asc.map(filaEvento).join('')}</ol></details>`;
+  const col = lote.sucursales && lote.sucursales[estado.miSucursal];
+  const btnReabrir = col && estaCerrado(col) ? `<button type="button" class="hist-reabrir" data-reabrir-reg="${esc(id)}" data-nombre="${esc(nombre)}" data-plu="${esc(plu)}" data-venc="${venc ? esc(fmtFecha(venc)) : ''}" aria-label="${esc(`Reabrir registro de ${nombre} (PLU ${plu})`)}">Reabrir</button>` : '<span></span>';
+  return `<details class="hist-reg" data-id="${esc(id)}"${abierto}><summary aria-label="${esc(`${nombre}, PLU ${plu}, ${ETAPA_TXT[etapa]}`)}"><span class="hist-chev" aria-hidden="true"></span><span class="plu">${esc(plu || '—')}</span><span class="hist-nom" title="${esc(nombre)}">${esc(nombre)}</span><span class="whitespace-nowrap">${venc ? esc(fmtFecha(venc)) : '—'}</span><span class="hist-etapa et-${etapa}">${ETAPA_TXT[etapa]}</span>${btnReabrir}<button type="button" class="hist-del" data-eliminar-reg="${esc(id)}" data-nombre="${esc(nombre)}" data-plu="${esc(plu)}" data-venc="${venc ? esc(fmtFecha(venc)) : ''}" aria-label="${esc(`Eliminar registro de ${nombre} (PLU ${plu})`)}" title="Eliminar registro"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9h6.6l.7-9M6.5 6.5v4.5M9.5 6.5v4.5"/></svg></button></summary><ol class="hist-lin" aria-label="Movimientos del registro">${asc.map(filaEvento).join('')}</ol></details>`;
 }
 
 function htmlHistorial(movimientos) {
@@ -548,7 +551,7 @@ function htmlHistorial(movimientos) {
   for (const m of movimientos) { const id = m.idLote || m.id; if (!grupos.has(id)) grupos.set(id, []); grupos.get(id).push(m); }
   const ult = g => Math.max(...g.map(tiempo));
   const reg = [...grupos].sort((a, b) => ult(b[1]) - ult(a[1]));
-  return `<div class="hist-cab" aria-hidden="true"><span></span><span>PLU</span><span>Producto</span><span>Vencimiento</span><span>Etapa</span><span></span></div>${reg.map(([id, g]) => htmlRegistro(id, g)).join('')}`;
+  return `<div class="hist-cab" aria-hidden="true"><span></span><span>PLU</span><span>Producto</span><span>Vencimiento</span><span>Etapa</span><span></span><span></span></div>${reg.map(([id, g]) => htmlRegistro(id, g)).join('')}`;
 }
 
 // Recuerda qué registros abrió el usuario para que la recarga no los cierre.
@@ -560,6 +563,8 @@ $('tablaHist').addEventListener('toggle', e => {
 
 // Eliminar registro: el botón vive en el summary pero no abre ni cierra el desplegable.
 $('tablaHist').addEventListener('click', e => {
+  const r = e.target.closest('[data-reabrir-reg]');
+  if (r) { e.preventDefault(); e.stopPropagation(); abrirReabrirRegistro(r.dataset); return; }
   const b = e.target.closest('[data-eliminar-reg]'); if (!b) return;
   e.preventDefault(); e.stopPropagation();
   abrirEliminarRegistro(b.dataset);
@@ -789,8 +794,26 @@ function abrirEliminarRegistro(d) {
   $('quitOk').textContent = 'Eliminar'; $('quitOk').className = 'btn btn-peligro';
   mostrarError('quitError', ''); abrirModal('mQuit', 'quitCancel');
 }
+// Reabrir un registro cerrado: reusa mQuit (clase 'reabrir'), foco inicial en Cancelar.
+function abrirReabrirRegistro(d) {
+  estado.quitar = { clase: 'reabrir', idLote: d.reabrirReg };
+  $('mQuitT').textContent = 'Reabrir registro';
+  $('mQuitTxt').textContent = `Se reabre el registro de ${d.nombre} (PLU ${d.plu}${d.venc ? `, vence ${d.venc}` : ''}): se quitan los vencidos, vendidos y devueltos cargados y vuelve a Mi sucursal para que lo corrijas. El historial se conserva y los movimientos de SIGA asignados quedan disponibles.`;
+  $('quitOk').textContent = 'Reabrir'; $('quitOk').className = 'btn btn-prim';
+  mostrarError('quitError', ''); abrirModal('mQuit', 'quitCancel');
+}
 $('mQuit').querySelector('form').addEventListener('submit', async e => {
   e.preventDefault();
+  if (estado.quitar.clase === 'reabrir') {
+    const { idLote } = estado.quitar;
+    const ok = await enviar('quitOk', 'quitError', () => api(`/api/vencimientos/lotes/${encodeURIComponent(idLote)}/reabrir`, { method: 'POST', body: { idSucursal: idSucursalAdmin() } }));
+    if (!ok) return;
+    cerrarModal('mQuit');
+    await cargarLotes();
+    await cargarHistorial();
+    avisoExito('Registro reabierto: vuelve a Mi sucursal');
+    return;
+  }
   if (estado.quitar.clase === 'registro') {
     const { idLote } = estado.quitar, suc = idSucursalAdmin();
     const ok = await enviar('quitOk', 'quitError', () => api(`/api/vencimientos/lotes/${encodeURIComponent(idLote)}/registro${suc ? `?idSucursal=${encodeURIComponent(suc)}` : ''}`, { method: 'DELETE' }));

@@ -943,6 +943,20 @@ for (const user of ['nueve', 'diez']) {
   });
 }
 
+test('reabrir: cerrado por devuelto vuelve a pendiente; no cerrado 409; otra sucursal sin permiso 403', async () => {
+  const a = armar();
+  try {
+    const lote = (await a.pedir('siete', 'POST', '/api/vencimientos/lotes', ALTA)).body;
+    assert.strictEqual((await a.pedir('siete', 'POST', `/api/vencimientos/lotes/${lote.id}/reabrir`, {})).status, 409);
+    await a.pedir('siete', 'POST', `/api/vencimientos/lotes/${lote.id}/devuelto-central`, { cantidad: 20 });
+    assert.strictEqual((await a.pedir('ana', 'POST', `/api/vencimientos/lotes/${lote.id}/reabrir`, { idSucursal: 7 })).status, 403);
+    const r = await a.pedir('siete', 'POST', `/api/vencimientos/lotes/${lote.id}/reabrir`, {});
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.body.sucursales['7'].devuelto, 0);
+    assert.deepStrictEqual({ ...r.body.sucursales['7'].movimientos.at(-1), fecha: undefined }, { tipo: 'reabierto', usuario: 'siete', fecha: undefined, vendido: 0, vencido: 0, devuelto: 20 });
+  } finally { a.cerrar(); }
+});
+
 // HALLAZGO: la ruta de movimiento manual acepta tipo 'oferta' en sucursal sin oferta. Documenta el comportamiento actual.
 test('movimiento manual oferta en sucursal sin oferta: hoy se acepta (hallazgo, no bloquea)', async () => {
   const a = armar();

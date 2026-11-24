@@ -404,6 +404,35 @@ test('eliminarRegistro: quita solo esa sucursal; última sucursal borra el lote;
   await assert.rejects(store.eliminarRegistro({ idLote: l.id, idSucursal: 2 }), e => e.status === 404);
 });
 
+test('reabrirRegistro: cerrado por vencido SIGA libera movimientos, conserva oferta, registra reabierto; no cerrado 409', async () => {
+  const { store } = nuevoStore();
+  const lote = await store.altaLote({ ...ALTA, idSucursal: 1, unidades: 10 });
+  const base = { idLote: lote.id, idSucursal: 1, usuario: 'ana' };
+  await assert.rejects(store.reabrirRegistro(base), e => e.status === 409 && /no está cerrado/.test(e.message));
+  await store.asignarSistema('oferta', { ...base, movimientos: [{ numeroMovimiento: 5, fecha: '2030-01-01', cantidad: 10 }] });
+  const cerrado = await store.asignarSistema('vencido', { ...base, movimientos: [{ numeroMovimiento: 6, fecha: '2030-01-02', cantidad: 10 }] });
+  assert.strictEqual(estadoSucursal(cerrado.sucursales['1']), 'cerrado');
+  const c = (await store.reabrirRegistro(base)).sucursales['1'];
+  assert.strictEqual(pendiente(c), 10);
+  assert.deepStrictEqual(c.vencidosSistema, []);
+  assert.strictEqual(c.ofertasSistema.length, 1);
+  assert.deepStrictEqual(c.movimientos.slice(-2).map(m => ({ ...m, fecha: undefined })), [
+    { tipo: 'vencido-sistema-quitada', numeroMovimiento: 6, usuario: 'ana', fecha: undefined },
+    { tipo: 'reabierto', usuario: 'ana', fecha: undefined, vendido: 0, vencido: 10, devuelto: 0 },
+  ]);
+  // el movimiento 6 quedó libre: otro registro puede tomarlo
+  const otro = await store.altaLote({ ...ALTA, vencimiento: '2031-01-01', idSucursal: 1, unidades: 10 });
+  await store.asignarSistema('vencido', { idLote: otro.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 6, fecha: '2030-01-02', cantidad: 10 }] });
+});
+
+test('reabrirRegistro: cerrado por vendido vuelve a pendiente', async () => {
+  const { store } = nuevoStore();
+  const lote = await store.altaLote({ ...ALTA, idSucursal: 1, unidades: 10 });
+  await store.registrarMovimiento({ idLote: lote.id, idSucursal: 1, tipo: 'vendido', cantidad: 10, usuario: 'ana' });
+  const c = (await store.reabrirRegistro({ idLote: lote.id, idSucursal: 1, usuario: 'ana' })).sucursales['1'];
+  assert.deepStrictEqual([c.vendido, pendiente(c), c.movimientos.at(-1).tipo, c.movimientos.at(-1).vendido], [0, 10, 'reabierto', 10]);
+});
+
 test('devolverCentral: sucursal sin oferta, pendiente baja, excede, rechazo con oferta, cierre en 0', async () => {
   const { store } = nuevoStore();
   const lote = await store.altaLote({ ...ALTA, idSucursal: 7, unidades: 10 });

@@ -272,6 +272,17 @@ test('devueltos: col.devuelto como respaldo sin movimientos y tope 500 en recien
   assert.strictEqual(r.devueltos.total, 604);
 });
 
+test('reabierto: devueltos y vencidos manuales anteriores al último reabierto no cuentan', () => {
+  const m = (tipo, cantidad, dia) => ({ tipo, cantidad, usuario: 'a', fecha: `2026-11-${dia}T10:00:00.000Z` });
+  const r = armarCentroControl([
+    lote(1, '2027-06-01', { 7: col({ devuelto: 2, movimientos: [m('devuelto-central', 5, 10), m('reabierto', 0, 11), m('devuelto-central', 2, 12)] }) }),
+    lote(2, '2027-06-01', { 9: col({ devuelto: 0, movimientos: [m('devuelto-central', 4, 10), m('reabierto', 0, 11)] }) }),
+    lote(3, '2027-06-01', { 1: col({ movimientos: [m('vencido', 3, 10), m('reabierto', 0, 11), m('vencido', 2, 12)] }) }),
+  ], CONFIG, HOY, null);
+  assert.deepStrictEqual(r.devueltos.porSucursal.map(d => [d.idSucursal, d.unidades, d.movimientos]), [[7, 2, 1], [9, 0, 0], [10, 0, 0]]);
+  assert.strictEqual(r.ranking.find(x => x.idSucursal === 1)?.unidadesVencidas, 2);
+});
+
 test('devueltos: siempre 7, 9 y 10 aunque no tengan lotes', () => {
   const cero = id => ({ idSucursal: id, nombre: `Sucursal ${id}`, unidades: 0, movimientos: 0, ultimaFecha: null });
   for (const lotes of [[], [lote(1, '2027-06-01', { 1: col() })]]) {

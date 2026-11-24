@@ -126,6 +126,13 @@ module.exports = function crearRutasVencimientos(deps) {
     return vistaLote(await store.devolverCentral({ idLote: id, idSucursal, cantidad: enteroPositivo(b.cantidad, 'cantidad'), usuario: ctx.user.usuario }));
   }));
 
+  router.post('/api/vencimientos/lotes/:id/reabrir', api(async req => {
+    const ctx = contexto(req);
+    const b = req.body || {};
+    const idSucursal = sucursalObjetivo(ctx, b.idSucursal, true);
+    return vistaLote(await store.reabrirRegistro({ idLote: idLote(req), idSucursal, usuario: ctx.user.usuario }));
+  }));
+
   const exigirConOferta = (clase, idSucursal) => {
     if (clase === 'oferta' && esSucursalSinOferta(idSucursal)) throw httpError(400, `La sucursal ${idSucursal} no trabaja con ofertas.`);
   };
