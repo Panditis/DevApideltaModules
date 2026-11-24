@@ -425,6 +425,20 @@ test('reabrirRegistro: cerrado por vencido SIGA libera movimientos, conserva ofe
   await store.asignarSistema('vencido', { idLote: otro.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 6, fecha: '2030-01-02', cantidad: 10 }] });
 });
 
+test('reabrirRegistro: reabre un registro con vencidos asignados aunque pendiente > 0', async () => {
+  const { store } = nuevoStore();
+  const lote = await store.altaLote({ ...ALTA, idSucursal: 1, unidades: 10 });
+  const base = { idLote: lote.id, idSucursal: 1, usuario: 'ana' };
+  await store.asignarSistema('oferta', { ...base, movimientos: [{ numeroMovimiento: 5, fecha: '2030-01-01', cantidad: 10 }] });
+  const con = await store.asignarSistema('vencido', { ...base, movimientos: [{ numeroMovimiento: 6, fecha: '2030-01-02', cantidad: 8 }], sinConfirmar: true });
+  assert.strictEqual(pendiente(con.sucursales['1']), 2);
+  const c = (await store.reabrirRegistro(base)).sucursales['1'];
+  assert.deepStrictEqual(c.vencidosSistema, []);
+  assert.strictEqual(c.movimientos.at(-2).tipo, 'vencido-sistema-quitada');
+  const otro = await store.altaLote({ ...ALTA, vencimiento: '2031-01-01', idSucursal: 1, unidades: 10 });
+  await store.asignarSistema('vencido', { idLote: otro.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 6, fecha: '2030-01-02', cantidad: 8 }], sinConfirmar: true });
+});
+
 test('reabrirRegistro: cerrado por vendido vuelve a pendiente', async () => {
   const { store } = nuevoStore();
   const lote = await store.altaLote({ ...ALTA, idSucursal: 1, unidades: 10 });
