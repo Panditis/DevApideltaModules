@@ -150,7 +150,7 @@ test('config guardada vieja (solo umbrales) → defaults de cruce, diasAviso = r
 });
 
 test('marcarAsignados: busca en los arrays ofertasSistema del mismo producto y sucursal', () => {
-  const { marcarAsignados } = require('../lib/vencimientos_siga');
+  const { marcarAsignados, consultarDescripcionesTipos } = require('../lib/vencimientos_siga');
   const lotes = [
     { id: 'a', idProducto: 10, sucursales: { 1: { ofertasSistema: [{ numeroMovimiento: 1 }, { numeroMovimiento: 2 }] } } },
     { id: 'b', idProducto: 10, sucursales: { 1: { ofertasSistema: [{ numeroMovimiento: 3 }] }, 2: { ofertasSistema: [{ numeroMovimiento: 4 }] } } },
@@ -241,4 +241,50 @@ test('consultarMovimientosClase sucursal sin oferta: vencido lee tipoNoVendido c
   assert.strictEqual(consultas, 1);
   await consultarMovimientosClase(getPool, { clase: 'vencido', idSucursal: 3, config, hoy: HOY });
   assert.strictEqual(inputs.tipoMovimientoSql, 'OFERTAVENCIDO');
+});
+
+test('consultarDescripcionesTipos: Descripcion trimeada, vacía/inexistente/falla -> código, caché por TTL', async () => {
+  const { consultarDescripcionesTipos: desc } = require('../lib/vencimientos_siga');
+  let consultas = 0; let inputs = {};
+  const filas = [{ IdTipoMovimiento: 'TIPO DESC A ', Descripcion: ' Oferta no vendida ' }, { IdTipoMovimiento: 'TIPO DESC B', Descripcion: '' }];
+  const getPool = async () => ({ request() { const r = { input(k, v) { inputs[k] = v; return r; }, async query(q) { consultas++; assert.match(q, /FROM TiposMovimientos/); return { recordset: filas }; } }; return r; } });
+  const r = await desc(getPool, [' tipo  desc a', 'TIPO DESC B', 'TIPO DESC C'], 1000);
+  assert.deepStrictEqual(r, { 'TIPO DESC A': 'Oferta no vendida', 'TIPO DESC B': 'TIPO DESC B', 'TIPO DESC C': 'TIPO DESC C' });
+  assert.ok(Object.keys(inputs).every(k => /^tipoDescripcion\d+$/.test(k)), 'params con nombre largo');
+  await desc(getPool, ['TIPO DESC A'], 2000);
+  assert.strictEqual(consultas, 1, 'acierto cacheado: no vuelve a SIGA');
+  const cae = async () => { throw new Error('SIGA caído'); };
+  assert.deepStrictEqual(await desc(cae, ['TIPO DESC Z']), { 'TIPO DESC Z': 'TIPO DESC Z' }, 'falla -> código, no lanza');
+});
+
+test('consultarDescripcionesTipos: tope, stale-while-refresh, fallo y vacío cacheados corto', async () => {
+  const { consultarDescripcionesTipos: desc } = require('../lib/vencimientos_siga');
+  const MIN = 60 * 1000; const T0 = 5e12;
+  let consultas = 0; let modo = 'ok';
+  const getPool = async () => ({ request() { const r = { input() { return r; }, async query() {
+    consultas++;
+    if (modo === 'colgar') return new Promise(() => {});
+    if (modo === 'falla') throw new Error('SIGA caído');
+    return { recordset: [{ IdTipoMovimiento: 'SW A', Descripcion: 'Nombre A' }, { IdTipoMovimiento: 'SW VACIO', Descripcion: ' ' }] };
+  } }; return r; } });
+  const restaurar = (o => { console.error = () => {}; return () => { console.error = o; }; })(console.error);
+  try {
+    assert.deepStrictEqual(await desc(getPool, ['SW A', 'SW VACIO'], T0), { 'SW A': 'Nombre A', 'SW VACIO': 'SW VACIO' });
+    await desc(getPool, ['SW VACIO'], T0 + 30 * 1000);
+    assert.strictEqual(consultas, 1, 'vacío cacheado dentro del TTL corto');
+    // TTL vencido + SIGA colgado: responde en el tope con el valor viejo (stale).
+    modo = 'colgar';
+    const t = Date.now();
+    assert.deepStrictEqual(await desc(getPool, ['SW A'], T0 + 11 * MIN, 20), { 'SW A': 'Nombre A' });
+    assert.ok(Date.now() - t < 500, 'no espera más que el tope');
+    assert.strictEqual(consultas, 2);
+    // Ventana corta vencida + falla: conserva stale y no reintenta dentro de la ventana.
+    modo = 'falla';
+    assert.deepStrictEqual(await desc(getPool, ['SW A'], T0 + 13 * MIN), { 'SW A': 'Nombre A' });
+    assert.deepStrictEqual(await desc(getPool, ['SW A'], T0 + 13 * MIN + 30 * 1000), { 'SW A': 'Nombre A' });
+    assert.strictEqual(consultas, 3, 'fallo cacheado corto');
+    modo = 'ok';
+    await desc(getPool, ['SW A'], T0 + 15 * MIN);
+    assert.strictEqual(consultas, 4, 'pasada la ventana corta, reintenta');
+  } finally { restaurar(); }
 });

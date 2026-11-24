@@ -18,12 +18,16 @@ const USUARIOS = {
   ficticia: { id: 5, usuario: 'ficticia', esAdmin: false, idSucursal: 6 },
 };
 
+// TiposMovimientos de SIGA (las descripciones reales); la consulta no pisa sql.query.
+const TIPOS_SIGA = [{ IdTipoMovimiento: 'OFERTA VENCIDO', Descripcion: 'Oferta no vendida' }, { IdTipoMovimiento: 'PARA OFERTA ', Descripcion: 'PARA OFERTA' }, { IdTipoMovimiento: 'VENCIDO', Descripcion: '  ' }];
+const TIPOS_DESCRIPCION = { 'PARA OFERTA': 'PARA OFERTA', 'OFERTA VENCIDO': 'Oferta no vendida', VENCIDO: 'VENCIDO' };
+
 function armar({ filas = [], falla = false, tienePermiso } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'venc-rutas-'));
   const store = crearStore({ rutaDatos: path.join(dir, 'v.json'), rutaConfig: path.join(dir, 'c.json') });
   const sql = { query: null, inputs: {} };
   const getPool = async () => ({ request() {
-    const r = { input(k, v) { sql.inputs[k] = v; return r; }, async query(q) { sql.query = q; if (falla) throw new Error("SIGA caído"); return { recordset: filas }; } };
+    const r = { input(k, v) { sql.inputs[k] = v; return r; }, async query(q) { if (/FROM TiposMovimientos/.test(q)) return { recordset: TIPOS_SIGA }; sql.query = q; if (falla) throw new Error("SIGA caído"); return { recordset: filas }; } };
     return r;
   } });
   const app = express();
@@ -103,7 +107,7 @@ test('DELETE y PUT config solo admin', async () => {
     const ok = await a.pedir('admin', 'PUT', '/api/vencimientos/config', { umbrales: { rojo: 5, amarillo: 10 } });
     assert.deepStrictEqual(ok.body.umbrales, { rojo: 5, amarillo: 10 });
     assert.strictEqual(ok.body.diasAviso, 5, "diasAviso sigue al rojo");
-    assert.deepStrictEqual((await a.pedir('ana', 'GET', '/api/vencimientos/config')).body, ok.body);
+    assert.deepStrictEqual((await a.pedir('ana', 'GET', '/api/vencimientos/config')).body, { ...ok.body, tiposDescripcion: TIPOS_DESCRIPCION }, 'GET config suma tiposDescripcion (Descripcion vacía cae al código)');
   } finally { a.cerrar(); }
 });
 
@@ -261,7 +265,8 @@ test('config de cruce: defaults, PUT admin valida, diasAviso sigue al rojo', asy
   const a = armar();
   try {
     const d = (await a.pedir('ana', 'GET', '/api/vencimientos/config')).body;
-    assert.deepStrictEqual(d, { umbrales: { rojo: 15, amarillo: 45 }, tipoOferta: 'PARA OFERTA', tipoNoVendido: 'VENCIDO', depositoMovimientos: 1, margenDias: 7, diasMaxOferta: 10, tipoOfertaVencida: 'OFERTA VENCIDO', diasMaxVencido: 10, diasAntesVencimientoOferta: 3, diasAviso: 15 });
+    assert.deepStrictEqual(d, { umbrales: { rojo: 15, amarillo: 45 }, tipoOferta: 'PARA OFERTA', tipoNoVendido: 'VENCIDO', depositoMovimientos: 1, margenDias: 7, diasMaxOferta: 10, tipoOfertaVencida: 'OFERTA VENCIDO', diasMaxVencido: 10, diasAntesVencimientoOferta: 3, diasAviso: 15, tiposDescripcion: TIPOS_DESCRIPCION });
+    assert.deepStrictEqual((await a.pedir('ana', 'GET', '/api/vencimientos/lotes')).body.tiposDescripcion, TIPOS_DESCRIPCION, '/lotes también lleva tiposDescripcion');
     assert.strictEqual((await a.pedir('ana', 'PUT', '/api/vencimientos/config', { diasAviso: 3 })).status, 403);
     for (const malo of [{ diasAviso: -1 }, { depositoMovimientos: 0 }, { tipoOferta: '  ' }, { tipoNoVendido: 'x'.repeat(51) }, {}]) {
       assert.strictEqual((await a.pedir('admin', 'PUT', '/api/vencimientos/config', malo)).status, 400, JSON.stringify(malo));
@@ -368,6 +373,7 @@ test('movimientos-oferta: sucursal propia, parámetros, fecha límite, orden y a
     assert.strictEqual(a.sql.inputs.desde, esperado);
     const p = await a.pedir('ana', 'POST', `/api/vencimientos/lotes/${lote.id}/oferta`, { numeroMovimiento: 9, confirmacion: 'ok' });
     assert.strictEqual(p.status, 200);
+    assert.strictEqual(r.body.tipoDescripcion, 'PARA OFERTA');
     const r2 = await a.pedir('ana', 'GET', '/api/vencimientos/movimientos-oferta?idProducto=10');
     assert.deepStrictEqual(r2.body.movimientos[0].asignadoA, { idLote: lote.id, idSucursal: 1 });
     assert.strictEqual(r2.body.movimientos[1].asignadoA, null);

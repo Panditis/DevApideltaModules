@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const { semaforo, diasParaVencer, pendiente, estadoSucursal, ofertaEstado, vencidoEstado, baseVencido, vistaLote, SUCURSALES_SIN_OFERTA, esSucursalSinOferta, validarFecha, hoyLocal } = require('../lib/vencimientos');
 const { esSucursalReal } = require('../lib/sucursales_no_reales');
-const { cruzarLote, consultarMovimientos, consultarMovimientosClase, marcarAsignados } = require('../lib/vencimientos_siga');
+const { cruzarLote, consultarMovimientos, consultarMovimientosClase, marcarAsignados, normalizarTipo, consultarDescripcionesTipos } = require('../lib/vencimientos_siga');
 const { consultarVentas, calcularVentas } = require('../lib/vencimientos_ventas');
 const { armarCentroControl, sinLoteDeSucursal } = require('../lib/vencimientos_centro');
 const CACHE_SIN_LOTE_MS = 60 * 1000;
@@ -30,7 +30,7 @@ function enteroPositivo(valor, campo) {
 }
 
 module.exports = function crearRutasVencimientos(deps) {
-  const { store, idSucursalDe, actualizarUsuario, getPool, tienePermiso = () => false, sucursalesSiga } = deps;
+  const { store, idSucursalDe, actualizarUsuario, getPool, tienePermiso = () => false, sucursalesSiga, topeDescripcionesMs } = deps;
   // Sin sucursalesSiga inyectado (tests), las sucursales salen de las columnas de los lotes.
   const listarSucursales = async () => sucursalesSiga ? sucursalesSiga()
     : [...new Set((await store.listarLotes()).flatMap(l => Object.keys(l.sucursales).map(Number)))].map(id => ({ id }));
@@ -74,7 +74,9 @@ module.exports = function crearRutasVencimientos(deps) {
 
   router.get('/api/vencimientos/lotes', api(async req => {
     const ctx = contexto(req);
-    const [lotes, { umbrales }] = await Promise.all([store.listarLotes(), store.leerConfig()]);
+    const [lotes, config] = await Promise.all([store.listarLotes(), store.leerConfig()]);
+    const { umbrales } = config;
+    const tiposDescripcion = await consultarDescripcionesTipos(getPool, [config.tipoOferta, config.tipoNoVendido, config.tipoOfertaVencida], undefined, topeDescripcionesMs);
     const hoy = hoyLocal();
     const columnas = new Set();
     const filas = lotes.map(l => {
@@ -88,7 +90,7 @@ module.exports = function crearRutasVencimientos(deps) {
       return { id: l.id, idProducto: l.idProducto, nombre: l.nombre || null, codigo: l.codigo || null, vencimiento: l.vencimiento,
         creado: l.creado, dias: diasParaVencer(l.vencimiento, hoy), semaforo: semaforo(l.vencimiento, hoy, umbrales), totalUnidades, sucursales };
     }).sort((a, b) => a.vencimiento.localeCompare(b.vencimiento));
-    return { lotes: filas, sucursales: [...columnas].sort((a, b) => a - b), umbrales, usuario: { idSucursal: ctx.idSucursal, esAdmin: ctx.esAdmin, sinOferta: esSucursalSinOferta(ctx.idSucursal) }, sucursalesSinOferta: [...SUCURSALES_SIN_OFERTA] };
+    return { lotes: filas, sucursales: [...columnas].sort((a, b) => a - b), umbrales, usuario: { idSucursal: ctx.idSucursal, esAdmin: ctx.esAdmin, sinOferta: esSucursalSinOferta(ctx.idSucursal) }, sucursalesSinOferta: [...SUCURSALES_SIN_OFERTA], tiposDescripcion, tipos: { oferta: config.tipoOferta, noVendido: config.tipoNoVendido, ofertaVencida: config.tipoOfertaVencida } };
   }));
 
   router.post('/api/vencimientos/lotes', api(async req => {
@@ -136,11 +138,17 @@ module.exports = function crearRutasVencimientos(deps) {
   const exigirConOferta = (clase, idSucursal) => {
     if (clase === 'oferta' && esSucursalSinOferta(idSucursal)) throw httpError(400, `La sucursal ${idSucursal} no trabaja con ofertas.`);
   };
-  const nombreClase = (clase, idSucursal) => (clase === 'vencido' && esSucursalSinOferta(idSucursal) ? 'VENCIDO' : CLASES[clase].nombre);
+  // Tipo SIGA configurado de la clase (misma regla que consultarMovimientosClase) y su Descripcion legible.
+  const tipoClase = (clase, idSucursal, config) => (clase === 'oferta' ? config.tipoOferta
+    : esSucursalSinOferta(idSucursal) ? config.tipoNoVendido : config.tipoOfertaVencida);
+  const descripcionClase = async (clase, idSucursal, config) => {
+    const tipo = normalizarTipo(tipoClase(clase, idSucursal, config));
+    return (await consultarDescripcionesTipos(getPool, [tipo], undefined, topeDescripcionesMs))[tipo] || tipo;
+  };
 
   // Movimientos de SIGA (solo lectura) de un producto en la sucursal efectiva, por clase:
-  // 'oferta' = PARA OFERTA, 'vencido' = OFERTA VENCIDO. Si SIGA falla: 502 (la UI distingue "no hay" de "falló").
-  const CLASES = { oferta: { dias: 'diasMaxOferta', nombre: 'PARA OFERTA' }, vencido: { dias: 'diasMaxVencido', nombre: 'OFERTA VENCIDO' } };
+  // 'oferta' = config.tipoOferta, 'vencido' = tipoOfertaVencida (sin oferta: tipoNoVendido). Si SIGA falla: 502 (la UI distingue "no hay" de "falló").
+  const CLASES = { oferta: { dias: 'diasMaxOferta' }, vencido: { dias: 'diasMaxVencido' } };
   const leerMovimientosSiga = async (clase, idProducto, idSucursal) => {
     const config = await store.leerConfig();
     try {
@@ -167,7 +175,7 @@ module.exports = function crearRutasVencimientos(deps) {
       exigirConOferta(clase, idSucursal);
       const idProducto = enteroPositivo(req.query.idProducto, 'idProducto');
       const [{ config, movimientos }, lotes] = await Promise.all([leerMovimientosSiga(clase, idProducto, idSucursal), store.listarLotes()]);
-      return { idSucursal, diasMax: config[dias], movimientos: marcarAsignados(movimientos, lotes, idProducto, idSucursal, clase) };
+      return { idSucursal, diasMax: config[dias], tipoDescripcion: await descripcionClase(clase, idSucursal, config), movimientos: marcarAsignados(movimientos, lotes, idProducto, idSucursal, clase) };
     }));
 
     router.post(`/api/vencimientos/lotes/:id/${clase}`, api(async req => {
@@ -184,12 +192,10 @@ module.exports = function crearRutasVencimientos(deps) {
       const lote = (await store.listarLotes()).find(l => l.id === id);
       if (!lote) throw httpError(404, 'Lote inexistente');
       if (!lote.sucursales[idSucursal]) throw httpError(404, `La sucursal ${idSucursal} no tiene unidades en este lote`);
-      const { movimientos } = await leerMovimientosSiga(clase, lote.idProducto, idSucursal);
-      const elegidos = numeros.map(n => {
-        const m = movimientos.find(x => x.numeroMovimiento === n);
-        if (!m) throw httpError(400, `El movimiento ${n} no es un ${nombreClase(clase, idSucursal)} de este producto en la sucursal dentro de la ventana.`);
-        return m;
-      });
+      const { config, movimientos } = await leerMovimientosSiga(clase, lote.idProducto, idSucursal);
+      const faltante = numeros.find(n => !movimientos.some(x => x.numeroMovimiento === n));
+      if (faltante !== undefined) throw httpError(400, `El movimiento ${faltante} no es un ${await descripcionClase(clase, idSucursal, config)} de este producto en la sucursal dentro de la ventana.`);
+      const elegidos = numeros.map(n => movimientos.find(x => x.numeroMovimiento === n));
       // El store vuelve a chequear asignaciones dentro de la cola (409 si alguno es de otro registro; nada se guarda).
       return vistaLote(await store.asignarSistema(clase, { idLote: id, idSucursal, movimientos: elegidos, confirmacion: b.confirmacion, usuario: ctx.user.usuario }));
     }));
@@ -298,7 +304,7 @@ module.exports = function crearRutasVencimientos(deps) {
       throw httpError(502, 'No se pudieron leer los movimientos de SIGA');
     }
     const m = movimientos.find(x => x.numeroMovimiento === numeroMovimiento);
-    if (!m) throw httpError(400, `El movimiento ${numeroMovimiento} no es un ${nombreClase(b.clase, idSucursal)} de este producto en la sucursal dentro de la ventana.`);
+    if (!m) throw httpError(400, `El movimiento ${numeroMovimiento} no es un ${await descripcionClase(b.clase, idSucursal, config)} de este producto en la sucursal dentro de la ventana.`);
     if (!esOferta && !Number.isSafeInteger(m.cantidad)) throw httpError(400, 'La cantidad del movimiento no es un número entero');
     const vencimiento = vencPedido || String(m.fecha).slice(0, 10);
     // El store chequea asignado/duplicado dentro de la cola (409) y hace alta + asignación en un solo paso.
@@ -336,7 +342,12 @@ module.exports = function crearRutasVencimientos(deps) {
     return { ok: true, idSucursal };
   }));
 
-  router.get('/api/vencimientos/config', api(async req => { contexto(req); return store.leerConfig(); }));
+  router.get('/api/vencimientos/config', api(async req => {
+    contexto(req);
+    const config = await store.leerConfig();
+    const tiposDescripcion = await consultarDescripcionesTipos(getPool, [config.tipoOferta, config.tipoNoVendido, config.tipoOfertaVencida], undefined, topeDescripcionesMs);
+    return { ...config, tiposDescripcion };
+  }));
 
   router.put('/api/vencimientos/config', api(async req => {
     soloAdmin(contexto(req));

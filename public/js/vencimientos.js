@@ -7,11 +7,11 @@ const fmtFecha = iso => { const [y, m, d] = String(iso).split('-'); return d ? `
 const fmtFechaHora = iso => { const t = new Date(iso); return isNaN(t) ? String(iso) : t.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }); };
 
 const SEMAFORO = { rojo: 'Rojo', amarillo: 'Amarillo', verde: 'Verde' };
-const TIPO_MOV = { alta: 'Alta', correccion: 'Corrección', oferta: 'Oferta', vendido: 'Vendido', vencido: 'Vencido', 'oferta-sistema': 'A oferta', 'oferta-sistema-quitada': 'Quitado de oferta', 'oferta-confirmacion': 'Cantidades confirmadas', 'vencido-sistema': 'A vencido', 'vencido-sistema-quitada': 'Quitado de vencido', 'devuelto-central': 'Devuelto a Central' };
+const TIPO_MOV = { alta: 'Alta', correccion: 'Corrección', oferta: 'Oferta', vendido: 'Vendido', vencido: 'Vencido', 'oferta-sistema': 'A oferta', 'oferta-sistema-quitada': 'Quitado de oferta', 'oferta-confirmacion': 'Cantidades confirmadas', 'vencido-sistema': 'A vencido', 'vencido-sistema-quitada': 'Quitado de vencido', 'devuelto-central': 'Devuelto a Central', reabierto: 'Reabierto' };
 // Dos escalones con el mismo flujo: oferta (base = cargadas) y vencido (base = total en oferta).
 const CLASES = {
-  oferta: { sis: 'ofertasSistema', est: 'ofertaEstado', ruta: 'oferta', mov: 'movimientos-oferta', titulo: 'Pasar a oferta', hecho: 'Movimientos asignados a oferta', cmpAttr: 'data-cmp', vacio: d => `Sin movimientos PARA OFERTA en los últimos ${d} días. Hacelo primero en SIGA.` },
-  vencido: { sis: 'vencidosSistema', est: 'vencidoEstado', ruta: 'vencido', mov: 'movimientos-vencido', titulo: 'Vencido', hecho: 'Movimientos asignados a vencido', cmpAttr: 'data-cmpv', vacio: d => `Sin movimientos ${esSinOferta() ? '' : 'OFERTA '}VENCIDO en los últimos ${d} días. Hacelo primero en SIGA.` },
+  oferta: { sis: 'ofertasSistema', est: 'ofertaEstado', ruta: 'oferta', mov: 'movimientos-oferta', titulo: 'Pasar a oferta', hecho: 'Movimientos asignados a oferta', cmpAttr: 'data-cmp', vacio: (d, t) => `Sin movimientos '${t}' en los últimos ${d} días. Hacelo primero en SIGA.` },
+  vencido: { sis: 'vencidosSistema', est: 'vencidoEstado', ruta: 'vencido', mov: 'movimientos-vencido', titulo: 'Vencido', hecho: 'Movimientos asignados a vencido', cmpAttr: 'data-cmpv', vacio: (d, t) => `Sin movimientos '${t}' en los últimos ${d} días. Hacelo primero en SIGA.` },
 };
 const MIN_BUSQUEDA = 2;
 const DEBOUNCE_MS = 300;
@@ -697,9 +697,9 @@ async function cargarOferta() {
     const movs = Array.isArray(r.movimientos) ? r.movimientos : [];
     estado.ofMovs = movs;
     estado.ofSel = new Set([...estado.ofSel].filter(n => movs.some(m => String(m.numeroMovimiento) === n && !m.asignadoA)));
-    if (k === 'vencido') { $('ofInfo').textContent = `Movimientos ${esSinOferta() ? '' : 'OFERTA '}VENCIDO de tu sucursal en los últimos ${fmtNum(r.diasMax)} días`; $('ofInfo').hidden = false; }
+    if (k === 'vencido') { $('ofInfo').textContent = `Movimientos '${r.tipoDescripcion || nombreTipoVencido()}' de tu sucursal en los últimos ${fmtNum(r.diasMax)} días`; $('ofInfo').hidden = false; }
     actualizarResumenOferta();
-    if (!movs.length) { $('ofCuerpo').innerHTML = `<div class="msg-vacio">${esc(CLASES[k].vacio(fmtNum(r.diasMax)))}</div>`; return; }
+    if (!movs.length) { $('ofCuerpo').innerHTML = `<div class="msg-vacio">${esc(CLASES[k].vacio(fmtNum(r.diasMax), r.tipoDescripcion || (k === 'vencido' ? nombreTipoVencido() : nombreTipoOferta())))}</div>`; return; }
     $('ofCuerpo').innerHTML = `<table><thead><tr><th><span class="sr-only">Seleccionar</span></th><th>Mov. N°</th><th>Fecha</th><th class="num">Cantidad (sistema)</th><th>Estado</th><th></th></tr></thead><tbody>${movs.map(m => {
       const n = esc(m.numeroMovimiento), aqui = !!m.asignadoA && m.asignadoA.idLote === lote.id, otro = !!m.asignadoA && !aqui;
       const sit = aqui ? '<span class="pill pill--amarillo">Asignado aquí</span>' : otro ? '<span class="text-xs text-gris">Asignado a otro registro</span>' : '';
