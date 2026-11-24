@@ -208,13 +208,29 @@ test('listadoProduccion: tipoProduccion (receta por defecto | envasado) y el cos
     { productoId: 'p-g', plu: '6319', nombre: 'Granola', costoUnidad: 1000 },
     { productoId: 'p-m', plu: '9001', nombre: 'Miel 500', costoUnidad: 1580, tipoProduccion: 'envasado', componentesCosto: lineas, familia: 'Miel', variedad: 'Pradera' },
   ], vigentes: new Map(), mayoristasDe: md, costeo: {}, cfg: CFG });
-  assert.deepStrictEqual(filas.map(f => [f.plu, f.tipoProduccion, f.familia, f.variedad]), [['6319', 'receta', undefined, undefined], ['9001', 'envasado', 'Miel', 'Pradera']]);
+  assert.deepStrictEqual(filas.map(f => [f.plu, f.tipoProduccion, f.familia, f.variedad]), [['6319', 'receta', undefined, null], ['9001', 'envasado', 'Miel', 'Pradera']]);
+  assert.strictEqual(L.filaPublica(filas[1]).variedadDe, undefined); // envasado no lleva variedadDe
   assert.deepStrictEqual([L.filaPublica(filas[1]).familia, L.filaPublica(filas[1]).variedad], ['Miel', 'Pradera']); // agrupan el listado: van sin permiso
   assert.strictEqual(filas[0].componentesCosto, undefined);
   assert.deepStrictEqual(filas[1].componentesCosto, lineas);
   assert.strictEqual(L.filaPublica(filas[1]).componentesCosto, undefined); // estructura de costos: sólo con precios-config
   assert.strictEqual(L.filaPublica(filas[1]).tipoProduccion, 'envasado');
   assert.deepStrictEqual(L.filaPublica(filas[1], true).componentesCosto, lineas);
+});
+
+test('listadoProduccion: productoNombre, recetaId, variedad y variedadDe viajan públicos (variedad con base, base, sin receta)', () => {
+  const producto = { nombre: 'Granola', recetas: { b: { nombre: 'Clásica' }, v: { nombre: 'Con miel', varianteDe: 'b' } },
+    presentaciones: { 1: { recetaId: 'v' }, 2: { recetaId: 'b' }, 3: {} } };
+  assert.deepStrictEqual(L.variedadDeReceta(producto, '1'), { recetaId: 'v', variedad: 'Con miel', variedadDe: 'Clásica' });
+  assert.deepStrictEqual(L.variedadDeReceta(producto, '2'), { recetaId: 'b', variedad: 'Clásica', variedadDe: null });
+  assert.deepStrictEqual(L.variedadDeReceta(producto, '3'), { recetaId: null, variedad: null, variedadDe: null });
+  const md = L.crearMayoristasDe({ vinculos: [], vigentes: new Map() });
+  const filas = L.listadoProduccion({ presentaciones: [
+    { productoId: 'p', plu: '6319', nombre: 'A', costoUnidad: 1, productoNombre: 'Granola', ...L.variedadDeReceta(producto, '1') },
+    { productoId: 'm', plu: '9001', nombre: 'B', costoUnidad: 1, productoNombre: 'Pradera', tipoProduccion: 'envasado', familia: 'Miel', variedad: 'Pradera' },
+  ], vigentes: new Map(), mayoristasDe: md, costeo: {}, cfg: CFG }).map(f => L.filaPublica(f));
+  assert.deepStrictEqual(filas.map(f => [f.productoNombre, f.recetaId, f.variedad, f.variedadDe, f.familia]),
+    [['Granola', 'v', 'Con miel', 'Clásica', undefined], ['Pradera', undefined, 'Pradera', undefined, 'Miel']]);
 });
 
 // ── Decisión y export ────────────────────────────────────────────────────────

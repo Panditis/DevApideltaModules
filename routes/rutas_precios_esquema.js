@@ -40,9 +40,10 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     const costeados = costearTodos({ productos: datos.productos, costos, costeo, familias: datos.familias });
     return Object.entries(costeados).flatMap(([productoId, c]) => Object.entries(c.presentaciones || {})
       .map(([plu, p]) => ({ productoId, plu, nombre: p.nombre || c.nombre, costoUnidad: p.costoUnidad, aRevisar: p.revisar,
-        margenExtra: datos.productos[productoId].margenEspecial || null,
+        margenExtra: datos.productos[productoId].margenEspecial || null, productoNombre: datos.productos[productoId].nombre || c.nombre || '',
         ...(c.tipo === 'envasado' ? { tipoProduccion: 'envasado', componentesCosto: p.componentes, familia: datos.productos[productoId].familia || '', variedad: c.nombre }
-          : { componentesCosto: [...p.materiasPrimas, ...p.componentes.filter(l => l.rol === 'insumo' || l.rol === 'mo')] }) })));
+          : { componentesCosto: [...p.materiasPrimas, ...p.componentes.filter(l => l.rol === 'insumo' || l.rol === 'mo')],
+            ...L.variedadDeReceta(datos.productos[productoId], plu) }) })));
   }
 
   // ?tipo= de Configuración (switch Reventa | Fraccionado, spec 2026-10-21 §2.3): vacío/almacen = la raíz (Reventa y
