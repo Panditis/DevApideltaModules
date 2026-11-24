@@ -220,19 +220,33 @@ function lotesSinOferta() {
 const loteAlerta = l => lotesSinOferta().some(x => x.id === l.id);
 
 function renderAvisos() {
-  const banda = $('avisosBanda');
+  const cont = $('avisosBanda');
   const avisos = lotesSinOferta();
-  if (!avisos.length) { banda.hidden = true; banda.innerHTML = ''; return; }
-  const chips = avisos.map(l => `<button type="button" class="aviso-chip${estado.filtroLote === l.id ? ' on' : ''}" data-aviso="${esc(l.id)}" aria-pressed="${estado.filtroLote === l.id}" title="Vence ${esc(fmtFecha(l.vencimiento))}: falta pasar a oferta">${esc(l.nombre || l.idProducto)}</button>`).join(' ');
+  if (!avisos.length) { cont.hidden = true; cont.innerHTML = ''; return; }
   const urgente = avisos.some(l => l.semaforo === 'rojo' || l.dias < 0);
-  banda.className = `banda banda--${urgente ? 'rojo' : 'amarillo'}`;
-  banda.hidden = false;
-  banda.innerHTML = `<span class="banda-ico" aria-hidden="true">⚠</span><div><span class="banda-n">${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}</span> sin pasar a oferta: ${chips}${estado.filtroLote ? ' <button type="button" class="aviso-chip aviso-chip--sec" data-aviso="">Quitar filtro</button>' : ''}</div>`;
+  cont.hidden = false;
+  cont.innerHTML = `<button type="button" id="avisosBtn" class="banda banda--${urgente ? 'rojo' : 'amarillo'}" aria-haspopup="dialog"><span class="banda-ico" aria-hidden="true">⚠</span><span><span class="banda-n">${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}</span> sin pasar a oferta</span></button>${estado.filtroLote ? '<button type="button" class="btn" data-quitar-filtro>Quitar filtro</button>' : ''}`;
+}
+function abrirAvisos() {
+  const avisos = lotesSinOferta().sort((a, b) => a.dias - b.dias);
+  const fila = l => `<tr><td><div class="prod-nom">${nombreProd(l)}</div><span class="plu">PLU ${esc(l.idProducto || '—')}</span></td><td class="whitespace-nowrap">${pillSemaforo(l)}<span class="venc">${esc(fmtFecha(l.vencimiento))}</span>${badgeDias(l)}</td><td class="num">${fmtNum(colDe(l).unidades)}</td><td class="whitespace-nowrap"><button type="button" class="btn btn-prim" data-of="${esc(l.id)}">Pasar a oferta</button> <button type="button" class="btn" data-ver="${esc(l.id)}">Ver en tabla</button></td></tr>`;
+  $('avisosLista').innerHTML = avisos.length
+    ? `<table><thead><tr><th>Producto</th><th>Vence</th><th class="num">Cargado</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${avisos.map(fila).join('')}</tbody></table>`
+    : '<p class="text-sm text-gris">No hay avisos.</p>';
+  abrirModal('mAvisos', 'avisosCerrar');
 }
 $('avisosBanda').addEventListener('click', e => {
-  const b = e.target.closest('[data-aviso]'); if (!b) return;
-  const id = b.dataset.aviso;
-  estado.filtroLote = id && id !== estado.filtroLote ? id : null;
+  if (e.target.closest('#avisosBtn')) return abrirAvisos();
+  if (!e.target.closest('[data-quitar-filtro]')) return;
+  estado.filtroLote = null;
+  renderAvisos(); if (estado.tabActiva === 'mia') renderMisLotes();
+});
+$('avisosLista').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.of !== undefined) { cerrarModal('mAvisos'); return alAccionar(e); }
+  if (b.dataset.ver === undefined) return;
+  cerrarModal('mAvisos');
+  estado.filtroLote = b.dataset.ver;
   renderAvisos(); if (estado.tabActiva === 'mia') renderMisLotes();
 });
 

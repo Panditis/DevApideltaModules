@@ -35,3 +35,15 @@ test('historial: reabrir con botón, endpoint y etapa reiniciada', () => {
   assert.strictEqual(etapaRegistro([...base, { tipo: 'reabierto', t: 3 }]), 'oferta');
   assert.strictEqual(etapaRegistro([{ tipo: 'vendido', t: 1 }, { tipo: 'reabierto', t: 2 }]), 'cargado');
 });
+
+test('avisos sin oferta: botón con modal de lotes, sin chips inline', () => {
+  assert.match(js, /id="avisosBtn" class="banda banda--\$\{urgente \? 'rojo' : 'amarillo'\}" aria-haspopup="dialog"/);
+  assert.match(js, /abrirModal\('mAvisos', 'avisosCerrar'\)/);
+  assert.match(js, /sort\(\(a, b\) => a\.dias - b\.dias\)/);
+  assert.match(js, /data-of="\$\{esc\(l\.id\)\}"/);
+  assert.match(html, /id="mAvisos" class="velo"[\s\S]*aria-modal="true" aria-labelledby="mAvisosT"/);
+  assert.match(html, /id="avisosLista"/);
+  assert.match(html, /id="avisosCerrar"[^>]*data-cerrar/);
+  assert.doesNotMatch(js, /aviso-chip/);
+  assert.doesNotMatch(html, /aviso-chip/);
+});

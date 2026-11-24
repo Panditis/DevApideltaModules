@@ -83,19 +83,12 @@
   tr.alerta td:first-child { box-shadow: inset 2px 0 0 #d29200; }
   tr.alerta.fila--amarillo td:first-child, tr.alerta.fila--rojo td:first-child { box-shadow: inset 5px 0 0 var(--sem, #d29200), inset 8px 0 0 #fff, inset 10px 0 0 #6b4a00; }
   tr.alerta.fila--rojo td:first-child { --sem: #c4314b; }
-  .banda { display: flex; align-items: flex-start; gap: 10px; font-size: 16px; font-weight: 600; line-height: 1.7; padding: 12px 16px; border-radius: 8px; margin-bottom: 12px; border: 1px solid; border-left-width: 6px; }
+  .banda { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; line-height: 1.5; padding: 10px 16px; border-radius: 8px; border: 2px solid; border-left-width: 6px; cursor: pointer; text-align: left; }
+  .banda:focus-visible { outline: 2px solid #242423; outline-offset: 2px; }
   .banda--amarillo { background: #ffeca8; color: #5c3d00; border-color: #d29200; }
   .banda--rojo { background: #fbc9ce; color: #7a1a1f; border-color: #c4314b; }
   .banda-ico { font-size: 22px; line-height: 1.4; }
   .banda-n { font-size: 18px; font-weight: 800; }
-  .aviso-chip { display: inline-block; margin: 0 4px 2px 0; padding: 2px 12px; border-radius: 999px; border: 1.5px solid currentColor; background: #fff; color: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
-  .aviso-chip:hover, .aviso-chip.on { background: currentColor; }
-  .aviso-chip:hover, .aviso-chip.on { color: #fff; }
-  .banda--amarillo .aviso-chip:hover, .banda--amarillo .aviso-chip.on { background: #8a5d00; border-color: #8a5d00; }
-  .banda--rojo .aviso-chip:hover, .banda--rojo .aviso-chip.on { background: #a4262c; border-color: #a4262c; }
-  .aviso-chip--sec { font-weight: 500; }
-  .aviso-chip:focus-visible { outline: 2px solid #242423; outline-offset: 2px; }
-  .banda[hidden] { display: none; }
   .chip { background: none; border: 0; padding: 0 2px; font-size: 13px; color: var(--v-acento); text-decoration: underline; cursor: pointer; }
   .chip:hover, .chip.on { font-weight: 600; }
   .lnk { background: none; border: 0; padding: 0; font-size: 13px; color: var(--v-acento); text-decoration: underline; cursor: pointer; }
@@ -208,7 +201,7 @@
         <span id="umbralesTxt" class="text-xs text-gris ml-auto pb-1" title="Semáforo de vencimiento"></span>
       </div>
       <div id="ventasAviso" class="text-xs text-gris mb-1" role="status"></div>
-      <div id="avisosBanda" class="banda" role="region" aria-label="Avisos de falta de movimiento" hidden></div>
+      <div id="avisosBanda" class="flex flex-wrap items-center gap-2 mb-3" hidden></div>
             <div id="miaMsg"></div>
       <div class="scroll-x"><table id="tablaMia"></table></div>
     </div>
@@ -253,6 +246,15 @@
       <button type="submit" id="accOk" class="btn btn-prim">Guardar</button>
     </div>
   </form>
+</div>
+
+<!-- Modal: lotes sin pasar a oferta -->
+<div id="mAvisos" class="velo" hidden>
+  <div class="modal fade-in" style="max-width:720px" role="dialog" aria-modal="true" aria-labelledby="mAvisosT">
+    <h2 id="mAvisosT" class="font-bold text-lg mb-2">Sin pasar a oferta</h2>
+    <div id="avisosLista" class="scroll-x" style="max-height:60vh;overflow-y:auto"></div>
+    <div class="flex justify-end gap-2 mt-3"><button type="button" id="avisosCerrar" class="btn" data-cerrar>Cerrar</button></div>
+  </div>
 </div>
 
 <!-- Modal: pasar a oferta (movimientos PARA OFERTA de SIGA) -->
