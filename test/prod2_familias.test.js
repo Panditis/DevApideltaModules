@@ -33,9 +33,9 @@ test('validarFamilia rechaza formato, SIGA inexistente y PLU de v2', () => {
 test('costoFamilia: base de fuentes o manual; envasado guardado no suma', () => {
   const fam = { ...validarFamilia(FAM()), costosEnvasado: { minorista: [{ concepto: 'Luz', importe: 150 }], mayorista: [] } };
   const de = { 900: { costo: 1000, fuente: 'fraccionado' } };
-  assert.deepStrictEqual(costoFamilia(fam, p => de[p]), { costoBaseKg: 1000, fuenteBase: 'fraccionado', costoKg: 1000, costoKgMayorista: 1000, faltantes: [] });
-  assert.deepStrictEqual(costoFamilia({ ...fam, costoBaseManual: 800 }, () => null), { costoBaseKg: 800, fuenteBase: 'manual', costoKg: 800, costoKgMayorista: 800, faltantes: [] });
-  assert.deepStrictEqual(costoFamilia(fam, () => null), { costoBaseKg: null, fuenteBase: null, costoKg: null, costoKgMayorista: null, faltantes: ['900'] });
+  assert.deepStrictEqual(costoFamilia(fam, p => de[p]), { costoBaseKg: 1000, fuenteBase: 'fraccionado', costoKg: 1000, faltantes: [] });
+  assert.deepStrictEqual(costoFamilia({ ...fam, costoBaseManual: 800 }, () => null), { costoBaseKg: 800, fuenteBase: 'manual', costoKg: 800, faltantes: [] });
+  assert.deepStrictEqual(costoFamilia(fam, () => null), { costoBaseKg: null, fuenteBase: null, costoKg: null, faltantes: ['900'] });
   const c = costoCodigo({ kgMP: 0.5, insumos: [{ plu: '301', cantidad: 1 }] }, { costoKgReceta: 1150, costoDe: () => 120 });
   assert.equal(c.costo, 695);
 });
@@ -84,7 +84,7 @@ test('familias: CRUD, costeo, 409, borrar con códigos 409, código de familia c
     assert.ok(f.id && f.actualizado);
     const lista = (await t.pedir('GET', '/familias')).body;
     assert.equal(lista[0].costeo.costoKg, 1000); // costosEnvasado del body se ignora
-    assert.equal(lista[0].costeo.costoKgMayorista, 1000);
+    assert.ok(!('costoKgMayorista' in lista[0].costeo));
     assert.ok(!('costosEnvasado' in lista[0]));
     const uno = (await t.pedir('GET', `/familias/${f.id}`)).body;
     assert.deepStrictEqual(uno.fuentes['900'], { costo: 1000, fuente: 'fraccionado', porActualizar: false, nombre: 'N900' });
@@ -105,10 +105,11 @@ test('familias: CRUD, costeo, 409, borrar con códigos 409, código de familia c
     assert.equal(codigos.length, 1);
     assert.equal(codigos[0].costeo.costo, 520); // 0.5 × 800 + 120
     assert.deepStrictEqual(codigos[0].fuente, { tipo: 'familia', id: f.id, costoKg: 800 });
-    const vari = { plu: '800', tipo: 'mayorista', insumos: [{ plu: '301', cantidad: 1, rol: 'otro' }], variante: { deMinorista: '600', tipo: 'bulto', unidades: 2 } };
+    const vari = { plu: '800', tipo: 'mayorista', insumos: [{ plu: '301', cantidad: 1, rol: 'otro' }], variante: { deMinorista: '600', tipo: 'bulto' } };
     assert.equal((await t.pedir('POST', '/codigos', vari)).status, 200);
     const vb = (await t.pedir('GET', '/codigos/800')).body;
-    assert.equal(vb.costeo.costo, 1720); // 2 kg × 800 + 120 propio; el minorista no entra
+    assert.equal(vb.costeo.costo, 520); // mismo costo que el minorista; el insumo que mandó la variante se descarta
+    assert.deepStrictEqual(vb.insumos, []);
     assert.deepStrictEqual(vb.fuente, { tipo: 'familia', id: f.id, costoKg: 800 });
     await t.pedir('DELETE', `/codigos/800?actualizado=${vb.actualizado}`);
     assert.equal((await t.pedir('DELETE', `/familias/${f.id}?actualizado=${ed.body.actualizado}`)).status, 409);

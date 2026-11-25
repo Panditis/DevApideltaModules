@@ -48,7 +48,7 @@ test('CRUD de recetas con costeo y 409', async () => {
     assert.equal((await t.pedir('GET', '')).body.length, 1);
     const det = await t.pedir('GET', `/${id}`);
     assert.equal(det.body.costeo.costoKg, 5); // 5×10 / 10; costosIndirectos del body se ignora
-    assert.equal(det.body.costeo.costoKgMayorista, 5);
+    assert.ok(!('costoKgMayorista' in det.body.costeo));
     assert.ok(!('costosIndirectos' in t.leer().recetas[0]));
     const ed = await t.pedir('PUT', `/${id}`, { ...RECETA, nombre: 'Otra', actualizado });
     assert.equal(ed.status, 200);

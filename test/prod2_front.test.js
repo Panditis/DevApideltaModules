@@ -188,11 +188,11 @@ const COD = {
   plu: '500', actualizado: 'T1', dueno: { tipo: 'receta', id: 'r1' }, kgMP: 0.5, tipo: 'minorista', margenPct: 12,
   insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }],
 };
-const BULTO = { plu: '800', actualizado: 'T2', tipo: 'mayorista', dueno: COD.dueno, kgMP: null, margenPct: null, insumos: [], variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 } };
+const BULTO = { plu: '800', actualizado: 'T2', tipo: 'mayorista', dueno: COD.dueno, kgMP: null, margenPct: null, insumos: [], variante: { deMinorista: '500', tipo: 'bulto' } };
 
 test('códigos: agrupa variantes bajo su minorista (huérfanas quedan sueltas) sin mutar', () => {
   const { codModelo: M } = cargar();
-  const lista = [BULTO, { ...COD, plu: '700', tipo: 'mayorista' }, COD, { ...BULTO, plu: '900', variante: { deMinorista: '999', tipo: 'pack', unidades: 2 } }];
+  const lista = [BULTO, { ...COD, plu: '700', tipo: 'mayorista' }, COD, { ...BULTO, plu: '900', variante: { deMinorista: '999', tipo: 'pack' } }];
   const copia = JSON.stringify(lista);
   const g = M.agrupar(lista);
   assert.deepStrictEqual(plano(g.map(f => `${f.c.plu}:${f.nivel}`)), ['500:0', '800:1', '700:0', '900:0']);
@@ -219,7 +219,7 @@ test('códigos: payload de alta/edición preserva el margen, no lo expone y usa 
   assert.doesNotMatch(form, /margen/i, 'el formulario no tiene campo de margen');
 });
 
-test('códigos: validaciones de cliente (PLU, kg > 0, cantidades > 0, unidades > 0)', () => {
+test('códigos: validaciones de cliente (PLU, kg > 0, cantidades > 0)', () => {
   const { codModelo: M } = cargar();
   const ok = M.aBorrador(COD);
   assert.deepStrictEqual(plano(M.validar(ok)), []);
@@ -229,24 +229,19 @@ test('códigos: validaciones de cliente (PLU, kg > 0, cantidades > 0, unidades >
   assert.match(M.validar({ ...ok, insumos: [{ plu: '301', cantidad: '0', rol: 'tapa' }] })[0], /cantidad/);
   assert.match(M.validar({ ...ok, insumos: [{ plu: 'x', cantidad: '1', rol: 'tapa' }] })[0], /PLU/);
   assert.deepStrictEqual(plano(M.validar(M.aBorrador(BULTO))), [], 'una variante no pide kg');
-  assert.strictEqual(M.validarVariante({ plu: '800', unidades: '6' }), null);
-  for (const u of ['0.5', '0,5', '1.5', 0.5]) assert.strictEqual(M.validarVariante({ plu: '800', unidades: u }), null, String(u));
-  for (const u of ['0', '-1', '-0,5', '', 'a']) assert.match(M.validarVariante({ plu: '800', unidades: u }), /número mayor a 0/);
-  assert.strictEqual(M.payloadVariante({ plu: '1', tipo: 'pack', unidades: '0,5', deMinorista: '2' }).variante.unidades, 0.5);
-  assert.strictEqual(M.payloadVariante({ plu: '1', tipo: 'pack', unidades: 0.5, deMinorista: '2' }).variante.unidades, 0.5);
+  assert.strictEqual(M.validarVariante({ plu: '800' }), null);
+  assert.strictEqual(M.payloadVariante({ plu: '1', tipo: 'pack', deMinorista: '2' }).variante.unidades, undefined);
   const { ui } = cargar();
   assert.strictEqual(ui.cant(0.5), '0,5');
   assert.strictEqual(ui.cant(12), '12');
-  const form = leer('public/js/prod2_codigos_variantes.js');
-  assert.match(form, /id="p2VarUni"[^>]*inputmode="decimal"/);
-  assert.doesNotMatch(form, /id="p2VarUni"[^>]*min="1"/);
-  assert.match(M.validarVariante({ plu: 'x', unidades: '2' }), /PLU/);
+  assert.doesNotMatch(leer('public/js/prod2_codigos_variantes.js'), /p2VarUni|unidades/i, 'sin campo de unidades');
+  assert.match(M.validarVariante({ plu: 'x' }), /PLU/);
 });
 
 test('bulto/pack: payload de variante y candidatos con "ya cargado" deshabilitado', () => {
   const { codModelo: M } = cargar();
-  assert.deepStrictEqual(plano(M.payloadVariante({ plu: ' 800 ', tipo: 'bulto', unidades: '6', deMinorista: '500' })),
-    { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 }, insumos: [] });
+  assert.deepStrictEqual(plano(M.payloadVariante({ plu: ' 800 ', tipo: 'bulto', deMinorista: '500' })),
+    { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' } });
   const js = leer('public/js/prod2_codigos_variantes.js');
   assert.match(js, /yaCargado/);
   assert.match(js, /Ya cargado/);
@@ -270,12 +265,14 @@ test('vista de códigos: costeo con "Sin costo", variante en kg de receta, tabla
   const { codVista: V } = cargar();
   const costeo = { base: { tipo: 'mp', cantidad: 0.5, costoUnit: 7, importe: 3.5 }, lineas: [{ plu: '301', cantidad: 1, rol: 'envase', costoUnit: null, importe: null }], faltantes: ['301'], costo: null };
   const c = { ...COD, nombre: 'Granola', costeo, fuente: { tipo: 'receta', id: 'r1', costoKg: 7 }, nombres: { 301: 'Frasco' }, fuentes: {} };
-  const v = { ...BULTO, nombre: null, costeo: { ...costeo, base: { tipo: 'mp', cantidad: 0.5, costoUnit: 7, importe: 3.5 } }, fuente: { tipo: 'receta', id: 'r1', costoKg: 7 }, nombres: {}, fuentes: {} };
-  const est = { cargando: false, error: null, lista: [v, c], seleccion: ['500'], expandidos: ['500'], abiertos: [], mensaje: null, sucio: false };
+  const v = { ...BULTO, nombre: null, costeo: { base: { tipo: 'codigoBase', plu: '500', cantidad: 6, costoUnit: 7, importe: 42 }, lineas: [], faltantes: [], costo: 42 }, fuente: { tipo: 'receta', id: 'r1', costoKg: 7 }, nombres: {}, fuentes: {} };
+  const est = { cargando: false, error: null, lista: [v, c], seleccion: ['500'], expandidos: ['500', '800'], abiertos: ['500'], mensaje: null, sucio: false };
   const h = V.html(est);
   assert.match(h, /Sin costo/);
-  assert.match(h, /6 kg de receta · vinculado a 500/);
+  assert.match(h, /vinculado a 500/);
   assert.match(h, /Receta \(kg usados\)/);
+  assert.match(h, /Código base 500/);
+  assert.doesNotMatch(h, /data-cod="editar" data-plu="800"/, 'la variante no se edita');
   assert.match(h, /Frasco/);
   assert.match(h, /scope="col"/);
   assert.match(h, /data-cod-sel="500" checked/);
@@ -423,7 +420,7 @@ const GEN = {
   estado: 'a-revisar', motivos: [{ tipo: 'costo-plu', plu: '123', antes: 100, ahora: 105.2, variacionPct: 5.2 }, { tipo: 'sin-validar' }],
   validado: { fecha: '2026-11-20T10:00:00.000Z', precio: 140 }, actualizado: 'T9',
 };
-const GEN_BULTO = { ...GEN, plu: '800', nombre: 'Granola x6', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 }, conIva: false, margenPct: null, precioVenta: null, precioSiga: null, estado: 'sin-margen', motivos: [], validado: null };
+const GEN_BULTO = { ...GEN, plu: '800', nombre: 'Granola x6', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, conIva: false, margenPct: null, precioVenta: null, precioSiga: null, estado: 'sin-margen', motivos: [], validado: null };
 const GEN_OK = { ...GEN, plu: '900', nombre: 'Avena', dueno: { tipo: 'familia', id: 'f1', nombre: 'Frutos' }, estado: 'ok', motivos: [], precioSiga: 150 };
 
 test('general: motivos legibles, estados y tipos', () => {
@@ -439,7 +436,7 @@ test('general: motivos legibles, estados y tipos', () => {
   assert.deepStrictEqual(['a-revisar', 'sin-margen', 'ok'].map(e => M.estadoInfo(e).texto), ['A revisar', 'Sin margen', 'OK']);
   const pack = { ...GEN_BULTO, variante: { ...GEN_BULTO.variante, tipo: 'pack' } };
   assert.deepStrictEqual([GEN, GEN_BULTO, pack, { ...GEN, tipo: 'mayorista' }].map(M.tipoTexto),
-    ['Minorista', 'bulto · 6 kg · de 500', 'pack · 6 kg · de 500', 'Mayorista exclusivo']);
+    ['Minorista', 'bulto · de 500', 'pack · de 500', 'Mayorista exclusivo']);
   assert.strictEqual(M.tipoClave(GEN_BULTO), 'bulto');
 });
 
@@ -491,7 +488,7 @@ test('general: tabla accesible con aria-sort, margen editable, c/IVA s/IVA, moti
   assert.match(h, /s\/IVA/);
   assert.match(h, /Costo de 123 subió 5,2 % \(de 100 a 105,2\)/);
   assert.match(h, /aria-expanded="true" aria-controls="p2g-det-500"/);
-  assert.match(h, /bulto · 6 kg · de 500/);
+  assert.match(h, /bulto · de 500/);
   assert.match(h, /Receta · Granola/);
   assert.match(h, /Guardado/);
   assert.match(h, /data-gen-validar="800"[^>]*disabled/, 'sin margen no se puede validar');
@@ -672,8 +669,8 @@ test('sin costos de envasado/indirectos: ni markup, ni payload, ni script del co
 test('variantes: agrupar, contador, alternar sin mutar, expandir todo y visibilidad', () => {
   const { codModelo: M } = cargar();
   const min = { ...COD, plu: '500', variante: null, costeo: { costo: 10 } };
-  const v1 = { ...COD, plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 }, costeo: { costo: null } };
-  const v2 = { ...COD, plu: '801', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'pack', unidades: 3 }, costeo: { costo: 5 } };
+  const v1 = { ...COD, plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, costeo: { costo: null } };
+  const v2 = { ...COD, plu: '801', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'pack' }, costeo: { costo: 5 } };
   const lista = [v2, min, v1];
   assert.deepStrictEqual(plano(M.resumenVariantes(lista)), { 500: { total: 2, sinCosto: 1 } });
   assert.strictEqual(M.textoVariantes(2), '2 variantes');
@@ -694,7 +691,7 @@ test('variantes: la vista tiene botón con aria-expanded/aria-controls, contador
   const { codVista: V } = cargar();
   const costeo = { base: { tipo: 'mp', cantidad: 1, costoUnit: 1, importe: 1 }, lineas: [], faltantes: [], costo: 10 };
   const min = { ...COD, plu: '500', variante: null, costeo, nombres: {}, fuentes: {} };
-  const v1 = { ...COD, plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 }, costeo: { ...costeo, costo: null }, nombres: {}, fuentes: {} };
+  const v1 = { ...COD, plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, costeo: { ...costeo, costo: null }, nombres: {}, fuentes: {} };
   const est = { cargando: false, error: null, lista: [min, v1], seleccion: ['800'], expandidos: [], abiertos: [], mensaje: null, sucio: false };
   const cerrado = V.html(est);
   assert.match(cerrado, /data-cod="ver-variantes" data-plu="500" aria-expanded="false" aria-controls="p2-var-800" aria-label="Mostrar bulto y pack de 500"/);

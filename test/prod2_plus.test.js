@@ -17,7 +17,7 @@ test('plusProd2: sin archivo o corrupto → Set vacío', () => {
 
 test('plusProd2: PLU de códigos (incluye variantes) y refresca por mtime', () => {
   const ruta = tmpRuta();
-  fs.writeFileSync(ruta, JSON.stringify({ codigos: [{ plu: 10 }, { plu: '20', variante: { deMinorista: '10', tipo: 'bulto', unidades: 6 } }] }));
+  fs.writeFileSync(ruta, JSON.stringify({ codigos: [{ plu: 10 }, { plu: '20', variante: { deMinorista: '10', tipo: 'bulto' } }] }));
   assert.deepStrictEqual([...plusProd2(ruta)].sort(), ['10', '20']);
   fs.writeFileSync(ruta, JSON.stringify({ codigos: [{ plu: '30' }] }));
   const futuro = new Date(Date.now() + 5000);

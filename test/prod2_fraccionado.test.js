@@ -76,7 +76,7 @@ test('fraccionado máquina: máquina obligatoria y existente en el costeo de Fra
 });
 
 test('fraccionado en variante bulto/pack → 400; sin fraccionado la variante pasa', () => {
-  const v = fraccionado => ({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 }, insumos: [], fraccionado });
+  const v = fraccionado => ({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, insumos: [], fraccionado });
   for (const fr of [maquina(), manual('propios')]) {
     assert.throws(() => validarCodigo(v(fr), { datos: DATOS(), maquinas: [MAQ] }), e => e.status === 400 && /variantes bulto\/pack no llevan fraccionado/.test(e.message));
   }
@@ -237,7 +237,7 @@ test('rutas prod2: alta con máquina inexistente o en variante → 400; con máq
     const malo = await t.pedir('POST', '/api/precios/prod2/codigos', { ...base, fraccionado: maquina(1.5, 'borrada') });
     assert.deepStrictEqual([malo.status, /no existe/.test(malo.body.error)], [400, true]);
     assert.equal((await t.pedir('POST', '/api/precios/prod2/codigos', { ...base, fraccionado: maquina() })).status, 200);
-    const variante = { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 }, insumos: [], fraccionado: manual('propios') };
+    const variante = { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, insumos: [], fraccionado: manual('propios') };
     assert.equal((await t.pedir('POST', '/api/precios/prod2/codigos', variante)).status, 400);
     const c = (await t.pedir('GET', '/api/precios/prod2/codigos/500')).body;
     assert.deepStrictEqual([c.fraccionado, c.costeo.costo, c.fraccionadoCosto.porKg], [maquina(), 105, 110]); // 50 + 55

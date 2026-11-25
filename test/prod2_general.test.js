@@ -32,7 +32,7 @@ async function montar() {
   };
   const receta = await store.guardar('recetas', { nombre: 'Base', rindeKg: 10, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }], insumos: [], costosIndirectos: { manoObra: 2 } }); // costosIndirectos guardado: no suma
   const min = await store.guardar('codigos', { plu: '500', dueno: { tipo: 'receta', id: receta.id }, kgMP: 0.5, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null });
-  const bulto = await store.guardar('codigos', { plu: '800', dueno: { tipo: 'receta', id: receta.id }, kgMP: null, tipo: 'mayorista', insumos: [], margenPct: null, variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 } });
+  const bulto = await store.guardar('codigos', { plu: '800', dueno: { tipo: 'receta', id: receta.id }, kgMP: null, tipo: 'mayorista', insumos: [], margenPct: null, variante: { deMinorista: '500', tipo: 'bulto' } });
   return { pedir, estado, store, receta, min, bulto, cerrar: () => server.close() };
 }
 
@@ -98,12 +98,12 @@ test('validar, a revisar por tolerancia, alertas y config', async () => {
     let g = (await t.pedir('GET', '/general')).body;
     assert.strictEqual(g.codigos[0].estado, 'ok');
     assert.deepStrictEqual(g.codigos[0].dueno, { tipo: 'receta', id: t.receta.id, nombre: 'Base' });
-    assert.deepStrictEqual(g.codigos[1].variante, { deMinorista: '500', tipo: 'bulto', unidades: 6 });
-    assert.strictEqual(g.codigos[1].costo, 30); // 6 kg × 5, sin el minorista
+    assert.deepStrictEqual(g.codigos[1].variante, { deMinorista: '500', tipo: 'bulto' });
+    assert.strictEqual(g.codigos[1].costo, 12.5); // mismo costo que el minorista
     const mb = await t.pedir('PUT', '/codigos/800/margen', { margenPct: 10, actualizado: t.bulto.actualizado });
     const vb = await t.pedir('POST', '/codigos/800/validar', { actualizado: mb.body.actualizado });
-    assert.deepStrictEqual(vb.body.validado.costosPorPlu, { 100: 10 }); // componentes del dueño, no el minorista
-    assert.deepStrictEqual(vb.body.validado.fuentesPorPlu, { 100: 'reventa' });
+    assert.deepStrictEqual(vb.body.validado.costosPorPlu, { 100: 10, 301: 10 }); // componentes del minorista (receta + sus insumos)
+    assert.deepStrictEqual(Object.keys(vb.body.validado.fuentesPorPlu), ['100', '301']);
     g = (await t.pedir('GET', '/general')).body;
     t.estado.costos['100'] = 10.5; // +5 % > 3 %
     g = (await t.pedir('GET', '/general')).body.codigos[0];

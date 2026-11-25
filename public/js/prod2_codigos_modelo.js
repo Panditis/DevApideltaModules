@@ -44,18 +44,15 @@
   // Borrador → cuerpo de POST (sin actualizado) o PUT (con actualizado). El dueño de un alta es el que se pasa ({tipo, id}).
   function aPayload(b, dueno) {
     const comun = { plu: b.plu.trim(), insumos: aInsumos(b.insumos), margenPct: b.margenPct, ...(b.actualizado ? { actualizado: b.actualizado } : {}) };
-    if (b.variante) return { ...comun, tipo: 'mayorista', variante: b.variante };
+    if (b.variante) { const { insumos, ...sin } = comun; return { ...sin, tipo: 'mayorista', variante: b.variante }; } // la variante no tiene insumos propios
     const fraccionado = P.codFraccionado.aPayload(b.fraccionado);
     return { ...comun, tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: num(b.kgMP), ...(fraccionado ? { fraccionado } : {}) };
   }
 
-  function validarVariante({ plu, unidades }) {
-    if (!esPlu(plu)) return 'El PLU debe ser un número (solo dígitos).';
-    return num(unidades) > 0 ? null : 'La cantidad de receta debe ser un número mayor a 0.';
-  }
+  const validarVariante = ({ plu }) => (esPlu(plu) ? null : 'El PLU debe ser un número (solo dígitos).');
 
-  const payloadVariante = ({ plu, tipo, unidades, deMinorista }) =>
-    ({ plu: String(plu).trim(), tipo: 'mayorista', variante: { deMinorista, tipo, unidades: num(unidades) }, insumos: [] });
+  const payloadVariante = ({ plu, tipo, deMinorista }) =>
+    ({ plu: String(plu).trim(), tipo: 'mayorista', variante: { deMinorista, tipo } });
 
   // Filas planas [{ c, nivel }]: cada minorista/exclusivo seguido de sus variantes (nivel 1). Una variante cuyo
   // minorista no está en la lista queda suelta en nivel 0.

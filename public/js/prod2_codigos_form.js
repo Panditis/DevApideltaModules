@@ -1,5 +1,5 @@
 // Producción v2 · formulario de alta/edición de un código de una receta o familia (PLU, tipo, kg usados, insumos).
-// Las variantes bulto/pack se editan acá solo en sus insumos (el resto lo fija su minorista). El margen no se
+// Las variantes bulto/pack no se editan acá (su costo sale del código base). El margen no se
 // muestra: el borrador lo preserva y el PUT lo reenvía. Se abre en el diálogo compartido (prod2_codigos_dialogo.js).
 (() => {
   const P = (window.Prod2 = window.Prod2 || {});
@@ -18,9 +18,6 @@
 
   function htmlCampos(b, editando, tipoDueno) {
     const [etiquetaKg, ayudaKg] = KG[tipoDueno] || KG.receta;
-    if (b.variante) {
-      return `<p class="text-sm">Variante <b>${esc(b.variante.tipo)}</b> de ${esc(b.variante.deMinorista)}: ${esc(P.ui.cant(b.variante.unidades))} kg de receta. Sus insumos propios (caja, etc.) se suman al costo.</p>`;
-    }
     const tipos = [['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo']]
       .map(([v, t]) => `<option value="${v}"${v === b.tipo ? ' selected' : ''}>${t}</option>`).join('');
     return `<div class="grid grid-cols-3 gap-3">
@@ -35,8 +32,8 @@
   function html(b, editando, editor, tipoDueno, panel) {
     return `<form id="p2CodForm" novalidate>
       ${htmlCampos(b, editando, tipoDueno)}
-      ${b.variante ? '' : FR.panelHtml(b.fraccionado)}
-      ${b.variante ? '' : panel.html()}
+      ${FR.panelHtml(b.fraccionado)}
+      ${panel.html()}
       <h4 class="font-disp text-sm font-bold text-ink mt-4 mb-1">Insumos del código</h4>
       ${editor.html()}
       <div id="p2CodError" class="mt-3"></div>
@@ -46,10 +43,9 @@
       </div></form>`;
   }
 
-  // Lee los inputs del encabezado (PLU, tipo, kg) sobre el borrador. Las variantes no los tienen.
+  // Lee los inputs del encabezado (PLU, tipo, kg) sobre el borrador.
   function leerCampos(b) {
     const v = id => { const n = document.getElementById(id); return n ? n.value : null; };
-    if (b.variante) return b;
     return { ...b, plu: v('p2CodPlu') ?? b.plu, tipo: v('p2CodTipo') ?? b.tipo, kgMP: v('p2CodKg') ?? b.kgMP, fraccionado: FR.leer(b.fraccionado) };
   }
 
@@ -96,7 +92,7 @@
       foco: editando ? '#p2CodKg, [data-ins-k="plu"]' : '#p2CodPlu', opener: o.opener,
       alClick, alEntrada, alEnviar: enviar,
     });
-    if (!base.variante) FR.iniciarPanel(base.fraccionado);
+    FR.iniciarPanel(base.fraccionado);
     const cuerpo = document.getElementById('p2CodCuerpo');
     cuerpo.onkeydown = panel.alTecla;
     const campoPlu = document.getElementById('p2CodPlu');

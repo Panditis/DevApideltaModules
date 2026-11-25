@@ -1,5 +1,5 @@
 // Producción v2 · HTML de la pestaña Códigos: barra de acciones, tabla (variantes anidadas bajo su minorista,
-// checkbox por código) y desglose de costeo por código (base + insumos, "Sin costo" en los faltantes).
+// checkbox por código) y desglose de costeo por código (base o código base + insumos, "Sin costo" en los faltantes).
 // Funciones puras estado → HTML; los eventos los maneja prod2_codigos.js (atributos data-cod*).
 // Usa esc() y fmtMoney() de precios_comun.js.
 (() => {
@@ -19,7 +19,7 @@
   }
 
   function usoTxt(c) {
-    if (c.variante) return `${esc(P.ui.cant(c.variante.unidades))} kg de receta · vinculado a ${esc(c.variante.deMinorista)}`;
+    if (c.variante) return `vinculado a ${esc(c.variante.deMinorista)}`;
     return c.kgMP == null ? '—' : `${fmtMoney(c.kgMP)} kg`;
   }
 
@@ -31,7 +31,7 @@
   // ── desglose de costeo ─────────────────────────────────────────────────────────────────────────
   function lineasDesglose(c) {
     const { base, lineas } = c.costeo;
-    const concepto = base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Base${base.plu ? ` ${esc(base.plu)}` : ''} (datos anteriores)`; // tolera caché vieja con base 'minorista'
+    const concepto = base.tipo === 'codigoBase' ? `Código base ${esc(base.plu)}` : base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Base${base.plu ? ` ${esc(base.plu)}` : ''} (datos anteriores)`; // tolera caché vieja con base 'minorista'
     const fila = (txt, cant, cu, imp) => `<tr><td class="${U.TD}">${txt}</td><td class="${U.TD} text-right tabular-nums">${esc(cant)}</td>
       <td class="${U.TD} text-right tabular-nums">${cu == null ? SIN_COSTO : money(cu)}</td><td class="${U.TD} text-right tabular-nums">${imp == null ? SIN_COSTO : money(imp)}</td></tr>`;
     const ins = lineas.map(l => fila(`${esc(nombreDe(c, l.plu) || '—')} · PLU ${esc(l.plu)} · ${esc(l.rol)}`, l.cantidad, l.costoUnit, l.importe));
@@ -75,7 +75,8 @@
   function acciones(c) {
     const b = (txt, cod, extra = '') => `<button type="button" class="${U.BTN_SEC} !px-2 !py-1 text-xs" data-cod="${cod}" data-plu="${esc(c.plu)}"${extra}>${txt}</button>`;
     const traer = !c.variante && c.tipo === 'minorista' ? b('Traer bulto/pack', 'variantes') : '';
-    return `<div class="flex flex-wrap gap-1 justify-end">${traer}${b('Editar', 'editar')}
+    const editar = c.variante ? '' : b('Editar', 'editar'); // la variante no tiene nada propio que editar
+    return `<div class="flex flex-wrap gap-1 justify-end">${traer}${editar}
       <button type="button" class="${U.BTN_QUITAR} !w-auto px-2 text-xs" data-cod="quitar" data-plu="${esc(c.plu)}" aria-label="Quitar código ${esc(c.plu)}">Quitar</button></div>`;
   }
 

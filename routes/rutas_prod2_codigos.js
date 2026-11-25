@@ -111,6 +111,7 @@ module.exports = function crearRutasCodigos({ store, costosMP, costeoFraccionado
     const datos = await store.leer();
     const nuevos = plus.map(p => {
       const c = codigoDe(datos, p);
+      if (c.variante) throw new ErrorProd2(`El código ${c.plu} es variante bulto/pack: no lleva insumos propios`, 400);
       const exp = expectedActualizados[c.plu];
       if (!exp) throw new ErrorProd2(`Falta expectedActualizados de ${c.plu}`, 400);
       const sinPisar = modo === 'agregar' ? (c.insumos || []).filter(i => !juego.some(j => j.plu === i.plu)) : [];

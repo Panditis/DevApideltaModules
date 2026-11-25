@@ -40,7 +40,7 @@ test('payload del código: lleva fraccionado sólo si está marcado; la variante
   const b = M.aBorrador({ plu: '500', tipo: 'minorista', kgMP: 0.5, insumos: [], fraccionado: { tipo: 'maquina', maquinaId: 'env', minutos: 1.5 } });
   assert.deepStrictEqual(plano(M.aPayload(b, dueno).fraccionado), { tipo: 'maquina', maquinaId: 'env', minutos: 1.5 });
   assert.strictEqual('fraccionado' in M.aPayload(M.aBorrador({ plu: '500', tipo: 'minorista', kgMP: 0.5, insumos: [] }), dueno), false);
-  const v = M.aBorrador({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 }, insumos: [], fraccionado: { tipo: 'manual', minutos: 1, insumo: 'bolsa' } });
+  const v = M.aBorrador({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, insumos: [], fraccionado: { tipo: 'manual', minutos: 1, insumo: 'bolsa' } });
   assert.strictEqual('fraccionado' in M.aPayload(v, dueno), false);
   assert.match(M.validar({ ...b, fraccionado: { tipo: 'maquina', maquinaId: '', minutos: '1' } }).join(), /elegí la máquina/);
   assert.deepStrictEqual(plano(M.validar({ ...v, plu: '800', fraccionado: { tipo: 'maquina', maquinaId: '', minutos: '' } })), []);

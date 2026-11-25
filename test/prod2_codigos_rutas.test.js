@@ -36,7 +36,7 @@ async function montar({ caido = false, nombresCaido = false } = {}) {
 }
 
 const cod = r => ({ plu: '500', dueno: { tipo: 'receta', id: r.id }, kgMP: 0.5, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }] });
-const VAR = { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 } };
+const VAR = { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' } };
 
 test('códigos: alta, lista con costo/fuente/nombres, filtro por dueño, variante', async () => {
   const t = await montar();
@@ -50,12 +50,12 @@ test('códigos: alta, lista con costo/fuente/nombres, filtro por dueño, variant
     assert.deepStrictEqual(min.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 5 });
     assert.equal(min.nombre, 'Granola 500g');
     assert.deepStrictEqual(min.fuentes['301'], { costo: 10, fuente: 'mock', porActualizar: false, nombre: 'Frasco' });
-    assert.equal(bulto.costeo.costo, 30); // 6 kg de receta × 5 (sin el minorista)
-    assert.deepStrictEqual(bulto.costeo.base, { tipo: 'mp', cantidad: 6, costoUnit: 5, importe: 30 });
+    assert.equal(bulto.costeo.costo, 12.5); // mismo costo final que el minorista
+    assert.deepStrictEqual(bulto.costeo, { base: { tipo: 'codigoBase', plu: '500', cantidad: 1, costoUnit: 12.5, importe: 12.5 }, lineas: [], faltantes: [], costo: 12.5 });
     assert.deepStrictEqual(bulto.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 5 });
     assert.deepStrictEqual(bulto.dueno, min.dueno);
     assert.equal((await t.pedir('GET', '/codigos?dueno=receta:otra')).body.length, 0);
-    assert.equal((await t.pedir('GET', '/codigos/800')).body.costeo.costo, 30);
+    assert.equal((await t.pedir('GET', '/codigos/800')).body.costeo.costo, 12.5);
     assert.equal((await t.pedir('GET', '/codigos/999')).status, 404);
   } finally { t.cerrar(); }
 });
@@ -99,7 +99,7 @@ test('candidatos bulto/pack del minorista; SIGA caído 503', async () => {
   const t = await montar();
   try {
     await t.pedir('POST', '/codigos', cod(t.receta));
-    assert.deepStrictEqual((await t.pedir('GET', '/codigos/candidatos/500')).body, [{ plu: '800', nombre: 'Granola Caja', tipo: 'bulto', unidades: 6, yaCargado: false }]);
+    assert.deepStrictEqual((await t.pedir('GET', '/codigos/candidatos/500')).body, [{ plu: '800', nombre: 'Granola Caja', tipo: 'bulto', yaCargado: false }]);
     assert.equal((await t.pedir('GET', '/codigos/candidatos/999')).status, 404);
   } finally { t.cerrar(); }
   const c = await montar({ caido: true });
@@ -124,6 +124,11 @@ test('insumos-masivo: atómico, reemplazar/agregar, 409 si alguna versión no co
     const rep = await t.pedir('POST', '/codigos/insumos-masivo', { plus: ['500'], insumos: juego, modo: 'reemplazar', expectedActualizados: { 500: ok.body.codigos[0].actualizado } });
     assert.deepStrictEqual(rep.body.codigos[0].insumos, juego);
     assert.equal((await t.pedir('POST', '/codigos/insumos-masivo', { plus: ['500'], insumos: juego, modo: 'x', expectedActualizados: {} })).status, 400);
+    const { body: v } = await t.pedir('POST', '/codigos', { ...VAR, insumos: juego });
+    assert.deepStrictEqual(v.insumos, []); // la variante descarta los insumos
+    const aVar = await t.pedir('POST', '/codigos/insumos-masivo', { plus: ['800'], insumos: juego, modo: 'agregar', expectedActualizados: { 800: v.actualizado } });
+    assert.equal(aVar.status, 400);
+    assert.match(aVar.body.error, /variante/);
     // Sin costo para 302 → costo null y faltante, nombre aparte en `nombres`.
     const det = (await t.pedir('GET', '/codigos/500')).body;
     assert.strictEqual(det.costeo.costo, null);

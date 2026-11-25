@@ -12,13 +12,7 @@ test('candidatosVariante: productos de SIGA con un solo componente = el minorist
     { plu: '9004', nombre: 'Otro Bulto', basePlu: '777', cantidad: 3 },
   ];
   assert.deepStrictEqual(candidatosVariante('500', armarVinculos(filas, {}).vinculos, new Set(['9002'])), [
-    { plu: '9001', nombre: 'Miel Pack x6', tipo: 'pack', unidades: 6, yaCargado: false },
-    { plu: '9002', nombre: 'Miel Caja', tipo: 'bulto', unidades: 12, yaCargado: true },
+    { plu: '9001', nombre: 'Miel Pack x6', tipo: 'pack', yaCargado: false },
+    { plu: '9002', nombre: 'Miel Caja', tipo: 'bulto', yaCargado: true },
   ]);
-});
-
-test('candidatosVariante: unidades fraccionarias (pesables) pasan tal cual', () => {
-  const filas = [{ plu: '9005', nombre: 'Nuez Bulto', basePlu: '500', cantidad: 0.5 }];
-  assert.deepStrictEqual(candidatosVariante('500', armarVinculos(filas, {}).vinculos, new Set()),
-    [{ plu: '9005', nombre: 'Nuez Bulto', tipo: 'bulto', unidades: 0.5, yaCargado: false }]);
 });

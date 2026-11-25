@@ -1,5 +1,5 @@
 // Producción v2 · costeo de una receta en el cliente: la misma fórmula que lib/prod2_costeo.js
-//   costo/kg = (ingredientes + insumos del lote) ÷ (rinde × (1 − merma/100)) + conceptos del canal $/kg (minorista y mayorista)
+//   costo/kg = (ingredientes + insumos del lote) ÷ (rinde × (1 − merma/100))
 // con los costos unitarios que devolvió el último GET /recetas/:id (no consulta SIGA: un PLU nuevo se
 // valora al guardar). Usa esc() y fmtMoney() de precios_comun.js.
 (() => {

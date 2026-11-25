@@ -36,9 +36,10 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     const { lista, costos, recetas, familias } = await costearCodigos(datos, { costosMP, nombresDe, cf: costeoFraccionado() });
     const ivaPct = ivaVentaPct();
     const tolerancia = (datos.config || {}).tolerancia ?? 3;
+    const codigos = new Map(datos.codigos.map(c => [c.plu, c]));
     const filas = lista.map(c => {
       const costo = c.costeo.costo;
-      const componentes = componentesDe(c, { recetas, familias }, { entradaDe: p => costos.get(p) });
+      const componentes = componentesDe(c, { recetas, familias, codigos }, { entradaDe: p => costos.get(p) });
       const precio = precioDeVenta(costo, c.margenPct, { ivaPct, conIva: conIvaDe(c) });
       return { c, costo, componentes, precio, ...estadoDe({ costo, margenPct: c.margenPct, componentes, validado: c.validado || null, tolerancia }) };
     });
