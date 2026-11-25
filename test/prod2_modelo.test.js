@@ -17,9 +17,51 @@ test('validarReceta normaliza y devuelve objeto nuevo', () => {
   const r = validarReceta(entrada);
   assert.strictEqual(r.nombre, 'Granola');
   assert.deepStrictEqual(r.ingredientes, [{ plu: '100', cantidad: 2.5, unidad: 'kg' }]);
-  assert.ok(!('costosIndirectos' in r)); // dado de baja: llega en la entrada y se ignora sin error
+  assert.deepStrictEqual(r.costosIndirectos, []); // conceptos fijos viejos { maquinaria, manoObra } → []
   assert.strictEqual(r.importacion, null);
   assert.strictEqual(entrada.nombre, ' Granola ');
+});
+
+// costosIndirectos: lista única [{ concepto, importe $/kg }]
+const conIndirectos = v => validarReceta({ ...valida(), costosIndirectos: v }).costosIndirectos;
+
+test('costosIndirectos: normaliza la lista sin mutar; null/ausente → []; canal → minorista', () => {
+  const entrada = [{ concepto: ' Mano de obra ', importe: '12.5', extra: 1 }, { concepto: 'Luz', importe: 0 }];
+  assert.deepStrictEqual(conIndirectos(entrada), [{ concepto: 'Mano de obra', importe: 12.5 }, { concepto: 'Luz', importe: 0 }]);
+  assert.strictEqual(entrada[0].concepto, ' Mano de obra ');
+  assert.deepStrictEqual(conIndirectos(null), []);
+  assert.deepStrictEqual(conIndirectos(undefined), []);
+  assert.deepStrictEqual(conIndirectos([]), []);
+  assert.deepStrictEqual(conIndirectos({ minorista: [{ concepto: 'A', importe: 3 }], mayorista: [{ concepto: 'B', importe: 9 }] }), [{ concepto: 'A', importe: 3 }]);
+  assert.deepStrictEqual(conIndirectos({ maquinaria: 5, manoObra: 10 }), []);
+  // límites exactos aceptados
+  assert.strictEqual(conIndirectos([{ concepto: 'x'.repeat(60), importe: 1 }])[0].concepto.length, 60);
+  assert.strictEqual(conIndirectos(Array.from({ length: 30 }, (_, i) => ({ concepto: `c${i}`, importe: 1 }))).length, 30);
+});
+
+test('costosIndirectos: rechaza vacío, negativo, importe "", repetido, >60 caracteres, >30 conceptos y tipo inválido', () => {
+  const casos = [
+    [{ concepto: '', importe: 1 }],
+    [{ concepto: '   ', importe: 1 }],
+    [{ importe: 1 }],
+    [null],
+    [{ concepto: 'A', importe: -0.01 }],
+    [{ concepto: 'A', importe: '' }],
+    [{ concepto: 'A' }],
+    [{ concepto: 'A', importe: null }],
+    [{ concepto: 'A', importe: 'x' }],
+    [{ concepto: 'A', importe: Infinity }],
+    [{ concepto: 'Luz', importe: 1 }, { concepto: ' LUZ ', importe: 2 }],
+    [{ concepto: 'x'.repeat(61), importe: 1 }],
+    Array.from({ length: 31 }, (_, i) => ({ concepto: `c${i}`, importe: 1 })),
+    'Luz',
+    5,
+    true,
+    { minorista: [{ concepto: '', importe: 1 }] }, // la forma vieja también se valida
+  ];
+  for (const c of casos) {
+    assert.throws(() => conIndirectos(c), e => e.status === 400 && /Costos indirectos/.test(e.message), JSON.stringify(c));
+  }
 });
 
 test('validarReceta rechaza entradas inválidas con status 400', () => {

@@ -6,15 +6,15 @@
 const express = require('express');
 const { crearStore, ErrorProd2 } = require('../lib/prod2_store');
 const { validarReceta, validarReglasReceta } = require('../lib/prod2_modelo');
-const { costoReceta, plusDeReceta, armarFuentes } = require('../lib/prod2_costeo');
+const { costoReceta, plusDeReceta, armarFuentes, conceptosDe } = require('../lib/prod2_costeo');
 const crearRutasCodigos = require('./rutas_prod2_codigos');
 const crearRutasFamilias = require('./rutas_prod2_familias');
 const crearRutasGeneral = require('./rutas_prod2_general');
 const { plusProd2 } = require('../lib/prod2_plus');
 
 const BASE = '/api/precios/prod2/recetas';
-// costosIndirectos dado de baja (2026-11-25): no se valida ni se suma, pero lo ya guardado se conserva al re-guardar.
-const conLegado = (previa, receta) => (previa && previa.costosIndirectos !== undefined ? { ...receta, costosIndirectos: previa.costosIndirectos } : receta);
+// Lectura: costosIndirectos siempre como lista única (la forma vieja por canal se lee como su lista minorista).
+const conIndirectos = r => ({ ...r, costosIndirectos: conceptosDe(r.costosIndirectos) });
 // IVA de venta global de la config del esquema (data/costeo.json, solo lectura).
 const ivaDelEsquema = () => require('../lib/precios_config_esquema').configEsquemaDe(require('../lib/prod2_costos_mp').leerCosteoArchivo()).ivaVentaPct;
 // costeo.fraccionado vigente (data/costeo.json, solo lectura), normalizado: máquinas, envase por peso, costo hora.
@@ -120,7 +120,7 @@ module.exports = function crearRutasProd2(deps = {}) {
   async function recetaDe(id) {
     const receta = (await store.leer()).recetas.find(r => r.id === id);
     if (!receta) throw new ErrorProd2('Receta inexistente', 404);
-    return receta;
+    return conIndirectos(receta);
   }
 
   // Formato primero (sin SIGA), después existencia en SIGA y reglas v2. SIGA caído → 503 antes de escribir.
@@ -150,7 +150,7 @@ module.exports = function crearRutasProd2(deps = {}) {
     return { f, copia };
   }
 
-  router.get(BASE, ruta(async () => (await store.leer()).recetas));
+  router.get(BASE, ruta(async () => (await store.leer()).recetas.map(conIndirectos)));
   router.get(`${BASE}/:id`, ruta(async req => conCosteo(await recetaDe(req.params.id))));
 
   router.post(BASE, ruta(async req => {
@@ -161,8 +161,7 @@ module.exports = function crearRutasProd2(deps = {}) {
   router.put(`${BASE}/:id`, ruta(async req => {
     const body = req.body || {};
     if (!body.actualizado) throw new ErrorProd2('Falta `actualizado` (la versión que editaste)', 400);
-    const previa = (await store.leer()).recetas.find(r => r.id === req.params.id);
-    return store.guardar('recetas', conLegado(previa, await normalizar({ ...body, id: req.params.id })));
+    return store.guardar('recetas', await normalizar({ ...body, id: req.params.id }));
   }));
 
   // ponytail: chequeo de códigos y borrado no son atómicos; alcanza con un editor a la vez.
@@ -194,7 +193,7 @@ module.exports = function crearRutasProd2(deps = {}) {
     const { copia } = await formulaDe(pluOrigen, req);
     const importacion = { pluOrigen, fecha: new Date().toISOString(), copia };
     const receta = await normalizar({ ...actual, ingredientes: copia, importacion, actualizado: req.body.expectedActualizado });
-    return store.guardar('recetas', conLegado(actual, receta));
+    return store.guardar('recetas', receta);
   }));
 
   router.use(crearRutasCodigos({ store, costosMP, costeoFraccionado, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }));

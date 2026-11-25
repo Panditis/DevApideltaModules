@@ -26,6 +26,7 @@
       mermaPct: s(r.mermaPct ?? 0),
       ingredientes: (r.ingredientes || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), unidad: i.unidad || 'kg' })),
       insumos: (r.insumos || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), rol: i.rol || 'envase' })),
+      costosIndirectos: U.conceptos.aLista(r.costosIndirectos),
       importacion: r.importacion ?? null,
     };
   }
@@ -38,9 +39,12 @@
       mermaPct: C.num(b.mermaPct) ?? 0,
       ingredientes: b.ingredientes.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), unidad: i.unidad })),
       insumos: b.insumos.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), rol: i.rol })),
+      costosIndirectos: U.conceptos.aPayload(b.costosIndirectos),
       importacion: b.importacion,
     };
   }
+
+  const validar = b => U.conceptos.validar(b.costosIndirectos, 'Costos indirectos');
 
   // Un input del formulario → borrador nuevo (data-campo | data-fila + data-i + data-k).
   function aplicarCambio(b, el) {
@@ -112,7 +116,8 @@
   }
 
   function htmlCostos(b) {
-    return `<h3 class="font-disp text-sm font-bold text-ink mb-2">Desglose</h3>
+    return `${U.conceptos.html(b, { campo: 'costosIndirectos', id: 'p2-ci-t', titulo: 'Costos indirectos ($/kg)', ayuda: 'En $ por kg producido; se suman al costo de ingredientes e insumos.' })}
+      <h3 class="font-disp text-sm font-bold text-ink mt-5 mb-2">Desglose</h3>
       <div data-calc="desglose"></div>
       <p class="text-xs text-gris mt-2">Con PLU nuevos, el costo se valúa al guardar.</p>`;
   }
@@ -159,6 +164,7 @@
     root.addEventListener('input', ev => {
       if (ev.target.matches('[data-campo],[data-fila]')) acc.editar(b => aplicarCambio(b, ev.target));
     });
+    U.conceptos.enlazar(root, { editar: acc.editar, estructura: (fn, foco) => acc.estructura(fn, null, foco) });
     root.addEventListener('click', ev => {
       const el = ev.target.closest('[data-accion],[data-tab]');
       if (!el) return;
@@ -180,5 +186,5 @@
     });
   }
 
-  P.editor = { aBorrador, aPayload, aplicarCambio, agregarFila, quitarFila, html, enlazar };
+  P.editor = { aBorrador, aPayload, validar, aplicarCambio, agregarFila, quitarFila, html, enlazar };
 })();

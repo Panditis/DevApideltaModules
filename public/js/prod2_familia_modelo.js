@@ -18,6 +18,7 @@
       nombre: s(f.nombre),
       pluBase: s(f.pluBase),
       costoBaseManual: s(f.costoBaseManual),
+      costosEnvasado: P.ui.conceptos.aLista(f.costosEnvasado),
     };
   }
 
@@ -27,7 +28,7 @@
     if (!b.nombre.trim()) errores.push('La familia necesita un nombre.');
     if (!esPlu(b.pluBase)) errores.push('El PLU base debe ser un número (solo dígitos).');
     if (!esCosto(b.costoBaseManual)) errores.push('El costo base manual debe ser un número mayor o igual a 0.');
-    return errores;
+    return [...errores, ...P.ui.conceptos.validar(b.costosEnvasado, 'Costos de envasado')];
   }
 
   // Borrador → cuerpo de POST (sin `actualizado`) o PUT (con `actualizado`, obligatorio en el backend).
@@ -36,6 +37,7 @@
       nombre: b.nombre.trim(),
       pluBase: b.pluBase.trim(),
       costoBaseManual: vacio(b.costoBaseManual) ? null : num(b.costoBaseManual),
+      costosEnvasado: P.ui.conceptos.aPayload(b.costosEnvasado),
       ...(b.actualizado ? { actualizado: b.actualizado } : {}),
     };
   }
@@ -63,9 +65,9 @@
     const manual = vacio(b.costoBaseManual) ? null : num(b.costoBaseManual);
     const base = manual != null && manual >= 0 ? { costo: manual, fuente: 'manual' } : fuente;
     const costoBaseKg = base ? base.costo : null;
-    const costo = costoBaseKg == null ? null : r2(costoBaseKg);
+    const envasadoKg = P.ui.conceptos.subtotal(b.costosEnvasado);
     return {
-      costoBaseKg, fuenteBase: base ? base.fuente : null, costoKg: costo,
+      costoBaseKg, envasadoKg, fuenteBase: base ? base.fuente : null, costoKg: costoBaseKg == null ? null : r2(costoBaseKg + envasadoKg),
       faltantes: costoBaseKg == null ? [b.pluBase.trim() || 'sin PLU'] : [],
     };
   }

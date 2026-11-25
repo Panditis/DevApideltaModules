@@ -47,11 +47,16 @@ test('CRUD de recetas con costeo y 409', async () => {
     const { id, actualizado } = alta.body;
     assert.equal((await t.pedir('GET', '')).body.length, 1);
     const det = await t.pedir('GET', `/${id}`);
-    assert.equal(det.body.costeo.costoKg, 5); // 5×10 / 10; costosIndirectos del body se ignora
+    assert.equal(det.body.costeo.costoKg, 5); // 5×10 / 10; conceptos fijos viejos del body → []
     assert.ok(!('costoKgMayorista' in det.body.costeo));
-    assert.ok(!('costosIndirectos' in t.leer().recetas[0]));
-    const ed = await t.pedir('PUT', `/${id}`, { ...RECETA, nombre: 'Otra', actualizado });
+    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, []);
+    const ed = await t.pedir('PUT', `/${id}`, { ...RECETA, nombre: 'Otra', costosIndirectos: [{ concepto: 'Mano de obra', importe: 1.5 }], actualizado });
     assert.equal(ed.status, 200);
+    const det2 = (await t.pedir('GET', `/${id}`)).body;
+    assert.deepStrictEqual(det2.costosIndirectos, [{ concepto: 'Mano de obra', importe: 1.5 }]);
+    assert.deepStrictEqual([det2.costeo.indirectosKg, det2.costeo.costoKg], [1.5, 6.5]); // 5 + 1.5
+    assert.equal((await t.pedir('PUT', `/${id}`, { ...RECETA, costosIndirectos: [{ concepto: 'A', importe: -1 }], actualizado: ed.body.actualizado })).status, 400);
+    assert.equal((await t.pedir('POST', '', { ...RECETA, costosIndirectos: 'x' })).status, 400);
     assert.equal((await t.pedir('PUT', `/${id}`, { ...RECETA, actualizado })).status, 409);
     assert.equal((await t.pedir('PUT', `/${id}`, RECETA)).status, 400);
     assert.equal((await t.pedir('DELETE', `/${id}?actualizado=${encodeURIComponent(actualizado)}`)).status, 409);
@@ -60,17 +65,36 @@ test('CRUD de recetas con costeo y 409', async () => {
   } finally { t.cerrar(); }
 });
 
-test('costosIndirectos ya guardado: PUT lo conserva sin sumarlo y no lo pisa con el body', async () => {
+test('costosIndirectos forma vieja por canal: GET lee la minorista; aplicar-importacion la deja como lista; PUT pisa', async () => {
   const t = await montar();
   try {
-    const r = await t.store.guardar('recetas', { ...RECETA, insumos: [] }); // dato viejo, sin pasar por la validación
-    const ed = await t.pedir('PUT', `/${r.id}`, { ...RECETA, costosIndirectos: { manoObra: 99 }, actualizado: r.actualizado });
-    assert.equal(ed.status, 200);
-    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, { manoObra: 2 });
-    assert.equal((await t.pedir('GET', `/${r.id}`)).body.costeo.costoKg, 5);
-    const ap = await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', expectedActualizado: ed.body.actualizado });
+    const MIN = [{ concepto: 'Mano de obra', importe: 2 }];
+    const r = await t.store.guardar('recetas', { ...RECETA, insumos: [], costosIndirectos: { minorista: MIN, mayorista: [{ concepto: 'X', importe: 99 }] } }); // dato viejo
+    const det = (await t.pedir('GET', `/${r.id}`)).body;
+    assert.deepStrictEqual(det.costosIndirectos, MIN);
+    assert.equal(det.costeo.costoKg, 7); // 5 + 2 (minorista)
+    assert.deepStrictEqual((await t.pedir('GET', '')).body[0].costosIndirectos, MIN);
+    const ap = await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', expectedActualizado: r.actualizado });
     assert.equal(ap.status, 200);
-    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, { manoObra: 2 }); // aplicar importación tampoco lo borra
+    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, MIN); // guardado como lista única
+    const ENV = [{ concepto: 'Luz', importe: 1 }];
+    const ed = await t.pedir('PUT', `/${r.id}`, { ...RECETA, costosIndirectos: ENV, actualizado: ap.body.actualizado });
+    assert.equal(ed.status, 200);
+    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, ENV); // el PUT pisa el campo
+    assert.equal((await t.pedir('GET', `/${r.id}`)).body.costeo.costoKg, 6); // 5 + 1
+    const sinCampo = await t.pedir('PUT', `/${r.id}`, { ...RECETA, costosIndirectos: undefined, actualizado: ed.body.actualizado });
+    assert.equal(sinCampo.status, 200);
+    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, []); // sin el campo en el body → []
+  } finally { t.cerrar(); }
+});
+
+test('costosIndirectos conceptos fijos viejos: GET lee [] y no suma', async () => {
+  const t = await montar();
+  try {
+    const r = await t.store.guardar('recetas', { ...RECETA, insumos: [], costosIndirectos: { maquinaria: 5, manoObra: 2 } });
+    const det = (await t.pedir('GET', `/${r.id}`)).body;
+    assert.deepStrictEqual(det.costosIndirectos, []);
+    assert.equal(det.costeo.costoKg, 5);
   } finally { t.cerrar(); }
 });
 

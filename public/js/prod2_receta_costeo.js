@@ -46,10 +46,10 @@
     const rinde = num(b.rindeKg);
     const kgNetos = rinde == null ? 0 : rinde * (1 - (num(b.mermaPct) || 0) / 100);
     const materiaKg = faltantes.length || !(kgNetos > 0) ? null : subtotalLote / kgNetos;
-    const costo = materiaKg == null ? null : r2(materiaKg);
+    const indirectosKg = P.ui.conceptos.subtotal(b.costosIndirectos);
     return {
-      ing, ins, subtotalLote, kgNetos,
-      materiaKg: materiaKg == null ? null : r2(materiaKg), costoKg: costo, faltantes,
+      ing, ins, subtotalLote, kgNetos, indirectosKg,
+      materiaKg: materiaKg == null ? null : r2(materiaKg), costoKg: materiaKg == null ? null : r2(materiaKg + indirectosKg), faltantes,
     };
   }
 
@@ -79,6 +79,7 @@
     return `<table class="text-sm"><caption class="sr-only">Desglose del costo por kg</caption>
       <tbody>
       ${fila('Ingredientes e insumos por kg neto', money(calc.materiaKg))}
+      ${fila('+ Costos indirectos', money(calc.indirectosKg))}
       <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo por kg</th>
       <td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(calc.costoKg)}</td></tr></tbody></table>
       <p class="text-xs text-gris mt-2">Kg netos por lote (rinde − merma): ${calc.kgNetos > 0 ? fmtMoney(calc.kgNetos) : '—'}. Lote: ${money(calc.subtotalLote)}.</p>`;
@@ -96,6 +97,7 @@
   function pintar(root, borrador, costos) {
     const calc = calcular(borrador, costos);
     root.querySelectorAll('[data-calc]').forEach(el => { el.innerHTML = vista(el.dataset.calc, calc); });
+    P.ui.conceptos.pintarSub(root, borrador, ['costosIndirectos']);
     return calc;
   }
 

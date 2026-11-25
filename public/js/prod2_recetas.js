@@ -141,6 +141,8 @@
 
   async function guardar() {
     if (est.guardando) return;
+    const errores = editor.validar(est.borrador);
+    if (errores.length) { setEst({ mensaje: { tipo: 'error', texto: errores.join(' ') } }); return pintarEditor(); }
     const { id, actualizado } = est.borrador;
     setEst({ guardando: true, mensaje: null });
     pintarEditor();

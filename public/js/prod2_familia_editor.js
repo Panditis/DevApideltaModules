@@ -32,6 +32,7 @@
     return `<table class="text-sm"><caption class="sr-only">Desglose del costo real por kg</caption>
       <tbody>
       ${fila('Costo base de la materia prima', base)}
+      ${fila('+ Costos de envasado', money(c.envasadoKg))}
       <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>${tot(c.costoKg)}</tr></tbody></table>`;
   }
 
@@ -44,6 +45,7 @@
       if (n.dataset.fcalc === 'nombre') { n.textContent = M.nombreBase(e.detalle, e.borrador.pluBase) || ''; return; }
       n.innerHTML = VISTAS[n.dataset.fcalc](calc);
     });
+    U.conceptos.pintarSub(root, e.borrador, ['costosEnvasado']);
     const chip = root.querySelector('#p2f-sucio');
     if (chip && e.sucio !== undefined) chip.classList.toggle('hidden', !e.sucio);
     return calc;
@@ -63,6 +65,7 @@
       <div class="max-w-[16rem]">${campo('p2f-manual', 'Costo base manual ($/kg, opcional)', b.costoBaseManual, 'data-fcampo="costoBaseManual" type="number" min="0" step="any" aria-describedby="p2f-base"')}</div>
       <div id="p2f-base" data-fcalc="base"></div>
     </section>
+    ${U.conceptos.html(b, { campo: 'costosEnvasado', id: 'p2f-t-env', titulo: 'Costos de envasado ($/kg)', ayuda: 'En $ por kg; se suman al costo base de la familia.' })}
     <section aria-labelledby="p2f-t-res" class="mt-5 p-4 rounded-xl bg-verde/10">
       <h3 id="p2f-t-res" class="font-disp text-sm font-bold text-ink mb-2">Costo real por kg</h3>
       <div data-fcalc="desglose"></div>
@@ -107,8 +110,9 @@
       <div id="p2f-panel-edit" role="tabpanel" aria-labelledby="p2f-tab-${e.tab}" class="pt-4">${HTML_PESTANA[e.tab](e.borrador, e.detalle)}</div>`;
   }
 
-  // acc = { editar(fn), pestana(id), guardar, eliminar, descartar }
+  // acc = { editar(fn), estructura(fn, foco), pestana(id), guardar, eliminar, descartar }
   function enlazar(root, acc) {
+    U.conceptos.enlazar(root, acc);
     root.addEventListener('input', ev => {
       if (ev.target.matches('[data-fcampo]')) acc.editar(b => M.aplicarCambio(b, ev.target));
     });

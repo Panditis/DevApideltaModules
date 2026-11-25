@@ -105,7 +105,7 @@ test('modelo del formulario: inmutable, ida y vuelta, filas y payload', () => {
   const P = cargar();
   const b = P.editor.aBorrador(RECETA);
   assert.strictEqual(b.rindeKg, '10');
-  assert.ok(!('costosIndirectos' in b));
+  assert.deepStrictEqual(plano(b.costosIndirectos), []);
   const mas = P.editor.agregarFila(b, 'ingredientes');
   assert.strictEqual(b.ingredientes.length, 1);
   assert.strictEqual(mas.ingredientes.length, 2);
@@ -115,7 +115,7 @@ test('modelo del formulario: inmutable, ida y vuelta, filas y payload', () => {
   assert.strictEqual(b.ingredientes[0].cantidad, '5');
   const p = P.editor.aPayload(cambio);
   assert.strictEqual(p.ingredientes[0].cantidad, 7);
-  assert.ok(!('costosIndirectos' in p));
+  assert.deepStrictEqual(plano(p.costosIndirectos), []);
   assert.strictEqual(p.rindeKg, 10);
   assert.ok(!('id' in p) && !('actualizado' in p));
 });
@@ -323,10 +323,10 @@ test('familia: borrador inmutable, ida y vuelta y payload (manual vacío = null)
   const b = M.aBorrador(FAMILIA);
   assert.strictEqual(b.pluBase, '900');
   assert.strictEqual(b.costoBaseManual, '');
-  assert.ok(!('costosEnvasado' in b));
+  assert.deepStrictEqual(plano(b.costosEnvasado), []);
   assert.strictEqual(M.aplicarCambio(b, { dataset: { fcampo: 'nombre' }, value: 'X' }).nombre, 'X');
   const p = plano(M.aPayload({ ...b, nombre: ' Frutos ', pluBase: ' 900 ' }));
-  assert.deepStrictEqual(p, { nombre: 'Frutos', pluBase: '900', costoBaseManual: null, actualizado: 'F1' });
+  assert.deepStrictEqual(p, { nombre: 'Frutos', pluBase: '900', costoBaseManual: null, costosEnvasado: [], actualizado: 'F1' });
   assert.strictEqual(M.aPayload({ ...b, costoBaseManual: '0' }).costoBaseManual, 0);
   assert.ok(!('actualizado' in M.aPayload(M.aBorrador({ nombre: 'n', pluBase: '1' }))));
 });
@@ -349,9 +349,9 @@ test('familia: costo local = costo base; manual pisa a las fuentes; sin base = f
   const b = M.aBorrador(FAMILIA);
   const fuente = M.fuenteBase(FAMILIA, b.pluBase);
   assert.deepStrictEqual(plano(fuente), { costo: 1000, fuente: 'fraccionado' });
-  assert.deepStrictEqual(plano(M.calcular(b, fuente)), { costoBaseKg: 1000, fuenteBase: 'fraccionado', costoKg: 1000, faltantes: [] }); // igual que test/prod2_familias
+  assert.deepStrictEqual(plano(M.calcular(b, fuente)), { costoBaseKg: 1000, envasadoKg: 0, fuenteBase: 'fraccionado', costoKg: 1000, faltantes: [] }); // igual que test/prod2_familias
   const manual = M.calcular({ ...b, costoBaseManual: '800' }, fuente);
-  assert.deepStrictEqual(plano(manual), { costoBaseKg: 800, fuenteBase: 'manual', costoKg: 800, faltantes: [] });
+  assert.deepStrictEqual(plano(manual), { costoBaseKg: 800, envasadoKg: 0, fuenteBase: 'manual', costoKg: 800, faltantes: [] });
   const sin = M.calcular(b, null);
   assert.strictEqual(sin.costoKg, null);
   assert.deepStrictEqual(plano(sin.faltantes), ['900']);
@@ -373,7 +373,8 @@ test('editor de familia: pestañas accesibles, resumen y aviso de costo base fal
   assert.match(h, /id="p2f-tab-codigos"[^>]*aria-selected="false"[^>]*tabindex="-1"/);
   assert.match(h, /<label for="p2f-plu"/);
   assert.match(h, /<label for="p2f-manual"/);
-  assert.doesNotMatch(h, /data-cc|Costos de envasado/);
+  assert.match(h, /Costos de envasado \(\$\/kg\)/);
+  assert.doesNotMatch(h, /Copiar a|Minorista|Mayorista/);
   assert.match(h, /data-fcalc="resumen"/);
   assert.match(h, /Almendra granel/);
   const cod = E.html({ borrador, detalle: FAMILIA, tab: 'codigos', mensaje: { tipo: 'ok', texto: 'ok' }, guardando: true });
@@ -651,18 +652,89 @@ test('fórmula SIGA: api, botón, panel accesible y estados en el fuente', () =>
   for (const re of [/Usar seleccionados/, /Quitar los destildados que ya estaban/, /Sin fórmula en SIGA para este producto: cargá los insumos a mano/, /scope="col"/, /Trayendo la fórmula/, /Escape/, /ya cargado/]) assert.match(js, re);
 });
 
-// ── costos por canal: ya no se editan conceptos de envasado ni indirectos ───────────────────────
-test('sin costos de envasado/indirectos: ni markup, ni payload, ni script del componente', () => {
+// ── conceptos de costo ($/kg): una sola lista, componente compartido receta/familia ─────────────
+const CONCEPTOS = [{ concepto: 'Mano de obra', importe: 12.5 }, { concepto: 'Energía', importe: 7.5 }];
+
+test('conceptos: forma vieja usa minorista, ida y vuelta, payload y validación', () => {
+  const { ui: { conceptos: K }, editor, famModelo } = cargar();
+  assert.deepStrictEqual(plano(K.aLista({ minorista: CONCEPTOS, mayorista: [{ concepto: 'x', importe: 1 }] })), [{ concepto: 'Mano de obra', importe: '12.5' }, { concepto: 'Energía', importe: '7.5' }]);
+  assert.deepStrictEqual(plano(K.aLista(undefined)), []);
+  assert.strictEqual(editor.aBorrador({ ...RECETA, costosIndirectos: { minorista: CONCEPTOS } }).costosIndirectos.length, 2);
+  assert.strictEqual(famModelo.aBorrador({ ...FAMILIA, costosEnvasado: CONCEPTOS }).costosEnvasado[1].importe, '7.5');
+  const b = editor.aBorrador({ ...RECETA, costosIndirectos: CONCEPTOS });
+  const p = editor.aPayload({ ...b, costosIndirectos: [...b.costosIndirectos, { concepto: ' Luz ', importe: '' }] });
+  assert.deepStrictEqual(plano(p.costosIndirectos), [...CONCEPTOS, { concepto: 'Luz', importe: 0 }]);
+  assert.deepStrictEqual(plano(editor.validar(b)), []);
+  const mal = (lista, re) => assert.match(editor.validar({ costosIndirectos: lista })[0], re);
+  mal([{ concepto: ' ', importe: '1' }], /no tiene nombre/);
+  mal([{ concepto: 'A', importe: '1' }, { concepto: ' a ', importe: '2' }], /repetido/);
+  mal([{ concepto: 'A', importe: '-1' }], /mayor o igual a 0/);
+  mal([{ concepto: 'A', importe: 'x' }], /mayor o igual a 0/);
+  assert.match(famModelo.validar({ ...famModelo.aBorrador(FAMILIA), nombre: 'n', costosEnvasado: [{ concepto: '', importe: '' }] }).join(' '), /Costos de envasado/);
+  assert.strictEqual(K.agregar(b, 'costosIndirectos').costosIndirectos.length, 3);
+  assert.strictEqual(b.costosIndirectos.length, 2, 'inmutable');
+  assert.strictEqual(K.quitar(b, 'costosIndirectos', 0).costosIndirectos[0].concepto, 'Energía');
+  assert.strictEqual(K.cambiar(b, 'costosIndirectos', 1, 'importe', '9').costosIndirectos[1].importe, '9');
+  assert.strictEqual(K.agregar({ c: Array.from({ length: 30 }, () => ({ concepto: 'a', importe: '' })) }, 'c').c.length, 30);
+});
+
+test('receta: costos indirectos suman al costo por kg y al desglose', () => {
   const P = cargar();
-  const h = P.editor.html({ borrador: P.editor.aBorrador(RECETA), costos: new Map(), tab: 'costos', mensaje: null, guardando: false });
-  assert.doesNotMatch(h, /data-cc|Costos indirectos|Agregar concepto|Copiar a/);
-  assert.match(h, /data-calc="desglose"/);
-  assert.ok(!('canal' in P));
-  assert.match(P.ui.htmlResumen(95), /Costo por kg[\s\S]*95/);
-  for (const f of ['prod2_receta_editor', 'prod2_familia_editor', 'prod2_familia_modelo', 'prod2_recetas', 'prod2_receta_costeo']) {
-    assert.doesNotMatch(leer(`public/js/${f}.js`), /P\.canal|costosIndirectos|costosEnvasado/, f);
+  const costos = new Map([['100', { costoUnit: 5, fuente: 'reventa', nombre: 'A' }], ['200', { costoUnit: 1, fuente: 'reventa', nombre: 'B' }]]);
+  const b = { ...P.editor.aBorrador(RECETA), insumos: [], costosIndirectos: P.ui.conceptos.aLista(CONCEPTOS) };
+  const c = P.costeo.calcular(b, costos);
+  assert.strictEqual(c.indirectosKg, 20);
+  assert.strictEqual(c.costoKg, c.materiaKg + 20);
+  const h = P.editor.html({ borrador: b, costos, tab: 'costos', mensaje: null, guardando: false });
+  assert.match(h, /Costos indirectos \(\$\/kg\)/);
+  assert.match(h, /data-cc-accion="agregar" data-cc-campo="costosIndirectos"/);
+  assert.match(h, /value="Mano de obra"/);
+  assert.doesNotMatch(h, /Copiar a|Minorista|Mayorista/);
+  assert.match(P.costeo.calcular({ ...b, costosIndirectos: [] }, costos).costoKg + '', /^\d/);
+  assert.match(leer('public/js/prod2_receta_costeo.js'), /\+ Costos indirectos/);
+  assert.match(leer('public/js/prod2_familia_editor.js'), /\+ Costos de envasado/);
+});
+
+test('familia: costo = base + costos de envasado', () => {
+  const { famModelo: M, ui } = cargar();
+  const b = { ...M.aBorrador(FAMILIA), costosEnvasado: ui.conceptos.aLista(CONCEPTOS) };
+  const c = M.calcular(b, M.fuenteBase(FAMILIA, b.pluBase));
+  assert.deepStrictEqual([c.envasadoKg, c.costoKg], [20, 1020]);
+  assert.strictEqual(M.calcular(b, null).costoKg, null);
+  assert.deepStrictEqual(plano(M.aPayload(b).costosEnvasado), CONCEPTOS);
+});
+
+test('paridad front/back: mismo costoKg de receta y familia con los mismos datos', () => {
+  const back = require('../lib/prod2_costeo');
+  const { costeo, famModelo, ui } = cargar();
+  const COSTO = { 100: 12.34, 200: 3.21, 300: 0.57 };
+  const front = new Map(Object.entries(COSTO).map(([p, c]) => [p, { costoUnit: c, fuente: 'reventa', nombre: null }]));
+  const listas = [
+    [], CONCEPTOS, [{ concepto: 'A', importe: 0.1 }, { concepto: 'B', importe: 0.2 }], [{ concepto: 'A', importe: 33.33 }],
+    { minorista: CONCEPTOS, mayorista: [{ concepto: 'X', importe: 9 }] }, { maquinaria: 5, manoObra: 2 }, null,
+  ];
+  const recetas = [
+    { rindeKg: 10, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }], insumos: [] },
+    { rindeKg: 7, mermaPct: 13, ingredientes: [{ plu: '100', cantidad: 3.3, unidad: 'kg' }, { plu: '200', cantidad: 2, unidad: 'unid' }], insumos: [{ plu: '300', cantidad: 3, rol: 'bolsa' }] },
+    { rindeKg: 3, mermaPct: 33.3, ingredientes: [{ plu: '200', cantidad: 1.7, unidad: 'kg' }], insumos: [] },
+  ];
+  for (const r of recetas) {
+    for (const l of listas) {
+      const esperado = back.costoReceta({ ...r, costosIndirectos: l }, p => COSTO[p]);
+      const b = { ...r, rindeKg: String(r.rindeKg), mermaPct: String(r.mermaPct), costosIndirectos: ui.conceptos.aLista(l) };
+      const c = costeo.calcular(b, front);
+      assert.deepStrictEqual([c.indirectosKg, c.costoKg], [esperado.indirectosKg, esperado.costoKg], JSON.stringify({ r, l }));
+    }
   }
-  assert.doesNotMatch(html, /prod2_costos_canal/);
+  const de = { 900: { costo: 1234.56, fuente: 'fraccionado' } };
+  for (const l of listas) {
+    for (const manual of [null, 800, 0]) {
+      const esperado = back.costoFamilia({ pluBase: '900', costoBaseManual: manual, costosEnvasado: l }, p => de[p]);
+      const b = { ...famModelo.aBorrador({ ...FAMILIA, costoBaseManual: manual }), costosEnvasado: ui.conceptos.aLista(l) };
+      const c = famModelo.calcular(b, de[900]);
+      assert.deepStrictEqual([c.envasadoKg, c.costoKg], [esperado.envasadoKg, esperado.costoKg], JSON.stringify({ l, manual }));
+    }
+  }
 });
 
 // ── variantes bulto/pack como desplegable del minorista ──────────────────────────────────────────
