@@ -1,0 +1,115 @@
+// Producción v2 · HTML de la pestaña Códigos: barra de acciones, tabla (variantes anidadas bajo su minorista,
+// checkbox por código) y desglose de costeo por código (base + insumos, "Sin costo" en los faltantes).
+// Funciones puras estado → HTML; los eventos los maneja prod2_codigos.js (atributos data-cod*).
+// Usa esc() y fmtMoney() de precios_comun.js.
+(() => {
+  const P = (window.Prod2 = window.Prod2 || {});
+  const U = P.ui;
+  const M = P.codModelo;
+  const money = n => (n == null ? '—' : `$ ${fmtMoney(n)}`);
+  const SIN_COSTO = `<span class="${U.CHIP} bg-crit/10 text-crit">Sin costo</span>`;
+  const TIPO_CHIP = { minorista: 'bg-verde/10 text-verde', 'mayorista exclusivo': 'bg-warn/10 text-warn' };
+
+  const nombreDe = (c, plu) => (c.nombres || {})[plu] || ((c.fuentes || {})[plu] || {}).nombre || null;
+
+  function fuenteTxt(c) {
+    const f = c.fuente || {};
+    if (f.tipo === 'minorista') return `Minorista ${esc(f.plu)}`;
+    const origen = f.tipo === 'familia' ? 'Familia' : 'Receta';
+    return f.costoKg == null ? `${origen} (sin costo)` : `${origen} · ${money(f.costoKg)}/kg`;
+  }
+
+  function usoTxt(c) {
+    if (c.variante) return `${esc(c.variante.unidades)} × minorista ${esc(c.variante.deMinorista)}`;
+    return c.kgMP == null ? '—' : `${fmtMoney(c.kgMP)} kg`;
+  }
+
+  function insumosTxt(c) {
+    if (!(c.insumos || []).length) return '<span class="text-gris">—</span>';
+    return c.insumos.map(i => `${esc(i.cantidad)} × ${esc(nombreDe(c, i.plu) || i.plu)} <span class="text-gris">(${esc(i.rol)})</span>`).join(', ');
+  }
+
+  // ── desglose de costeo ─────────────────────────────────────────────────────────────────────────
+  function lineasDesglose(c) {
+    const { base, lineas } = c.costeo;
+    const concepto = base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Minorista ${esc(base.plu)} (unidades)`;
+    const fila = (txt, cant, cu, imp) => `<tr><td class="${U.TD}">${txt}</td><td class="${U.TD} text-right tabular-nums">${esc(cant)}</td>
+      <td class="${U.TD} text-right tabular-nums">${cu == null ? SIN_COSTO : money(cu)}</td><td class="${U.TD} text-right tabular-nums">${imp == null ? SIN_COSTO : money(imp)}</td></tr>`;
+    const ins = lineas.map(l => fila(`${esc(nombreDe(c, l.plu) || '—')} · PLU ${esc(l.plu)} · ${esc(l.rol)}`, l.cantidad, l.costoUnit, l.importe));
+    return [fila(concepto, base.cantidad, base.costoUnit, base.importe), ...ins].join('');
+  }
+
+  function desglose(c) {
+    const cab = ['Concepto', 'Cantidad', 'Costo unit.', 'Importe'].map((h, n) => `<th scope="col" class="${U.TH}${n ? ' text-right' : ''}">${h}</th>`).join('');
+    return `<table class="w-full text-sm"><caption class="sr-only">Costeo del código ${esc(c.plu)}</caption><thead><tr>${cab}</tr></thead>
+      <tbody>${lineasDesglose(c)}</tbody>
+      <tfoot><tr><th scope="row" colspan="3" class="px-2 pt-2 text-right font-bold">Costo del código</th>
+      <td class="px-2 pt-2 text-right font-bold tabular-nums text-verde">${c.costeo.costo == null ? SIN_COSTO : money(c.costeo.costo)}</td></tr></tfoot></table>`;
+  }
+
+  // ── tabla ──────────────────────────────────────────────────────────────────────────────────────
+  function acciones(c) {
+    const b = (txt, cod, extra = '') => `<button type="button" class="${U.BTN_SEC} !px-2 !py-1 text-xs" data-cod="${cod}" data-plu="${esc(c.plu)}"${extra}>${txt}</button>`;
+    const traer = !c.variante && c.tipo === 'minorista' ? b('Traer bulto/pack', 'variantes') : '';
+    return `<div class="flex flex-wrap gap-1 justify-end">${traer}${b('Editar', 'editar')}
+      <button type="button" class="${U.BTN_QUITAR} !w-auto px-2 text-xs" data-cod="quitar" data-plu="${esc(c.plu)}" aria-label="Quitar código ${esc(c.plu)}">Quitar</button></div>`;
+  }
+
+  function filaCodigo({ c, nivel }, est) {
+    const abierto = est.expandidos.includes(c.plu);
+    const tipo = M.etiquetaTipo(c);
+    const sangria = nivel ? '<span aria-hidden="true" class="text-gris mr-1">↳</span>' : '';
+    const costo = c.costeo.costo == null ? SIN_COSTO : money(c.costeo.costo);
+    const fila = `<tr class="${nivel ? 'bg-bg/50' : ''}">
+      <td class="${U.TD} w-8"><input type="checkbox" data-cod-sel="${esc(c.plu)}"${est.seleccion.includes(c.plu) ? ' checked' : ''} aria-label="Seleccionar código ${esc(c.plu)}"></td>
+      <th scope="row" class="${U.TD} text-left font-semibold tabular-nums whitespace-nowrap">${sangria}${esc(c.plu)}</th>
+      <td class="${U.TD}">${c.nombre ? esc(c.nombre) : '—'}</td>
+      <td class="${U.TD}"><span class="${U.CHIP} ${TIPO_CHIP[tipo] || 'bg-bg text-gris border border-borde'}">${esc(tipo)}</span></td>
+      <td class="${U.TD} whitespace-nowrap">${usoTxt(c)}</td>
+      <td class="${U.TD} text-xs">${insumosTxt(c)}</td>
+      <td class="${U.TD} text-right tabular-nums whitespace-nowrap"><button type="button" class="underline decoration-dotted rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-verde" data-cod="costeo" data-plu="${esc(c.plu)}" aria-expanded="${abierto}" aria-label="Ver costeo del código ${esc(c.plu)}">${costo}</button></td>
+      <td class="${U.TD} text-xs text-gris">${fuenteTxt(c)}</td>
+      <td class="${U.TD}">${acciones(c)}</td></tr>`;
+    const detalle = abierto ? `<tr><td></td><td colspan="8" class="px-2 pb-3">${desglose(c)}</td></tr>` : '';
+    return fila + detalle;
+  }
+
+  const tipoDe = est => (est.dueno && est.dueno.tipo) || 'receta';
+
+  function tabla(est) {
+    const filas = M.agrupar(est.lista);
+    const todos = filas.length > 0 && filas.every(({ c }) => est.seleccion.includes(c.plu));
+    const cab = [['Todos', true], ['PLU'], ['Producto'], ['Tipo'], [tipoDe(est) === 'familia' ? 'Kg de materia prima' : 'Kg de receta'], ['Insumos'], ['Costo', 'der'], ['Fuente del costo'], ['']].map(([h, esTodos]) => {
+      if (esTodos === true) return `<th scope="col" class="${U.TH} w-8"><input type="checkbox" data-cod-todos${todos ? ' checked' : ''} aria-label="Seleccionar todos los códigos"></th>`;
+      return `<th scope="col" class="${U.TH}${esTodos === 'der' ? ' text-right' : ''}">${h || '<span class="sr-only">Acciones</span>'}</th>`;
+    }).join('');
+    return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Códigos de la ${tipoDe(est)}</caption><thead><tr>${cab}</tr></thead>
+      <tbody>${filas.map(f => filaCodigo(f, est)).join('')}</tbody></table></div>`;
+  }
+
+  function barra(est) {
+    const n = est.seleccion.length;
+    return `<div class="flex items-center gap-2 flex-wrap mb-3">
+      <h3 class="font-disp text-sm font-bold text-ink">Códigos de la ${tipoDe(est)}</h3>
+      <div class="ml-auto flex gap-2">
+        <button type="button" class="${U.BTN_SEC}" data-cod="masivo"${n ? '' : ' disabled'}>Aplicar juego de insumos…${n ? ` (${n})` : ''}</button>
+        <button type="button" class="${U.BTN_PRIM}" data-cod="nuevo">Agregar código</button>
+      </div></div>`;
+  }
+
+  // est = { cargando, error, lista, seleccion, expandidos, mensaje, sucio }
+  function html(est) {
+    const msg = est.mensaje ? `<div class="mb-3">${U.aviso(est.mensaje.tipo, est.mensaje.texto)}</div>` : '';
+    const sucio = est.sucio ? `<div class="mb-3">${U.aviso('info', `La ${tipoDe(est)} tiene cambios sin guardar: los costos de los códigos usan la versión guardada.`)}</div>` : '';
+    let cuerpo;
+    if (est.cargando && !est.lista.length) cuerpo = '<p class="py-4 text-sm text-gris">Cargando códigos…</p>';
+    else if (est.error) cuerpo = `${U.aviso('error', est.error)}<button type="button" class="${U.BTN_SEC} mt-2" data-cod="recargar">Reintentar</button>`;
+    else if (!est.lista.length) cuerpo = `<p class="py-4 text-sm text-gris">La ${tipoDe(est)} todavía no tiene códigos. Agregá el primero con «Agregar código».</p>`;
+    else cuerpo = tabla(est);
+    return `${msg}${sucio}${barra(est)}${cuerpo}`;
+  }
+
+  const htmlSinGuardar = (tipo = 'receta') => U.aviso('info', `Guardá la ${tipo} para poder crear sus códigos.`);
+
+  P.codVista = { html, htmlSinGuardar, desglose };
+})();
