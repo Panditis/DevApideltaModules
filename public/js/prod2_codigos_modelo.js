@@ -65,6 +65,23 @@
     return [...base.flatMap(c => [{ c, nivel: 0 }, ...hijas(c)]), ...vars.filter(v => !plus.has(v.variante.deMinorista)).map(c => ({ c, nivel: 0 }))];
   }
 
+  // plu del minorista → { total, sinCosto } de sus variantes (solo los minoristas que tienen alguna).
+  function resumenVariantes(codigos) {
+    const out = {};
+    for (const v of codigos.filter(c => c.variante)) {
+      const r = out[v.variante.deMinorista] || { total: 0, sinCosto: 0 };
+      out[v.variante.deMinorista] = { total: r.total + 1, sinCosto: r.sinCosto + (v.costeo && v.costeo.costo == null ? 1 : 0) };
+    }
+    return out;
+  }
+
+  // Lista de minoristas abiertos con el que se alterna (sin mutar), todos los que tienen variantes, o ninguno.
+  const alternarAbierto = (abiertos, plu) => (abiertos.includes(plu) ? abiertos.filter(x => x !== plu) : [...abiertos, plu]);
+  const abrirTodos = codigos => Object.keys(resumenVariantes(codigos));
+  const textoVariantes = n => `${n} ${n === 1 ? 'variante' : 'variantes'}`;
+  // Una variante está visible si su minorista está abierto o si quedó suelta (nivel 0).
+  const estaVisible = (fila, abiertos) => !fila.nivel || abiertos.includes(fila.c.variante.deMinorista);
+
   // Cuerpo de POST /codigos/insumos-masivo con las versiones de los códigos seleccionados.
   const payloadMasivo = (codigos, filas, modo) => ({
     plus: codigos.map(c => c.plu), insumos: aInsumos(filas), modo,
@@ -83,6 +100,6 @@
 
   P.codModelo = {
     ROLES, TIPOS_VARIANTE, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
-    validarVariante, payloadVariante, agrupar, payloadMasivo, etiquetaTipo, infoInsumos,
+    validarVariante, payloadVariante, agrupar, resumenVariantes, alternarAbierto, abrirTodos, textoVariantes, estaVisible, payloadMasivo, etiquetaTipo, infoInsumos,
   };
 })();

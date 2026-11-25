@@ -7,8 +7,9 @@
 (() => {
   const P = (window.Prod2 = window.Prod2 || {});
   const V = P.codVista;
+  const M = P.codModelo;
   const el = id => document.getElementById(id);
-  const INICIAL = { dueno: null, version: null, lista: [], cargando: false, error: null, seleccion: [], expandidos: [], mensaje: null, sucio: false };
+  const INICIAL = { dueno: null, version: null, lista: [], cargando: false, error: null, seleccion: [], expandidos: [], abiertos: [], mensaje: null, sucio: false };
   let est = INICIAL;
   const setEst = parche => { est = { ...est, ...parche }; };
   const quitar = (lista, x) => lista.filter(y => y !== x);
@@ -30,7 +31,7 @@
       const lista = await P.api.codigos.listar(clave(dueno));
       if (clave(est.dueno) !== clave(dueno)) return;
       const plus = new Set(lista.map(c => c.plu));
-      setEst({ lista, cargando: false, seleccion: est.seleccion.filter(p => plus.has(p)), expandidos: est.expandidos.filter(p => plus.has(p)) });
+      setEst({ lista, cargando: false, seleccion: est.seleccion.filter(p => plus.has(p)), expandidos: est.expandidos.filter(p => plus.has(p)), abiertos: est.abiertos.filter(p => plus.has(p)) });
     } catch (err) {
       if (clave(est.dueno) !== clave(dueno)) return;
       setEst({ cargando: false, lista: [], error: P.api.mensajeCodigo(err) });
@@ -80,12 +81,21 @@
     });
   }
 
+  function repintarEnfocando(parche, selector) {
+    setEst(parche);
+    pintar();
+    el('p2Codigos').querySelector(selector)?.focus();
+  }
+
   function accion(boton) {
     const plu = boton.dataset.plu;
     const hacer = {
       nuevo: () => P.codForm.abrir({ dueno: dueno(), codigo: null, opener: boton, onGuardado: guardado, onConflicto: alConflicto }),
       editar: () => P.codForm.abrir({ dueno: dueno(), codigo: porPlu(plu), opener: boton, onGuardado: guardado, onConflicto: alConflicto }),
-      variantes: () => P.codVariantes.abrir({ minorista: porPlu(plu), opener: boton, onCreada: guardado }),
+      variantes: () => P.codVariantes.abrir({ minorista: porPlu(plu), opener: boton, onCreada: texto => { setEst({ abiertos: est.abiertos.includes(plu) ? est.abiertos : [...est.abiertos, plu] }); guardado(texto); } }),
+      'ver-variantes': () => repintarEnfocando({ abiertos: M.alternarAbierto(est.abiertos, plu) }, `[data-cod="ver-variantes"][data-plu="${plu}"]`),
+      'abrir-todo': () => repintarEnfocando({ abiertos: M.abrirTodos(est.lista) }, '[data-cod="abrir-todo"]'),
+      'cerrar-todo': () => repintarEnfocando({ abiertos: [] }, '[data-cod="cerrar-todo"]'),
       quitar: () => quitarCodigo(plu),
       masivo: () => masivo(boton),
       recargar: () => cargar(null),

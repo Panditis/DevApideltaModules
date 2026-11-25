@@ -54,14 +54,26 @@
       <button type="button" class="${U.BTN_QUITAR} !w-auto px-2 text-xs" data-cod="quitar" data-plu="${esc(c.plu)}" aria-label="Quitar código ${esc(c.plu)}">Quitar</button></div>`;
   }
 
-  function filaCodigo({ c, nivel }, est) {
+  // Botón de desplegar las variantes de un minorista + contador + aviso de "Sin costo" y selección si están ocultas.
+  function desplegable(c, est, res) {
+    if (!res) return '';
+    const abierto = est.abiertos.includes(c.plu);
+    const ids = est.lista.filter(v => v.variante && v.variante.deMinorista === c.plu).map(v => `p2-var-${v.plu}`).join(' ');
+    const sel = est.lista.filter(v => v.variante && v.variante.deMinorista === c.plu && est.seleccion.includes(v.plu)).length;
+    const ocultas = abierto ? '' : `${res.sinCosto ? ` <span class="${U.CHIP} bg-crit/10 text-crit">${res.sinCosto} sin costo</span>` : ''}${sel ? ` <span class="${U.CHIP} bg-verde/10 text-verde">${sel} seleccionada${sel === 1 ? '' : 's'}</span>` : ''}`;
+    return `<button type="button" class="w-6 h-6 mr-1 rounded text-gris hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-verde" data-cod="ver-variantes" data-plu="${esc(c.plu)}" aria-expanded="${abierto}" aria-controls="${esc(ids)}" aria-label="${abierto ? 'Ocultar' : 'Mostrar'} bulto y pack de ${esc(c.plu)}"><span aria-hidden="true" class="inline-block transition-transform ${abierto ? 'rotate-90' : ''}">▸</span></button>
+      <span class="text-xs font-normal text-gris">${M.textoVariantes(res.total)}</span>${ocultas}`;
+  }
+
+  function filaCodigo({ c, nivel }, est, res) {
     const abierto = est.expandidos.includes(c.plu);
+    const oculta = !M.estaVisible({ c, nivel }, est.abiertos);
     const tipo = M.etiquetaTipo(c);
     const sangria = nivel ? '<span aria-hidden="true" class="text-gris mr-1">↳</span>' : '';
     const costo = c.costeo.costo == null ? SIN_COSTO : money(c.costeo.costo);
-    const fila = `<tr class="${nivel ? 'bg-bg/50' : ''}">
+    const fila = `<tr${nivel ? ` id="p2-var-${esc(c.plu)}"` : ''}${oculta ? ' hidden' : ''} class="${nivel ? 'bg-bg/50' : ''}">
       <td class="${U.TD} w-8"><input type="checkbox" data-cod-sel="${esc(c.plu)}"${est.seleccion.includes(c.plu) ? ' checked' : ''} aria-label="Seleccionar código ${esc(c.plu)}"></td>
-      <th scope="row" class="${U.TD} text-left font-semibold tabular-nums whitespace-nowrap">${sangria}${esc(c.plu)}</th>
+      <th scope="row" class="${U.TD} text-left font-semibold tabular-nums whitespace-nowrap">${sangria}${esc(c.plu)}${nivel ? '' : desplegable(c, est, res)}</th>
       <td class="${U.TD}">${c.nombre ? esc(c.nombre) : '—'}</td>
       <td class="${U.TD}"><span class="${U.CHIP} ${TIPO_CHIP[tipo] || 'bg-bg text-gris border border-borde'}">${esc(tipo)}</span></td>
       <td class="${U.TD} whitespace-nowrap">${usoTxt(c)}</td>
@@ -69,7 +81,7 @@
       <td class="${U.TD} text-right tabular-nums whitespace-nowrap"><button type="button" class="underline decoration-dotted rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-verde" data-cod="costeo" data-plu="${esc(c.plu)}" aria-expanded="${abierto}" aria-label="Ver costeo del código ${esc(c.plu)}">${costo}</button></td>
       <td class="${U.TD} text-xs text-gris">${fuenteTxt(c)}</td>
       <td class="${U.TD}">${acciones(c)}</td></tr>`;
-    const detalle = abierto ? `<tr><td></td><td colspan="8" class="px-2 pb-3">${desglose(c)}</td></tr>` : '';
+    const detalle = abierto && !oculta ? `<tr><td></td><td colspan="8" class="px-2 pb-3">${desglose(c)}</td></tr>` : '';
     return fila + detalle;
   }
 
@@ -77,26 +89,30 @@
 
   function tabla(est) {
     const filas = M.agrupar(est.lista);
+    const resumen = M.resumenVariantes(est.lista);
     const todos = filas.length > 0 && filas.every(({ c }) => est.seleccion.includes(c.plu));
     const cab = [['Todos', true], ['PLU'], ['Producto'], ['Tipo'], [tipoDe(est) === 'familia' ? 'Kg de materia prima' : 'Kg de receta'], ['Insumos'], ['Costo', 'der'], ['Fuente del costo'], ['']].map(([h, esTodos]) => {
       if (esTodos === true) return `<th scope="col" class="${U.TH} w-8"><input type="checkbox" data-cod-todos${todos ? ' checked' : ''} aria-label="Seleccionar todos los códigos"></th>`;
       return `<th scope="col" class="${U.TH}${esTodos === 'der' ? ' text-right' : ''}">${h || '<span class="sr-only">Acciones</span>'}</th>`;
     }).join('');
     return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Códigos de la ${tipoDe(est)}</caption><thead><tr>${cab}</tr></thead>
-      <tbody>${filas.map(f => filaCodigo(f, est)).join('')}</tbody></table></div>`;
+      <tbody>${filas.map(f => filaCodigo(f, est, resumen[f.c.plu])).join('')}</tbody></table></div>`;
   }
 
   function barra(est) {
     const n = est.seleccion.length;
+    const hayVariantes = est.lista.some(c => c.variante);
+    const global = hayVariantes ? `<button type="button" class="${U.BTN_SEC}" data-cod="abrir-todo">Expandir todo</button>
+        <button type="button" class="${U.BTN_SEC}" data-cod="cerrar-todo">Contraer todo</button>` : '';
     return `<div class="flex items-center gap-2 flex-wrap mb-3">
       <h3 class="font-disp text-sm font-bold text-ink">Códigos de la ${tipoDe(est)}</h3>
-      <div class="ml-auto flex gap-2">
+      <div class="ml-auto flex gap-2 flex-wrap">${global}
         <button type="button" class="${U.BTN_SEC}" data-cod="masivo"${n ? '' : ' disabled'}>Aplicar juego de insumos…${n ? ` (${n})` : ''}</button>
         <button type="button" class="${U.BTN_PRIM}" data-cod="nuevo">Agregar código</button>
       </div></div>`;
   }
 
-  // est = { cargando, error, lista, seleccion, expandidos, mensaje, sucio }
+  // est = { cargando, error, lista, seleccion, expandidos (costeo abierto), abiertos (minoristas con variantes visibles), mensaje, sucio }
   function html(est) {
     const msg = est.mensaje ? `<div class="mb-3">${U.aviso(est.mensaje.tipo, est.mensaje.texto)}</div>` : '';
     const sucio = est.sucio ? `<div class="mb-3">${U.aviso('info', `La ${tipoDe(est)} tiene cambios sin guardar: los costos de los códigos usan la versión guardada.`)}</div>` : '';
