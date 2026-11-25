@@ -49,7 +49,7 @@
     const costo = materiaKg == null ? null : r2(materiaKg);
     return {
       ing, ins, subtotalLote, kgNetos,
-      materiaKg: materiaKg == null ? null : r2(materiaKg), costoKg: costo, costoKgMayorista: costo, faltantes,
+      materiaKg: materiaKg == null ? null : r2(materiaKg), costoKg: costo, faltantes,
     };
   }
 
@@ -71,17 +71,16 @@
   function htmlResumen(calc) {
     const falta = calc.faltantes.length
       ? `<span class="block text-xs text-crit max-w-[16rem]">Falta costo de: ${esc(calc.faltantes.join(', '))}</span>` : '';
-    return P.ui.htmlResumen(calc.costoKg, calc.costoKgMayorista, falta);
+    return P.ui.htmlResumen(calc.costoKg, falta);
   }
 
   function htmlDesglose(calc) {
-    const fila = (k, v, v2) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums pl-4">${v}</td><td class="text-right tabular-nums pl-4">${v2}</td></tr>`;
-    return `<table class="text-sm"><caption class="sr-only">Desglose del costo por kg por canal</caption>
-      <thead><tr><td></td><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Minorista</th><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Mayorista</th></tr></thead><tbody>
-      ${fila('Ingredientes e insumos por kg neto', money(calc.materiaKg), money(calc.materiaKg))}
+    const fila = (k, v) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums pl-4">${v}</td></tr>`;
+    return `<table class="text-sm"><caption class="sr-only">Desglose del costo por kg</caption>
+      <tbody>
+      ${fila('Ingredientes e insumos por kg neto', money(calc.materiaKg))}
       <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo por kg</th>
-      <td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(calc.costoKg)}</td>
-      <td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(calc.costoKgMayorista)}</td></tr></tbody></table>
+      <td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(calc.costoKg)}</td></tr></tbody></table>
       <p class="text-xs text-gris mt-2">Kg netos por lote (rinde − merma): ${calc.kgNetos > 0 ? fmtMoney(calc.kgNetos) : '—'}. Lote: ${money(calc.subtotalLote)}.</p>`;
   }
 

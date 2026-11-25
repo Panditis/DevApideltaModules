@@ -65,7 +65,7 @@
     const costoBaseKg = base ? base.costo : null;
     const costo = costoBaseKg == null ? null : r2(costoBaseKg);
     return {
-      costoBaseKg, fuenteBase: base ? base.fuente : null, costoKg: costo, costoKgMayorista: costo,
+      costoBaseKg, fuenteBase: base ? base.fuente : null, costoKg: costo,
       faltantes: costoBaseKg == null ? [b.pluBase.trim() || 'sin PLU'] : [],
     };
   }

@@ -15,7 +15,7 @@
   // ── cálculos (celdas que se repintan al tipear) ────────────────────────────────────────────────
   function htmlResumen(c) {
     const falta = c.faltantes.length ? `<span class="block text-xs text-crit max-w-[16rem]">Falta costo base de: ${esc(c.faltantes.join(', '))}</span>` : '';
-    return P.ui.htmlResumen(c.costoKg, c.costoKgMayorista, falta);
+    return P.ui.htmlResumen(c.costoKg, falta);
   }
 
   function htmlBase(c) {
@@ -26,13 +26,13 @@
   }
 
   function htmlDesglose(c) {
-    const fila = (k, v, v2) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums pl-4">${v}</td><td class="text-right tabular-nums pl-4">${v2}</td></tr>`;
+    const fila = (k, v) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums pl-4">${v}</td></tr>`;
     const base = c.costoBaseKg == null ? '<span class="text-crit font-semibold">Sin costo base</span>' : `${money(c.costoBaseKg)} /kg`;
     const tot = v => `<td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(v)}</td>`;
-    return `<table class="text-sm"><caption class="sr-only">Desglose del costo real por kg por canal</caption>
-      <thead><tr><td></td><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Minorista</th><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Mayorista</th></tr></thead><tbody>
-      ${fila('Costo base de la materia prima', base, base)}
-      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>${tot(c.costoKg)}${tot(c.costoKgMayorista)}</tr></tbody></table>`;
+    return `<table class="text-sm"><caption class="sr-only">Desglose del costo real por kg</caption>
+      <tbody>
+      ${fila('Costo base de la materia prima', base)}
+      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>${tot(c.costoKg)}</tr></tbody></table>`;
   }
 
   const VISTAS = { resumen: htmlResumen, base: htmlBase, desglose: htmlDesglose };

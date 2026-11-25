@@ -96,10 +96,8 @@ test('costeo local: misma fórmula que el backend y faltantes sin costo/kg', () 
   assert.strictEqual(falta.costoKg, null);
   const sinInsumo = P.costeo.calcular({ ...b, insumos: [] }, costos);
   assert.strictEqual(sinInsumo.costoKg, 5); // 5×10 ÷ 10, sin conceptos adicionales
-  assert.strictEqual(sinInsumo.costoKgMayorista, 5);
   const merma = P.costeo.calcular({ ...b, insumos: [], mermaPct: '20' }, costos);
   assert.strictEqual(merma.costoKg, 6.25); // 50 ÷ 8
-  assert.strictEqual(merma.costoKgMayorista, 6.25);
   assert.strictEqual(P.costeo.calcular({ ...b, insumos: [], ingredientes: [{ plu: '999', cantidad: '1', unidad: 'kg' }] }, costos).costoKg, null);
 });
 
@@ -292,7 +290,7 @@ test('vista de códigos: costeo con "Sin costo", variante en kg de receta, tabla
 // ── Etapa 3: familias (solo envasado) ────────────────────────────────────────────────────────────
 const FAMILIA = {
   id: 'f1', actualizado: 'F1', nombre: 'Frutos secos', pluBase: '900', costoBaseManual: null,
-  costeo: { costoBaseKg: 1000, fuenteBase: 'fraccionado', costoKg: 1000, costoKgMayorista: 1000, faltantes: [] },
+  costeo: { costoBaseKg: 1000, fuenteBase: 'fraccionado', costoKg: 1000, faltantes: [] },
   fuentes: { 900: { costo: 1000, fuente: 'fraccionado', porActualizar: false, nombre: 'Almendra granel' } }, nombres: { 900: 'Almendra granel' },
 };
 
@@ -354,14 +352,13 @@ test('familia: costo local = costo base; manual pisa a las fuentes; sin base = f
   const b = M.aBorrador(FAMILIA);
   const fuente = M.fuenteBase(FAMILIA, b.pluBase);
   assert.deepStrictEqual(plano(fuente), { costo: 1000, fuente: 'fraccionado' });
-  assert.deepStrictEqual(plano(M.calcular(b, fuente)), { costoBaseKg: 1000, fuenteBase: 'fraccionado', costoKg: 1000, costoKgMayorista: 1000, faltantes: [] }); // igual que test/prod2_familias
+  assert.deepStrictEqual(plano(M.calcular(b, fuente)), { costoBaseKg: 1000, fuenteBase: 'fraccionado', costoKg: 1000, faltantes: [] }); // igual que test/prod2_familias
   const manual = M.calcular({ ...b, costoBaseManual: '800' }, fuente);
-  assert.deepStrictEqual(plano(manual), { costoBaseKg: 800, fuenteBase: 'manual', costoKg: 800, costoKgMayorista: 800, faltantes: [] });
+  assert.deepStrictEqual(plano(manual), { costoBaseKg: 800, fuenteBase: 'manual', costoKg: 800, faltantes: [] });
   const sin = M.calcular(b, null);
   assert.strictEqual(sin.costoKg, null);
   assert.deepStrictEqual(plano(sin.faltantes), ['900']);
   assert.strictEqual(M.calcular({ ...b, costoBaseManual: '0' }, null).costoKg, 0);
-  assert.strictEqual(M.calcular({ ...b, costoBaseManual: '0' }, null).costoKgMayorista, 0);
   assert.strictEqual(M.fuenteBase(FAMILIA, '901'), null, 'con otro PLU el costo se valúa al guardar');
   assert.strictEqual(M.nombreBase(FAMILIA, '900'), 'Almendra granel');
   assert.strictEqual(M.nombreBase(FAMILIA, '901'), null);
@@ -664,7 +661,7 @@ test('sin costos de envasado/indirectos: ni markup, ni payload, ni script del co
   assert.doesNotMatch(h, /data-cc|Costos indirectos|Agregar concepto|Copiar a/);
   assert.match(h, /data-calc="desglose"/);
   assert.ok(!('canal' in P));
-  assert.match(P.ui.htmlResumen(95, 82.5), /Minorista[\s\S]*95[\s\S]*Mayorista[\s\S]*82.5/);
+  assert.match(P.ui.htmlResumen(95), /Costo por kg[\s\S]*95/);
   for (const f of ['prod2_receta_editor', 'prod2_familia_editor', 'prod2_familia_modelo', 'prod2_recetas', 'prod2_receta_costeo']) {
     assert.doesNotMatch(leer(`public/js/${f}.js`), /P\.canal|costosIndirectos|costosEnvasado/, f);
   }
