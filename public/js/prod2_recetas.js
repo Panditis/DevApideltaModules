@@ -163,10 +163,12 @@
   }
 
   // ── importar de SIGA ───────────────────────────────────────────────────────────────────────────
-  function volcarCopia({ pluOrigen, copia }) {
+  function volcarCopia({ pluOrigen, copia, nombres = {} }) {
     const importacion = { pluOrigen, fecha: new Date().toISOString(), copia };
     const b = editor.aBorrador({ ...est.borrador, ingredientes: copia, importacion });
-    setEst({ borrador: b, mensaje: { tipo: 'info', texto: `Se copiaron ${copia.length} ingredientes de SIGA (PLU ${pluOrigen}). Completá nombre y rinde y guardá la receta.` } });
+    // Producto del editor sin esperar al guardado: mismo mapa plu → { costoUnit, fuente, nombre } que arma costosDeReceta.
+    const costos = new Map(copia.map(i => [String(i.plu), { costoUnit: null, fuente: null, nombre: nombres[i.plu] || null }]));
+    setEst({ borrador: b, costos, mensaje: { tipo: 'info', texto: `Se copiaron ${copia.length} ingredientes de SIGA (PLU ${pluOrigen}). Completá nombre y rinde y guardá la receta.` } });
     pintarEditor();
   }
 

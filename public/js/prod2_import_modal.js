@@ -10,6 +10,9 @@
 
   const el = id => document.getElementById(id);
   const cuerpo = () => el('p2ImpCuerpo');
+  // Nombre del producto: res.nombres[plu]; "—" si es null o el backend aún no manda `nombres`.
+  let nombres = {};
+  const producto = plu => esc(nombres[plu] || '—');
   const cantidad = i => (i ? `${fmtMoney(i.cantidad)} ${esc(i.unidad)}` : '—');
 
   function ponerError(texto) { el('p2ImpError').innerHTML = texto ? U.aviso('error', texto) : ''; }
@@ -58,16 +61,17 @@
   const fila = celdas => `<tr>${celdas.map(c => `<td class="${U.TD}">${c}</td>`).join('')}</tr>`;
 
   function htmlDiff(d) {
-    const nuevos = d.nuevos.map(i => fila([esc(i.plu), cantidad(i)]));
-    const quitados = d.quitados.map(i => fila([esc(i.plu), cantidad(i)]));
-    const cambiados = d.cambiados.map(c => fila([esc(c.plu), cantidad(c.antes), cantidad(c.despues)]));
+    const nuevos = d.nuevos.map(i => fila([esc(i.plu), producto(i.plu), cantidad(i)]));
+    const quitados = d.quitados.map(i => fila([esc(i.plu), producto(i.plu), cantidad(i)]));
+    const cambiados = d.cambiados.map(c => fila([esc(c.plu), producto(c.plu), cantidad(c.antes), cantidad(c.despues)]));
     const vacio = !nuevos.length && !quitados.length && !cambiados.length;
     return (vacio ? `<p class="mt-3 text-sm">La fórmula de SIGA coincide con los ingredientes actuales. Aplicar solo registra el origen y la fecha.</p>` : '')
-      + tabla('Nuevos', ['PLU', 'Cantidad'], nuevos) + tabla('Quitados', ['PLU', 'Cantidad'], quitados)
-      + tabla('Cambiados', ['PLU', 'Antes', 'Después'], cambiados);
+      + tabla('Nuevos', ['PLU', 'Producto', 'Cantidad'], nuevos) + tabla('Quitados', ['PLU', 'Producto', 'Cantidad'], quitados)
+      + tabla('Cambiados', ['PLU', 'Producto', 'Antes', 'Después'], cambiados);
   }
 
   function pintarDiff(res) {
+    nombres = res.nombres || {};
     el('p2ImpTitulo').textContent = `Fórmula de SIGA · PLU ${res.pluOrigen}`;
     const nueva = ctx.idReceta === NUEVA;
     cuerpo().innerHTML = `${res.nombre ? `<p class="text-sm font-semibold">${esc(res.nombre)}</p>` : ''}
@@ -85,7 +89,7 @@
 
   async function aplicar(res) {
     if (ctx.idReceta === NUEVA) {
-      ctx.onCopiaNueva({ pluOrigen: res.pluOrigen, copia: res.copia });
+      ctx.onCopiaNueva({ pluOrigen: res.pluOrigen, copia: res.copia, nombres: res.nombres || {} });
       return cerrar();
     }
     ocupado('p2ImpAplicar', true, 'Aplicando…');

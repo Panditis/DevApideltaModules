@@ -573,3 +573,33 @@ test('badge: aRevisar > 0 lo muestra, 0 lo oculta y una falla de red lo deja sin
   await badge.refrescar();
   assert.strictEqual(nodo.oculto, true);
 });
+
+test('modal de importación: columna Producto en nuevos/quitados/cambiados, "—" sin nombre; la copia nueva lleva nombres', async () => {
+  const els = {};
+  const get = id => (els[id] = els[id] || { id, innerHTML: '', value: '', textContent: '', dataset: {}, focus() {}, close() {}, showModal() {}, addEventListener(t, f) { (this.h = this.h || {})[t] = f; } });
+  const res = {
+    pluOrigen: '9', nombre: 'Mix', copia: [{ plu: '1', cantidad: 1, unidad: 'kg' }],
+    diff: { nuevos: [{ plu: '1', cantidad: 1, unidad: 'kg' }], quitados: [{ plu: '2', cantidad: 2, unidad: 'kg' }], cambiados: [{ plu: '3', antes: { cantidad: 1, unidad: 'kg' }, despues: { cantidad: 2, unidad: 'kg' } }] },
+    nombres: { 1: 'Avena', 2: null },
+  };
+  const ctx = { window: {}, document: { getElementById: get }, esc: s => String(s ?? ''), fmtMoney: n => String(n) };
+  vm.createContext(ctx);
+  for (const n of ['prod2_ui', 'prod2_api']) vm.runInContext(leer(`public/js/${n}.js`), ctx);
+  const P = ctx.window.Prod2;
+  P.api.importarSiga = async () => res;
+  vm.runInContext(leer('public/js/prod2_import_modal.js'), ctx);
+  let copia = null;
+  P.importModal.iniciar();
+  P.importModal.abrir({ idReceta: 'nueva', actualizado: null, opener: null, onCopiaNueva: c => { copia = c; } });
+  get('p2ImpPlu').value = '9';
+  get('dlgProd2Import').h.submit({ preventDefault() {}, target: { id: 'p2ImpForm' } });
+  await new Promise(r => setImmediate(r));
+  const h = get('p2ImpCuerpo').innerHTML;
+  assert.strictEqual((h.match(/>Producto</g) || []).length, 3);
+  assert.match(h, /<td[^>]*>Avena<\/td>/);
+  assert.strictEqual((h.match(/<td[^>]*>—<\/td>/g) || []).length, 2, 'null y clave ausente → "—"');
+  get('p2ImpAplicar').h.click();
+  assert.deepStrictEqual(copia.nombres, { 1: 'Avena', 2: null });
+  const recetas = leer('public/js/prod2_recetas.js');
+  assert.match(recetas, /nombres\[i\.plu\]/);
+});

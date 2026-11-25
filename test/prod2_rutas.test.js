@@ -13,7 +13,7 @@ const FORMULA = { plu: '900', nombre: 'Granola', mensaje: null, componentes: [
   { plu: '100', cantPorUnidad: 2, tipo: 'otro' }, { plu: '300', cantPorUnidad: 1, tipo: 'otro' }, { plu: '200', cantPorUnidad: 1, tipo: 'envase' },
 ] };
 
-async function montar({ sigaCaido = false } = {}) {
+async function montar({ sigaCaido = false, nombres } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prod2-'));
   const ruta = path.join(dir, 'produccion_v2.json');
   const store = crearStore(ruta);
@@ -25,6 +25,7 @@ async function montar({ sigaCaido = false } = {}) {
     plusEnSiga: async plus => { if (sigaCaido) throw new Error('down'); return new Set(plus.filter(p => SIGA.has(p))); },
     costosMP: async plus => new Map(plus.map(p => [p, { costo: 10, fuente: 'mock', porActualizar: false }])),
     formulaSiga: async () => { if (sigaCaido) throw new Error('down'); return FORMULA; },
+    nombresSiga: nombres && (async plus => { if (nombres === 'caido') throw new Error('down'); return new Map(plus.map(p => [p, `N${p}`])); }),
   }));
   const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const base = `http://127.0.0.1:${server.address().port}/api/precios/prod2/recetas`;
@@ -110,4 +111,21 @@ test('importar con SIGA caído → 503 sin escribir', async () => {
     assert.equal((await t.pedir('POST', '/nueva/importar-siga', { pluOrigen: '900' })).status, 503);
     assert.equal((await t.pedir('POST', '/nueva/importar-siga', { pluOrigen: 'x' })).status, 400);
   } finally { t.cerrar(); }
+});
+
+test('importar-siga devuelve nombres de todos los PLU; SIGA de nombres caído → null y 200', async () => {
+  const t = await montar({ nombres: 'ok' });
+  try {
+    const imp = await t.pedir('POST', '/nueva/importar-siga', { pluOrigen: '900' });
+    assert.equal(imp.status, 200);
+    assert.equal(imp.body.nombre, 'Granola');
+    assert.deepEqual(imp.body.nombres, { 900: 'N900', 100: 'N100', 300: 'N300' });
+  } finally { t.cerrar(); }
+  const c = await montar({ nombres: 'caido' });
+  try {
+    const imp = await c.pedir('POST', '/nueva/importar-siga', { pluOrigen: '900' });
+    assert.equal(imp.status, 200);
+    assert.equal(imp.body.nombres['100'], null);
+    assert.equal(imp.body.diff.nuevos.length, 2);
+  } finally { c.cerrar(); }
 });

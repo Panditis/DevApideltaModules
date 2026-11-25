@@ -156,7 +156,11 @@ module.exports = function crearRutasProd2(deps = {}) {
     const pluOrigen = pluOrigenDe(req.body);
     const actuales = req.params.id === 'nueva' ? [] : (await recetaDe(req.params.id)).ingredientes;
     const { f, copia } = await formulaDe(pluOrigen, req);
-    return { pluOrigen, nombre: f.nombre || null, copia, diff: diffIngredientes(actuales, copia) };
+    const diff = diffIngredientes(actuales, copia);
+    const plus = [...new Set([pluOrigen, ...[...copia, ...diff.nuevos, ...diff.quitados, ...diff.cambiados].map(i => i.plu)])];
+    const mapa = await nombresDe(plus);
+    const nombres = Object.fromEntries(plus.map(p => [p, mapa.get(p) || null]));
+    return { pluOrigen, nombre: f.nombre || null, copia, diff, nombres };
   }));
 
   router.post(`${BASE}/:id/aplicar-importacion`, ruta(async req => {
