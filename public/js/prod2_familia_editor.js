@@ -15,7 +15,7 @@
   // ── cálculos (celdas que se repintan al tipear) ────────────────────────────────────────────────
   function htmlResumen(c) {
     const falta = c.faltantes.length ? `<span class="block text-xs text-crit max-w-[16rem]">Falta costo base de: ${esc(c.faltantes.join(', '))}</span>` : '';
-    return P.canal.htmlResumen(c.costoKg, c.costoKgMayorista, falta);
+    return P.ui.htmlResumen(c.costoKg, c.costoKgMayorista, falta);
   }
 
   function htmlBase(c) {
@@ -31,7 +31,7 @@
     const tot = v => `<td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(v)}</td>`;
     return `<table class="text-sm"><caption class="sr-only">Desglose del costo real por kg por canal</caption>
       <thead><tr><td></td><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Minorista</th><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Mayorista</th></tr></thead><tbody>
-      ${fila('Costo base de la materia prima', base, base)}${fila('+ Costos de envasado', `${money(c.envasadoKg)} /kg`, `${money(c.envasadoKgMayorista)} /kg`)}
+      ${fila('Costo base de la materia prima', base, base)}
       <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>${tot(c.costoKg)}${tot(c.costoKgMayorista)}</tr></tbody></table>`;
   }
 
@@ -44,7 +44,6 @@
       if (n.dataset.fcalc === 'nombre') { n.textContent = M.nombreBase(e.detalle, e.borrador.pluBase) || ''; return; }
       n.innerHTML = VISTAS[n.dataset.fcalc](calc);
     });
-    P.canal.pintar(root, e.borrador.costosEnvasado, { minorista: calc.costoKg, mayorista: calc.costoKgMayorista });
     const chip = root.querySelector('#p2f-sucio');
     if (chip && e.sucio !== undefined) chip.classList.toggle('hidden', !e.sucio);
     return calc;
@@ -64,7 +63,6 @@
       <div class="max-w-[16rem]">${campo('p2f-manual', 'Costo base manual ($/kg, opcional)', b.costoBaseManual, 'data-fcampo="costoBaseManual" type="number" min="0" step="any" aria-describedby="p2f-base"')}</div>
       <div id="p2f-base" data-fcalc="base"></div>
     </section>
-    ${P.canal.html(b.costosEnvasado, { id: 'p2f-env', titulo: 'Costos de envasado', ayuda: 'Todos en $ por kg envasado; se suman al costo base. Agregá, quitá o renombrá los conceptos que necesites.' })}
     <section aria-labelledby="p2f-t-res" class="mt-5 p-4 rounded-xl bg-verde/10">
       <h3 id="p2f-t-res" class="font-disp text-sm font-bold text-ink mb-2">Costo real por kg</h3>
       <div data-fcalc="desglose"></div>
@@ -109,13 +107,11 @@
       <div id="p2f-panel-edit" role="tabpanel" aria-labelledby="p2f-tab-${e.tab}" class="pt-4">${HTML_PESTANA[e.tab](e.borrador, e.detalle)}</div>`;
   }
 
-  // acc = { editar(fn), estructura(fn, foco), pestana(id), guardar, eliminar, descartar }
+  // acc = { editar(fn), pestana(id), guardar, eliminar, descartar }
   function enlazar(root, acc) {
     root.addEventListener('input', ev => {
       if (ev.target.matches('[data-fcampo]')) acc.editar(b => M.aplicarCambio(b, ev.target));
     });
-    const enCostos = fn => b => ({ ...b, costosEnvasado: fn(b.costosEnvasado) });
-    P.canal.enlazar(root, { editar: fn => acc.editar(enCostos(fn)), estructura: (fn, foco) => acc.estructura(enCostos(fn), foco) });
     root.addEventListener('click', ev => {
       const el = ev.target.closest('[data-faccion],[data-ftab]');
       if (!el) return;

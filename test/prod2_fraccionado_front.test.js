@@ -10,7 +10,7 @@ const vm = require('node:vm');
 function cargar() {
   const ctx = { window: {}, esc: s => String(s ?? '').replace(/</g, '&lt;').replace(/"/g, '&quot;'), fmtMoney: n => String(n) };
   vm.createContext(ctx);
-  for (const n of ['prod2_ui', 'prod2_api', 'prod2_costos_canal', 'prod2_receta_costeo', 'prod2_codigos_fraccionado', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_vista']) {
+  for (const n of ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_codigos_fraccionado', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_vista']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', `${n}.js`), 'utf8'), ctx, { filename: n });
   }
   return ctx.window.Prod2;

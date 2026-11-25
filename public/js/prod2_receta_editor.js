@@ -26,7 +26,6 @@
       mermaPct: s(r.mermaPct ?? 0),
       ingredientes: (r.ingredientes || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), unidad: i.unidad || 'kg' })),
       insumos: (r.insumos || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), rol: i.rol || 'envase' })),
-      costosIndirectos: P.canal.aBorrador(r.costosIndirectos),
       importacion: r.importacion ?? null,
     };
   }
@@ -39,13 +38,11 @@
       mermaPct: C.num(b.mermaPct) ?? 0,
       ingredientes: b.ingredientes.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), unidad: i.unidad })),
       insumos: b.insumos.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), rol: i.rol })),
-      costosIndirectos: P.canal.aPayload(b.costosIndirectos),
       importacion: b.importacion,
     };
   }
 
-  // Un input del formulario → borrador nuevo (data-campo | data-fila + data-i + data-k). Los conceptos de costos
-// los maneja P.canal (data-cc).
+  // Un input del formulario → borrador nuevo (data-campo | data-fila + data-i + data-k).
   function aplicarCambio(b, el) {
     const d = el.dataset;
     if (d.campo) return { ...b, [d.campo]: el.value };
@@ -115,8 +112,7 @@
   }
 
   function htmlCostos(b) {
-    return `${P.canal.html(b.costosIndirectos, { id: 'p2-ci', titulo: 'Costos indirectos', ayuda: 'Todos en $ por kg producido; se suman al costo de los ingredientes e insumos. Agregá, quitá o renombrá los conceptos que necesites.' })}
-      <h3 class="font-disp text-sm font-bold text-ink mt-5 mb-2">Desglose</h3>
+    return `<h3 class="font-disp text-sm font-bold text-ink mb-2">Desglose</h3>
       <div data-calc="desglose"></div>
       <p class="text-xs text-gris mt-2">Con PLU nuevos, el costo se valúa al guardar.</p>`;
   }
@@ -163,8 +159,6 @@
     root.addEventListener('input', ev => {
       if (ev.target.matches('[data-campo],[data-fila]')) acc.editar(b => aplicarCambio(b, ev.target));
     });
-    const enCostos = fn => b => ({ ...b, costosIndirectos: fn(b.costosIndirectos) });
-    P.canal.enlazar(root, { editar: fn => acc.editar(enCostos(fn)), estructura: (fn, foco) => acc.estructura(enCostos(fn), null, foco) });
     root.addEventListener('click', ev => {
       const el = ev.target.closest('[data-accion],[data-tab]');
       if (!el) return;

@@ -11,17 +11,18 @@ const receta = {
   insumos: [{ plu: '300', cantidad: 2, rol: 'bolsa' }],
   rindeKg: 10,
   mermaPct: 20,
-  costosIndirectos: { maquinaria: 5, manoObra: 10, servicios: 2.5, otros: 0 },
+  costosIndirectos: { maquinaria: 5, manoObra: 10, servicios: 2.5, otros: 0 }, // dado de baja: se ignora
 };
 
-test('costoReceta: (ingredientes + insumos) ÷ (rinde × (1−merma)) + indirectos', () => {
+test('costoReceta: (ingredientes + insumos) ÷ (rinde × (1−merma)); costosIndirectos guardados no suman', () => {
   const costos = { 100: 50, 200: 25, 300: 10 };
   const r = costoReceta(receta, plu => costos[plu]);
-  // lote = 10×50 + 4×25 + 2×10 = 620; kg netos = 10 × 0.8 = 8; 620/8 = 77.5; + 17.5 = 95
+  // lote = 10×50 + 4×25 + 2×10 = 620; kg netos = 10 × 0.8 = 8; 620/8 = 77.5
   assert.strictEqual(r.subtotalLote, 620);
   assert.strictEqual(r.kgNetos, 8);
-  assert.strictEqual(r.indirectosKg, 17.5);
-  assert.strictEqual(r.costoKg, 95);
+  assert.strictEqual(r.indirectosKg, undefined);
+  assert.strictEqual(r.costoKg, 77.5);
+  assert.strictEqual(r.costoKgMayorista, 77.5);
   assert.deepStrictEqual(r.faltantes, []);
   assert.strictEqual(r.lineas.length, 3);
   assert.deepStrictEqual(r.lineas[0], { plu: '100', cantidad: 10, unidad: 'kg', rol: 'ingrediente', costoUnit: 50, importe: 500 });

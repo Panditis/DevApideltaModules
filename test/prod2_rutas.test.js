@@ -47,7 +47,9 @@ test('CRUD de recetas con costeo y 409', async () => {
     const { id, actualizado } = alta.body;
     assert.equal((await t.pedir('GET', '')).body.length, 1);
     const det = await t.pedir('GET', `/${id}`);
-    assert.equal(det.body.costeo.costoKg, 7); // 5×10 / 10 + 2
+    assert.equal(det.body.costeo.costoKg, 5); // 5×10 / 10; costosIndirectos del body se ignora
+    assert.equal(det.body.costeo.costoKgMayorista, 5);
+    assert.ok(!('costosIndirectos' in t.leer().recetas[0]));
     const ed = await t.pedir('PUT', `/${id}`, { ...RECETA, nombre: 'Otra', actualizado });
     assert.equal(ed.status, 200);
     assert.equal((await t.pedir('PUT', `/${id}`, { ...RECETA, actualizado })).status, 409);
@@ -55,6 +57,20 @@ test('CRUD de recetas con costeo y 409', async () => {
     assert.equal((await t.pedir('DELETE', `/${id}?actualizado=${encodeURIComponent(actualizado)}`)).status, 409);
     assert.equal((await t.pedir('DELETE', `/${id}?actualizado=${encodeURIComponent(ed.body.actualizado)}`)).status, 200);
     assert.equal(t.leer().recetas.length, 0);
+  } finally { t.cerrar(); }
+});
+
+test('costosIndirectos ya guardado: PUT lo conserva sin sumarlo y no lo pisa con el body', async () => {
+  const t = await montar();
+  try {
+    const r = await t.store.guardar('recetas', { ...RECETA, insumos: [] }); // dato viejo, sin pasar por la validación
+    const ed = await t.pedir('PUT', `/${r.id}`, { ...RECETA, costosIndirectos: { manoObra: 99 }, actualizado: r.actualizado });
+    assert.equal(ed.status, 200);
+    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, { manoObra: 2 });
+    assert.equal((await t.pedir('GET', `/${r.id}`)).body.costeo.costoKg, 5);
+    const ap = await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', expectedActualizado: ed.body.actualizado });
+    assert.equal(ap.status, 200);
+    assert.deepStrictEqual(t.leer().recetas[0].costosIndirectos, { manoObra: 2 }); // aplicar importación tampoco lo borra
   } finally { t.cerrar(); }
 });
 

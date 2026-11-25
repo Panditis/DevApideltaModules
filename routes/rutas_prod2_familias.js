@@ -6,9 +6,10 @@ const express = require('express');
 const { ErrorProd2 } = require('../lib/prod2_store');
 const { validarFamilia } = require('../lib/prod2_modelo');
 const { costoFamilia, armarFuentes } = require('../lib/prod2_costeo');
-const { normalizarCostos } = require('../lib/prod2_costos_canal');
 
 const BASE = '/api/precios/prod2/familias';
+// costosEnvasado dado de baja (2026-11-25): no se valida ni se suma, pero lo ya guardado se conserva al re-guardar.
+const conLegado = (previa, familia) => (previa && previa.costosEnvasado !== undefined ? { ...familia, costosEnvasado: previa.costosEnvasado } : familia);
 
 module.exports = function crearRutasFamilias({ store, costosMP, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }) {
   const router = express.Router();
@@ -34,7 +35,6 @@ module.exports = function crearRutasFamilias({ store, costosMP, plusEnSiga, plus
     const [costos, nombres] = await Promise.all([costosMP(plus), conFuentes ? nombresDe(plus) : new Map()]);
     return lista.map(f => ({
       ...f,
-      costosEnvasado: normalizarCostos(f.costosEnvasado),
       costeo: costoFamilia(f, p => costos.get(p)),
       ...(conFuentes ? armarFuentes([f.pluBase], costos, nombres) : {}),
     }));
@@ -51,7 +51,8 @@ module.exports = function crearRutasFamilias({ store, costosMP, plusEnSiga, plus
   router.put(`${BASE}/:id`, ruta(async req => {
     const body = req.body || {};
     if (!body.actualizado) throw new ErrorProd2('Falta `actualizado` (la versión que editaste)', 400);
-    return store.guardar('familias', await normalizar({ ...body, id: req.params.id }));
+    const previa = ((await store.leer()).familias || []).find(f => f.id === req.params.id);
+    return store.guardar('familias', conLegado(previa, await normalizar({ ...body, id: req.params.id })));
   }));
 
   // ponytail: chequeo de códigos y borrado no son atómicos; alcanza con un editor a la vez.

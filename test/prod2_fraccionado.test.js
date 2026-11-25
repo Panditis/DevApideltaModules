@@ -165,7 +165,7 @@ test('costearCodigos: máquina suma 55 por unidad; manual propios suma sólo la 
   assert.deepStrictEqual([maq.costeo.costo, maq.fraccionadoCosto.porKg], [115, 110]); // 60 + 55
   assert.deepStrictEqual([man.costeo.costo, man.fraccionadoCosto.porUnidad, man.fraccionadoCosto.porKg], [90, 40, 80]); // 60 + 30, no 100
   assert.deepStrictEqual(man.costeo.lineas.map(l => l.importe), [10]); // líneas editables intactas
-  assert.deepStrictEqual([may.fuente.canal, may.costeo.costo], ['mayorista', 105]); // base mayorista también suma
+  assert.deepStrictEqual([may.tipo, may.costeo.costo], ['mayorista', 105]); // base mayorista también suma
 });
 
 test('costearCodigos: con avisos el código costea igual (suma 0) y pide a costosMP las bolsas de envasePorPeso', async () => {

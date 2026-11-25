@@ -24,6 +24,13 @@
     },
     // Cantidad es-AR sin ceros de más: 0.5 → "0,5", 12 → "12".
     cant: n => new Intl.NumberFormat('es-AR', { maximumFractionDigits: 3 }).format(n),
+    // Resumen de cabecera con los dos costos/kg (usa fmtMoney de precios_comun.js).
+    htmlResumen(minorista, mayorista, falta = '') {
+      const money = n => (n == null ? '—' : `$ ${fmtMoney(n)}`);
+      const celda = (txt, v) => `<span class="block text-[11px] uppercase tracking-wide text-gris">${txt}</span>
+        <b class="block text-xl font-bold tabular-nums ${v == null ? 'text-gris' : 'text-verde'}">${money(v)} <span class="text-xs font-normal text-gris">/kg</span></b>`;
+      return `<div class="flex gap-4 justify-end"><div>${celda('Minorista', minorista)}</div><div>${celda('Mayorista', mayorista)}</div></div>${falta}`;
+    },
     fecha(iso) {
       const d = new Date(iso);
       return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-AR');

@@ -30,7 +30,7 @@ async function montar() {
     const r = await fetch(base + url, { method: metodo, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  const receta = await store.guardar('recetas', { nombre: 'Base', rindeKg: 10, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }], insumos: [], costosIndirectos: { manoObra: 2 } });
+  const receta = await store.guardar('recetas', { nombre: 'Base', rindeKg: 10, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }], insumos: [], costosIndirectos: { manoObra: 2 } }); // costosIndirectos guardado: no suma
   const min = await store.guardar('codigos', { plu: '500', dueno: { tipo: 'receta', id: receta.id }, kgMP: 0.5, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null });
   const bulto = await store.guardar('codigos', { plu: '800', dueno: { tipo: 'receta', id: receta.id }, kgMP: null, tipo: 'mayorista', insumos: [], margenPct: null, variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 } });
   return { pedir, estado, store, receta, min, bulto, cerrar: () => server.close() };
@@ -50,8 +50,8 @@ test('margen: PUT valida, 409, null; recalcular costos no lo toca', async () => 
     t.estado.costos['100'] = 20; // recalcular
     const g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
     assert.strictEqual(g.margenPct, 50);
-    assert.strictEqual(g.costo, 16); // 0.5 × 12 + 10
-    assert.strictEqual(g.precioVenta, 29.04); // 16 × 1.5 × 1.21
+    assert.strictEqual(g.costo, 15); // 0.5 × 10 + 10
+    assert.strictEqual(g.precioVenta, 27.23); // 15 × 1.5 × 1.21 = 27.225
     const n = await t.pedir('PUT', '/codigos/500/margen', { margenPct: null, actualizado: r.body.actualizado });
     assert.strictEqual(n.body.margenPct, null);
     // editar el código sin mandar margen lo conserva
@@ -64,13 +64,13 @@ test('margen: PUT valida, 409, null; recalcular costos no lo toca', async () => 
 test('igualar a SIGA: calcula una vez y queda fijo; errores 400/503 sin escribir', async () => {
   const t = await montar();
   try {
-    // costo 13.5; SIGA 30.25 con IVA → neto 25 → margen 85.185…
+    // costo 12.5; SIGA 30.25 con IVA → neto 25 → margen 100
     const r = await t.pedir('POST', '/codigos/500/igualar-siga', { actualizado: t.min.actualizado });
     assert.strictEqual(r.status, 200);
-    cerca(r.body.margenPct, (25 / 13.5 - 1) * 100);
+    cerca(r.body.margenPct, (25 / 12.5 - 1) * 100);
     t.estado.precios.set('500', 99);
     const g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
-    cerca(g.margenPct, (25 / 13.5 - 1) * 100);
+    cerca(g.margenPct, (25 / 12.5 - 1) * 100);
     assert.strictEqual(g.precioVenta, 30.25);
     assert.strictEqual(g.precioSiga, 99);
     assert.strictEqual((await t.pedir('POST', '/codigos/800/igualar-siga', { actualizado: t.bulto.actualizado })).status, 400); // sin precio
@@ -93,13 +93,13 @@ test('validar, a revisar por tolerancia, alertas y config', async () => {
     assert.strictEqual((await t.pedir('POST', '/codigos/800/validar', { actualizado: t.bulto.actualizado })).status, 400); // sin margen
     const v = await t.pedir('POST', '/codigos/500/validar', { actualizado: m.body.actualizado });
     assert.strictEqual(v.status, 200);
-    assert.strictEqual(v.body.validado.costo, 13.5);
+    assert.strictEqual(v.body.validado.costo, 12.5);
     assert.deepStrictEqual(v.body.validado.costosPorPlu, { 100: 10, 301: 10 });
     let g = (await t.pedir('GET', '/general')).body;
     assert.strictEqual(g.codigos[0].estado, 'ok');
     assert.deepStrictEqual(g.codigos[0].dueno, { tipo: 'receta', id: t.receta.id, nombre: 'Base' });
     assert.deepStrictEqual(g.codigos[1].variante, { deMinorista: '500', tipo: 'bulto', unidades: 6 });
-    assert.strictEqual(g.codigos[1].costo, 42); // 6 kg × 7, sin el minorista
+    assert.strictEqual(g.codigos[1].costo, 30); // 6 kg × 5, sin el minorista
     const mb = await t.pedir('PUT', '/codigos/800/margen', { margenPct: 10, actualizado: t.bulto.actualizado });
     const vb = await t.pedir('POST', '/codigos/800/validar', { actualizado: mb.body.actualizado });
     assert.deepStrictEqual(vb.body.validado.costosPorPlu, { 100: 10 }); // componentes del dueño, no el minorista

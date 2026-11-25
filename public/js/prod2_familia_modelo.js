@@ -1,6 +1,5 @@
 // Producción v2 · modelo puro de una familia (solo envasado), sin DOM: borrador del formulario, validaciones de
-// cliente, payload de POST/PUT y costo local = costo base + suma de costos de envasado (misma cuenta que
-// costoFamilia de lib/prod2_costeo.js). Todo inmutable; el backend revalida y es quien valúa PLU nuevos.
+// cliente, payload de POST/PUT y costo local = costo base (misma cuenta que costoFamilia de lib/prod2_costeo.js). Todo inmutable; el backend revalida y es quien valúa PLU nuevos.
 (() => {
   const P = (window.Prod2 = window.Prod2 || {});
   const FUENTE = { manual: 'manual', reventa: 'reventa', fraccionado: 'fraccionado', siga: 'SIGA' };
@@ -19,7 +18,6 @@
       nombre: s(f.nombre),
       pluBase: s(f.pluBase),
       costoBaseManual: s(f.costoBaseManual),
-      costosEnvasado: P.canal.aBorrador(f.costosEnvasado),
     };
   }
 
@@ -29,7 +27,7 @@
     if (!b.nombre.trim()) errores.push('La familia necesita un nombre.');
     if (!esPlu(b.pluBase)) errores.push('El PLU base debe ser un número (solo dígitos).');
     if (!esCosto(b.costoBaseManual)) errores.push('El costo base manual debe ser un número mayor o igual a 0.');
-    return [...errores, ...P.canal.validar(b.costosEnvasado, 'Envasado')];
+    return errores;
   }
 
   // Borrador → cuerpo de POST (sin `actualizado`) o PUT (con `actualizado`, obligatorio en el backend).
@@ -38,12 +36,11 @@
       nombre: b.nombre.trim(),
       pluBase: b.pluBase.trim(),
       costoBaseManual: vacio(b.costoBaseManual) ? null : num(b.costoBaseManual),
-      costosEnvasado: P.canal.aPayload(b.costosEnvasado),
       ...(b.actualizado ? { actualizado: b.actualizado } : {}),
     };
   }
 
-  // Un input del formulario → borrador nuevo (data-fcampo). Los conceptos de envasado los maneja P.canal (data-cc).
+  // Un input del formulario → borrador nuevo (data-fcampo).
   function aplicarCambio(b, el) {
     const d = el.dataset;
     if (d.fcampo) return { ...b, [d.fcampo]: el.value };
@@ -65,12 +62,10 @@
   function calcular(b, fuente) {
     const manual = vacio(b.costoBaseManual) ? null : num(b.costoBaseManual);
     const base = manual != null && manual >= 0 ? { costo: manual, fuente: 'manual' } : fuente;
-    const sub = P.canal.subtotales(b.costosEnvasado);
     const costoBaseKg = base ? base.costo : null;
-    const costo = k => (costoBaseKg == null ? null : r2(costoBaseKg + sub[k]));
+    const costo = costoBaseKg == null ? null : r2(costoBaseKg);
     return {
-      costoBaseKg, fuenteBase: base ? base.fuente : null, envasadoKg: sub.minorista, envasadoKgMayorista: sub.mayorista,
-      costoKg: costo('minorista'), costoKgMayorista: costo('mayorista'),
+      costoBaseKg, fuenteBase: base ? base.fuente : null, costoKg: costo, costoKgMayorista: costo,
       faltantes: costoBaseKg == null ? [b.pluBase.trim() || 'sin PLU'] : [],
     };
   }

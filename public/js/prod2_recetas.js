@@ -141,8 +141,6 @@
 
   async function guardar() {
     if (est.guardando) return;
-    const errores = P.canal.validar(est.borrador.costosIndirectos, 'Costos indirectos');
-    if (errores.length) { setEst({ mensaje: { tipo: 'error', texto: errores.join(' ') } }); return pintarEditor(); }
     const { id, actualizado } = est.borrador;
     setEst({ guardando: true, mensaje: null });
     pintarEditor();

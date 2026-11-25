@@ -30,7 +30,7 @@ async function montar({ caido = false, nombresCaido = false } = {}) {
     const r = await fetch(base + url, { method: metodo, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  const receta = await store.guardar('recetas', { nombre: 'Base', rindeKg: 10, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }], insumos: [], costosIndirectos: { manoObra: 2 } });
+  const receta = await store.guardar('recetas', { nombre: 'Base', rindeKg: 10, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }], insumos: [], costosIndirectos: { manoObra: 2 } }); // costosIndirectos guardado: no suma
   const leer = () => (fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, 'utf8')) : null);
   return { pedir, leer, store, receta, cerrar: () => server.close() };
 }
@@ -46,16 +46,16 @@ test('códigos: alta, lista con costo/fuente/nombres, filtro por dueño, variant
     const lista = (await t.pedir('GET', `/codigos?dueno=receta:${t.receta.id}`)).body;
     assert.equal(lista.length, 2);
     const [min, bulto] = lista;
-    assert.equal(min.costeo.costo, 13.5); // 0.5 × 7 + 1 × 10
-    assert.deepStrictEqual(min.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 7, canal: 'minorista' });
+    assert.equal(min.costeo.costo, 12.5); // 0.5 × 5 + 1 × 10
+    assert.deepStrictEqual(min.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 5 });
     assert.equal(min.nombre, 'Granola 500g');
     assert.deepStrictEqual(min.fuentes['301'], { costo: 10, fuente: 'mock', porActualizar: false, nombre: 'Frasco' });
-    assert.equal(bulto.costeo.costo, 42); // 6 kg de receta × 7 (sin el minorista)
-    assert.deepStrictEqual(bulto.costeo.base, { tipo: 'mp', cantidad: 6, costoUnit: 7, importe: 42 });
-    assert.deepStrictEqual(bulto.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 7, canal: 'mayorista' });
+    assert.equal(bulto.costeo.costo, 30); // 6 kg de receta × 5 (sin el minorista)
+    assert.deepStrictEqual(bulto.costeo.base, { tipo: 'mp', cantidad: 6, costoUnit: 5, importe: 30 });
+    assert.deepStrictEqual(bulto.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 5 });
     assert.deepStrictEqual(bulto.dueno, min.dueno);
     assert.equal((await t.pedir('GET', '/codigos?dueno=receta:otra')).body.length, 0);
-    assert.equal((await t.pedir('GET', '/codigos/800')).body.costeo.costo, 42);
+    assert.equal((await t.pedir('GET', '/codigos/800')).body.costeo.costo, 30);
     assert.equal((await t.pedir('GET', '/codigos/999')).status, 404);
   } finally { t.cerrar(); }
 });

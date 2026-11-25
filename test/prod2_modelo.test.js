@@ -17,8 +17,7 @@ test('validarReceta normaliza y devuelve objeto nuevo', () => {
   const r = validarReceta(entrada);
   assert.strictEqual(r.nombre, 'Granola');
   assert.deepStrictEqual(r.ingredientes, [{ plu: '100', cantidad: 2.5, unidad: 'kg' }]);
-  const lista = [{ concepto: 'Maquinaria', importe: 1 }, { concepto: 'Mano de obra', importe: 2 }];
-  assert.deepStrictEqual(r.costosIndirectos, { minorista: lista, mayorista: lista }); // forma vieja convertida
+  assert.ok(!('costosIndirectos' in r)); // dado de baja: llega en la entrada y se ignora sin error
   assert.strictEqual(r.importacion, null);
   assert.strictEqual(entrada.nombre, ' Granola ');
 });
@@ -33,7 +32,6 @@ test('validarReceta rechaza entradas inválidas con status 400', () => {
     { rindeKg: 0 },
     { mermaPct: 100 },
     { mermaPct: -1 },
-    { costosIndirectos: { otros: -1 } },
     { insumos: [{ plu: '3', cantidad: 1, rol: 'x' }] },
     { importacion: { pluOrigen: '', fecha: '2026-11-25', copia: [] } },
   ];
