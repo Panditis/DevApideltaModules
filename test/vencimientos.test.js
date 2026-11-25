@@ -417,7 +417,7 @@ test('reabrirRegistro: cerrado por vencido SIGA libera movimientos, conserva ofe
   assert.deepStrictEqual(c.vencidosSistema, []);
   assert.strictEqual(c.ofertasSistema.length, 1);
   assert.deepStrictEqual(c.movimientos.slice(-2).map(m => ({ ...m, fecha: undefined })), [
-    { tipo: 'vencido-sistema-quitada', numeroMovimiento: 6, usuario: 'ana', fecha: undefined },
+    { tipo: 'vencido-sistema-quitada', numeroMovimiento: 6, tipoMovimiento: 'OFERTA VENCIDO', usuario: 'ana', fecha: undefined },
     { tipo: 'reabierto', usuario: 'ana', fecha: undefined, vendido: 0, vencido: 10, devuelto: 0 },
   ]);
   // el movimiento 6 quedó libre: otro registro puede tomarlo
@@ -469,4 +469,40 @@ test('baseVencido con devuelto: sin oferta = unidades (devuelto no resta); con o
   assert.strictEqual(baseVencido({ unidades: 10, devuelto: 3 }), 10);
   assert.strictEqual(baseVencido({ unidades: 10 }), 10);
   assert.strictEqual(baseVencido({ unidades: 10, devuelto: 3, ofertasSistema: [{ cantidad: 8 }] }), 8);
+});
+
+test('vencido directo en sucursal con oferta: base = unidades, cierra, historial con tipo; número repetido entre tipos', async () => {
+  const { store } = nuevoStore();
+  const lote = await store.altaLote({ ...ALTA, idSucursal: 1, unidades: 4 });
+  const base = { idLote: lote.id, idSucursal: 1, usuario: 'ana' };
+  const c = (await store.asignarSistema('vencido', { ...base, movimientos: [{ numeroMovimiento: 7, tipo: 'VENCIDO', fecha: '2030-01-02', cantidad: 4 }] })).sucursales['1'];
+  assert.strictEqual(baseVencido(c), 4, 'sin oferta: base = unidades');
+  assert.strictEqual(vencidoEstado(c), 'ok');
+  assert.strictEqual(estadoSucursal(c), 'cerrado');
+  assert.strictEqual(pendiente(c), 0);
+  assert.deepStrictEqual(c.vencidosSistema.map(o => [o.numeroMovimiento, o.tipo]), [[7, 'VENCIDO']]);
+  const h = c.movimientos.at(-1);
+  assert.deepStrictEqual([h.tipo, h.numeroMovimiento, h.tipoMovimiento, h.cantidad], ['vencido-sistema', 7, 'VENCIDO', 4]);
+  // OFERTA VENCIDO nº 7 es otro movimiento: no es "ya asignado" (409) y se suma a la lista.
+  const otro = await store.altaLote({ ...ALTA, vencimiento: '2031-01-01', idSucursal: 1, unidades: 2 });
+  const o = (await store.asignarSistema('vencido', { idLote: otro.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 7, tipo: 'OFERTA VENCIDO', fecha: '2030-01-02', cantidad: 2 }] })).sucursales['1'];
+  assert.deepStrictEqual(o.vencidosSistema.map(x => [x.numeroMovimiento, x.tipo]), [[7, 'OFERTA VENCIDO']]);
+  // El VENCIDO nº 7 sí está tomado por el primero.
+  await assert.rejects(store.asignarSistema('vencido', { idLote: otro.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 7, tipo: 'VENCIDO', fecha: '2030-01-02', cantidad: 4 }] }), e => e.status === 409);
+  // Quitar con tipo quita solo ese.
+  const q = (await store.quitarSistema('vencido', { ...base, numeroMovimiento: 7, tipo: 'oferta vencido' }).catch(e => e));
+  assert.strictEqual(q.status, 404);
+  const sinV = (await store.quitarSistema('vencido', { ...base, numeroMovimiento: 7, tipo: 'VENCIDO' })).sucursales['1'];
+  assert.deepStrictEqual(sinV.vencidosSistema, []);
+  assert.strictEqual(sinV.movimientos.at(-1).tipoMovimiento, 'VENCIDO');
+});
+
+test('movimientos legados sin tipo: en sucursal con oferta valen OFERTA VENCIDO y no bloquean un VENCIDO del mismo número', async () => {
+  const { store } = nuevoStore();
+  const a = await store.altaLote({ ...ALTA, idSucursal: 1, unidades: 10 });
+  await store.asignarSistema('vencido', { idLote: a.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 9, fecha: '2030-01-02', cantidad: 10 }] });
+  const b = await store.altaLote({ ...ALTA, vencimiento: '2031-01-01', idSucursal: 1, unidades: 3 });
+  await assert.rejects(store.asignarSistema('vencido', { idLote: b.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 9, tipo: 'OFERTA VENCIDO', fecha: '2030-01-02', cantidad: 3 }] }), e => e.status === 409);
+  const ok = await store.asignarSistema('vencido', { idLote: b.id, idSucursal: 1, usuario: 'ana', movimientos: [{ numeroMovimiento: 9, tipo: 'VENCIDO', fecha: '2030-01-02', cantidad: 3 }] });
+  assert.strictEqual(ok.sucursales['1'].vencidosSistema.length, 1);
 });

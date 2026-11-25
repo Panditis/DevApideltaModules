@@ -138,12 +138,23 @@ module.exports = function crearRutasVencimientos(deps) {
   const exigirConOferta = (clase, idSucursal) => {
     if (clase === 'oferta' && esSucursalSinOferta(idSucursal)) throw httpError(400, `La sucursal ${idSucursal} no trabaja con ofertas.`);
   };
-  // Tipo SIGA configurado de la clase (misma regla que consultarMovimientosClase) y su Descripcion legible.
-  const tipoClase = (clase, idSucursal, config) => (clase === 'oferta' ? config.tipoOferta
-    : esSucursalSinOferta(idSucursal) ? config.tipoNoVendido : config.tipoOfertaVencida);
+  // Tipos SIGA de la clase (misma regla que consultarMovimientosClase) y su Descripcion legible ("A o B").
+  const tiposClase = (clase, idSucursal, config) => (clase === 'oferta' ? [config.tipoOferta]
+    : esSucursalSinOferta(idSucursal) ? [config.tipoNoVendido] : [config.tipoOfertaVencida, config.tipoNoVendido]).map(normalizarTipo);
   const descripcionClase = async (clase, idSucursal, config) => {
-    const tipo = normalizarTipo(tipoClase(clase, idSucursal, config));
-    return (await consultarDescripcionesTipos(getPool, [tipo], undefined, topeDescripcionesMs))[tipo] || tipo;
+    const tipos = tiposClase(clase, idSucursal, config);
+    const desc = await consultarDescripcionesTipos(getPool, tipos, undefined, topeDescripcionesMs);
+    const noVendido = normalizarTipo(config.tipoNoVendido); // se muestra con su código (VENCIDO), no la Descripcion de SIGA
+    return tipos.map(t => (t === noVendido ? t : desc[t] || t)).join(' o ');
+  };
+  // Movimiento pedido (número + tipo opcional) dentro de lo leído de SIGA. El número puede repetirse entre
+  // tipos: si hay más de uno y no vino tipo, 400 para que el cliente lo indique.
+  const elegirMovimiento = async (movimientos, n, tipo, clase, idSucursal, config) => {
+    const t = tipo === undefined || tipo === null || tipo === '' ? null : normalizarTipo(tipo);
+    const candidatos = movimientos.filter(x => x.numeroMovimiento === n && (!t || x.tipo === t));
+    if (!candidatos.length) throw httpError(400, `El movimiento ${n} no es un ${await descripcionClase(clase, idSucursal, config)} de este producto en la sucursal dentro de la ventana.`);
+    if (candidatos.length > 1) throw httpError(400, `El número ${n} existe en más de un tipo de movimiento: indicá el tipo.`);
+    return candidatos[0];
   };
 
   // Movimientos de SIGA (solo lectura) de un producto en la sucursal efectiva, por clase:
@@ -175,7 +186,7 @@ module.exports = function crearRutasVencimientos(deps) {
       exigirConOferta(clase, idSucursal);
       const idProducto = enteroPositivo(req.query.idProducto, 'idProducto');
       const [{ config, movimientos }, lotes] = await Promise.all([leerMovimientosSiga(clase, idProducto, idSucursal), store.listarLotes()]);
-      return { idSucursal, diasMax: config[dias], tipoDescripcion: await descripcionClase(clase, idSucursal, config), movimientos: marcarAsignados(movimientos, lotes, idProducto, idSucursal, clase) };
+      return { idSucursal, diasMax: config[dias], tipoDescripcion: await descripcionClase(clase, idSucursal, config), movimientos: marcarAsignados(movimientos, lotes, idProducto, idSucursal, clase, config) };
     }));
 
     router.post(`/api/vencimientos/lotes/:id/${clase}`, api(async req => {
@@ -184,18 +195,19 @@ module.exports = function crearRutasVencimientos(deps) {
       const id = idLote(req);
       const idSucursal = sucursalObjetivo(ctx, b.idSucursal, true);
       exigirConOferta(clase, idSucursal);
-      // Body viejo { numeroMovimiento } = lote de uno.
+      // Body viejo { numeroMovimiento } = lote de uno. Cada ítem: número o { numeroMovimiento, tipo }.
       const crudos = b.numerosMovimiento !== undefined ? b.numerosMovimiento : (b.numeroMovimiento !== undefined ? [b.numeroMovimiento] : []);
       if (!Array.isArray(crudos) || !crudos.length) throw httpError(400, 'Indicá al menos un movimiento en numerosMovimiento.');
-      const numeros = crudos.map(n => enteroPositivo(n, 'numerosMovimiento'));
-      if (new Set(numeros).size !== numeros.length) throw httpError(400, 'numerosMovimiento tiene valores repetidos.');
+      const pedidos = crudos.map(x => (x !== null && typeof x === 'object'
+        ? { n: enteroPositivo(x.numeroMovimiento, 'numerosMovimiento'), tipo: x.tipo }
+        : { n: enteroPositivo(x, 'numerosMovimiento'), tipo: undefined }));
       const lote = (await store.listarLotes()).find(l => l.id === id);
       if (!lote) throw httpError(404, 'Lote inexistente');
       if (!lote.sucursales[idSucursal]) throw httpError(404, `La sucursal ${idSucursal} no tiene unidades en este lote`);
       const { config, movimientos } = await leerMovimientosSiga(clase, lote.idProducto, idSucursal);
-      const faltante = numeros.find(n => !movimientos.some(x => x.numeroMovimiento === n));
-      if (faltante !== undefined) throw httpError(400, `El movimiento ${faltante} no es un ${await descripcionClase(clase, idSucursal, config)} de este producto en la sucursal dentro de la ventana.`);
-      const elegidos = numeros.map(n => movimientos.find(x => x.numeroMovimiento === n));
+      const elegidos = [];
+      for (const p of pedidos) elegidos.push(await elegirMovimiento(movimientos, p.n, p.tipo, clase, idSucursal, config));
+      if (new Set(elegidos.map(m => `${m.tipo}|${m.numeroMovimiento}`)).size !== elegidos.length) throw httpError(400, 'numerosMovimiento tiene valores repetidos.');
       // El store vuelve a chequear asignaciones dentro de la cola (409 si alguno es de otro registro; nada se guarda).
       return vistaLote(await store.asignarSistema(clase, { idLote: id, idSucursal, movimientos: elegidos, confirmacion: b.confirmacion, usuario: ctx.user.usuario }));
     }));
@@ -216,7 +228,8 @@ module.exports = function crearRutasVencimientos(deps) {
       exigirConOferta(clase, idSucursal);
       const q = req.query.numeroMovimiento;
       const numeroMovimiento = q === undefined || q === '' ? undefined : enteroPositivo(q, 'numeroMovimiento');
-      return vistaLote(await store.quitarSistema(clase, { idLote: id, idSucursal, numeroMovimiento, usuario: ctx.user.usuario }));
+      const tipo = typeof req.query.tipo === 'string' && req.query.tipo.trim() ? req.query.tipo : undefined; // desambigua números repetidos
+      return vistaLote(await store.quitarSistema(clase, { idLote: id, idSucursal, numeroMovimiento, tipo, usuario: ctx.user.usuario }));
     }));
   }
 
@@ -303,13 +316,12 @@ module.exports = function crearRutasVencimientos(deps) {
       console.error('[vencimientos] sin-lote alta SIGA falló', { idProducto, idSucursal, numeroMovimiento }, err);
       throw httpError(502, 'No se pudieron leer los movimientos de SIGA');
     }
-    const m = movimientos.find(x => x.numeroMovimiento === numeroMovimiento);
-    if (!m) throw httpError(400, `El movimiento ${numeroMovimiento} no es un ${await descripcionClase(b.clase, idSucursal, config)} de este producto en la sucursal dentro de la ventana.`);
+    const m = await elegirMovimiento(movimientos, numeroMovimiento, b.tipo, b.clase, idSucursal, config);
     if (!esOferta && !Number.isSafeInteger(m.cantidad)) throw httpError(400, 'La cantidad del movimiento no es un número entero');
     const vencimiento = vencPedido || String(m.fecha).slice(0, 10);
     // El store chequea asignado/duplicado dentro de la cola (409) y hace alta + asignación en un solo paso.
     return vistaLote(await store.altaDesdeMovimiento({ clase: b.clase, idProducto, vencimiento, unidades, idSucursal, usuario: ctx.user.usuario,
-      nombre: m.nombre || undefined, codigo: m.codigo || undefined, movimiento: { numeroMovimiento: m.numeroMovimiento, fecha: m.fecha, cantidad: m.cantidad } }));
+      nombre: m.nombre || undefined, codigo: m.codigo || undefined, movimiento: { numeroMovimiento: m.numeroMovimiento, tipo: m.tipo, fecha: m.fecha, cantidad: m.cantidad } }));
   }));
 
   // Elimina el registro de UNA sucursal (historial incluido); el lote se borra si era la única.

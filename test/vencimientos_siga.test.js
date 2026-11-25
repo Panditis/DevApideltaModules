@@ -168,13 +168,14 @@ test('consultarMovimientosClase vencido: tipo normalizado, ventana diasMaxVencid
   const filas = [{ NumeroMovimiento: 3, Fecha: '2029-12-30', Tipo: 'Oferta  Vencido', Cantidad: 0, Entra: 2, Sale: 2 }, { NumeroMovimiento: 4, Fecha: '2029-12-30', Tipo: 'OFERTAVENCIDO', Cantidad: 0, Entra: 1, Sale: 1 }];
   const getPool = async () => ({ request() { const r = { input(k, v) { inputs[k] = v; return r; }, async query(q) { sql = q; return { recordset: filas }; } }; return r; } });
   const r = await consultarMovimientosClase(getPool, { clase: 'vencido', idProducto: 10, idSucursal: 3, config: { ...CFG, tipoOfertaVencida: ' oferta vencido', diasMaxVencido: 5, diasMaxOferta: 99 }, hoy: HOY });
-  assert.deepStrictEqual(r, [{ numeroMovimiento: 3, fecha: '2029-12-30', cantidad: 2, entra: 2, asimetrico: false }]);
-  assert.deepStrictEqual([inputs.tipoMovimientoSql, inputs.desde, inputs.sucursal, inputs.producto], ['OFERTAVENCIDO', '2029-12-27', 3, '10']);
+  assert.deepStrictEqual(r, [{ numeroMovimiento: 3, tipo: 'OFERTA VENCIDO', fecha: '2029-12-30', cantidad: 2, entra: 2, asimetrico: false }]);
+  assert.deepStrictEqual([inputs.desde, inputs.sucursal, inputs.producto], ['2029-12-27', 3, '10']);
   assert.ok(Object.keys(inputs).every(k => !/^p\d+$/.test(k)));
   assert.match(sql, /ABS\(SUM\(mp\.Cantidad\)\)/);
   const lotes = [{ id: 'A', idProducto: 10, sucursales: { 3: { ofertasSistema: [{ numeroMovimiento: 3 }] } } }, { id: 'B', idProducto: 10, sucursales: { 3: { vencidosSistema: [{ numeroMovimiento: 3 }] } } }];
   assert.deepStrictEqual(marcarAsignados(r, lotes, 10, 3, 'vencido')[0].asignadoA, { idLote: 'B', idSucursal: 3 });
-  assert.deepStrictEqual(marcarAsignados(r, lotes, 10, 3)[0].asignadoA, { idLote: 'A', idSucursal: 3 });
+  // El número 3 asignado como PARA OFERTA (legado, sin tipo) no es el OFERTA VENCIDO nº 3.
+  assert.strictEqual(marcarAsignados(r, lotes, 10, 3)[0].asignadoA, null);
 });
 
 test('consultarMovimientosClase: vencido toma solo las líneas negativas (Sale) y omite 0; oferta sigue con ABS(SUM)', async () => {
@@ -195,7 +196,7 @@ test('consultarMovimientosClase: vencido toma solo las líneas negativas (Sale) 
   assert.ok(!/@p\d/.test(ve.sql));
   assert.ok(Object.keys(ve.inputs).every(k => !/^p\d+$/.test(k)));
   const of = await correr('oferta', [f(5, CFG.tipoOferta, 2, 0, 2), f(6, CFG.tipoOferta, 0, 1, 1)]);
-  assert.deepStrictEqual(of.r, [{ numeroMovimiento: 6, fecha: '2029-12-30', cantidad: 0, entra: 0, asimetrico: false }, { numeroMovimiento: 5, fecha: '2029-12-30', cantidad: 2, entra: 0, asimetrico: false }]);
+  assert.deepStrictEqual(of.r, [{ numeroMovimiento: 6, tipo: 'PARA OFERTA', fecha: '2029-12-30', cantidad: 0, entra: 0, asimetrico: false }, { numeroMovimiento: 5, tipo: 'PARA OFERTA', fecha: '2029-12-30', cantidad: 2, entra: 0, asimetrico: false }]);
 });
 
 test('consultarMovimientosClase sin idProducto: une Productos/Rubros, TOP, rubros como parámetros, ventana por clase', async () => {
@@ -208,7 +209,7 @@ test('consultarMovimientosClase sin idProducto: une Productos/Rubros, TOP, rubro
   };
   const fila = { NumeroMovimiento: 9, Fecha: '2029-12-31', Tipo: 'PARA OFERTA', Cantidad: 4, Entra: 0, Sale: 4, IdProducto: ' 10 ', NombreProducto: 'Yerba ', CodigoDeBarras: '779 ' };
   const sin = await correr({ clase: 'oferta', rubros: ['Almacen', 'Pesables Fraccionado'], tope: 500 }, [fila]);
-  assert.deepStrictEqual(sin.r, [{ numeroMovimiento: 9, fecha: '2029-12-31', idProducto: 10, nombre: 'Yerba', codigo: '779', cantidad: 4, entra: 0, asimetrico: false }]);
+  assert.deepStrictEqual(sin.r, [{ numeroMovimiento: 9, tipo: 'PARA OFERTA', fecha: '2029-12-31', idProducto: 10, nombre: 'Yerba', codigo: '779', cantidad: 4, entra: 0, asimetrico: false }]);
   assert.strictEqual(sin.inputs.producto, undefined);
   assert.deepStrictEqual([sin.inputs.rubro0, sin.inputs.rubro1, sin.inputs.desde], ['Almacen', 'Pesables Fraccionado', '2029-12-30']);
   assert.ok(Object.keys(sin.inputs).every(k => !/^p\d+$/.test(k)));
@@ -219,10 +220,10 @@ test('consultarMovimientosClase sin idProducto: une Productos/Rubros, TOP, rubro
   assert.ok(!sin.sql.includes('@producto'));
   const ve = await correr({ clase: 'vencido', rubros: ['Almacen'] }, []);
   assert.strictEqual(ve.inputs.desde, '2029-12-27');
-  assert.match(ve.sql, /HAVING/);
+  // HAVING de OFERTA VENCIDO: ver test de la unión con VENCIDO directo.
   // Con idProducto y sin rubros: la consulta de siempre (sin TOP, sin joins, sin columnas extra).
   const con = await correr({ clase: 'oferta', idProducto: 10 }, [fila]);
-  assert.deepStrictEqual(con.r, [{ numeroMovimiento: 9, fecha: '2029-12-31', cantidad: 4, entra: 0, asimetrico: false }]);
+  assert.deepStrictEqual(con.r, [{ numeroMovimiento: 9, tipo: 'PARA OFERTA', fecha: '2029-12-31', cantidad: 4, entra: 0, asimetrico: false }]);
   assert.ok(!/TOP|Productos p|Rubros|ORDER BY/.test(con.sql));
   assert.strictEqual(con.inputs.producto, '10');
 });
@@ -239,8 +240,30 @@ test('consultarMovimientosClase sucursal sin oferta: vencido lee tipoNoVendido c
   assert.deepStrictEqual(r.map(m => [m.numeroMovimiento, m.cantidad, m.asimetrico]), [[5, 4, false]]);
   assert.deepStrictEqual(await consultarMovimientosClase(getPool, { clase: 'oferta', idSucursal: 10, config, hoy: HOY }), []);
   assert.strictEqual(consultas, 1);
-  await consultarMovimientosClase(getPool, { clase: 'vencido', idSucursal: 3, config, hoy: HOY });
-  assert.strictEqual(inputs.tipoMovimientoSql, 'OFERTAVENCIDO');
+});
+
+test('consultarMovimientosClase vencido en sucursal con oferta: une OFERTA VENCIDO (negativa) y VENCIDO directo (neta), con tipo', async () => {
+  const { consultarMovimientosClase, marcarAsignados } = require('../lib/vencimientos_siga');
+  const tipos = []; const sqls = {};
+  // Mismo número 5 en los dos tipos: la UI y la asignación los distinguen por tipo.
+  const filas = { OFERTAVENCIDO: [{ NumeroMovimiento: 5, Fecha: '2029-12-29', Tipo: 'OFERTA VENCIDO', Cantidad: 0, Entra: 2, Sale: 2 }],
+    VENCIDO: [{ NumeroMovimiento: 5, Fecha: '2029-12-30', Tipo: 'VENCIDO', Cantidad: 3, Entra: 0, Sale: 3 }, { NumeroMovimiento: 8, Fecha: '2029-12-28', Tipo: 'VENCIDO', Cantidad: 1, Entra: 0, Sale: 1 }] };
+  const getPool = async () => ({ request() { const inputs = {}; const r = { input(k, v) { inputs[k] = v; return r; }, async query(q) { tipos.push(inputs.tipoMovimientoSql); sqls[inputs.tipoMovimientoSql] = q; return { recordset: filas[inputs.tipoMovimientoSql] }; } }; return r; } });
+  const config = { ...CFG, tipoOfertaVencida: 'OFERTA VENCIDO', diasMaxVencido: 5, diasMaxOferta: 5 };
+  const r = await consultarMovimientosClase(getPool, { clase: 'vencido', idProducto: 10, idSucursal: 3, config, hoy: HOY });
+  assert.deepStrictEqual(tipos.sort(), ['OFERTAVENCIDO', 'VENCIDO']);
+  assert.deepStrictEqual(r.map(m => [m.numeroMovimiento, m.tipo, m.cantidad]), [[5, 'VENCIDO', 3], [5, 'OFERTA VENCIDO', 2], [8, 'VENCIDO', 1]]);
+  // Sin producto: HAVING solo en OFERTA VENCIDO; el tope se aplica sobre la unión.
+  const sin = await consultarMovimientosClase(getPool, { clase: 'vencido', idSucursal: 3, config, hoy: HOY, tope: 2 });
+  assert.match(sqls.OFERTAVENCIDO, /HAVING/);
+  assert.doesNotMatch(sqls.VENCIDO, /HAVING/);
+  assert.strictEqual(sin.length, 2);
+  // Asignado: legado sin tipo en sucursal con oferta = OFERTA VENCIDO; el VENCIDO nº 5 queda libre.
+  const lotes = [{ id: 'L', idProducto: 10, sucursales: { 3: { vencidosSistema: [{ numeroMovimiento: 5 }] } } }];
+  assert.deepStrictEqual(marcarAsignados(r, lotes, 10, 3, 'vencido', config).map(m => m.asignadoA && m.asignadoA.idLote), [null, 'L', null]);
+  // Sucursal sin oferta: legado sin tipo = VENCIDO.
+  const lotes7 = [{ id: 'S', idProducto: 10, sucursales: { 7: { vencidosSistema: [{ numeroMovimiento: 5 }] } } }];
+  assert.deepStrictEqual(marcarAsignados(r, lotes7, 10, 7, 'vencido', config).map(m => m.asignadoA && m.asignadoA.idLote), ['S', null, null]);
 });
 
 test('consultarDescripcionesTipos: Descripcion trimeada, vacía/inexistente/falla -> código, caché por TTL', async () => {

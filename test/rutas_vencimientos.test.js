@@ -406,7 +406,7 @@ test('POST/DELETE oferta: asigna, idempotente, ajeno 400, otro registro 409, otr
     const u = id => `/api/vencimientos/lotes/${id}/oferta`;
     const ok = await a.pedir('ana', 'POST', u(l1.id), { numeroMovimiento: 9, confirmacion: 'ok' });
     assert.strictEqual(ok.status, 200);
-    assert.deepStrictEqual({ ...ok.body.sucursales['1'].ofertasSistema[0], asignado: 'x' },{ numeroMovimiento: 9, fecha: '2026-11-10', cantidad: 4, asignado: 'x', usuario: 'ana' });
+    assert.deepStrictEqual({ ...ok.body.sucursales['1'].ofertasSistema[0], asignado: 'x' },{ numeroMovimiento: 9, tipo: 'PARA OFERTA', fecha: '2026-11-10', cantidad: 4, asignado: 'x', usuario: 'ana' });
     assert.strictEqual((await a.pedir('ana', 'POST', u(l1.id), { numeroMovimiento: 9, confirmacion: 'ok' })).status, 200);
     assert.strictEqual((await a.pedir('ana', 'POST', u(l1.id), { numeroMovimiento: 99, confirmacion: 'ok' })).status, 400);
     assert.strictEqual((await a.pedir('ana', 'POST', u(l2.id), { numeroMovimiento: 9, confirmacion: 'ok' })).status, 409);
@@ -516,16 +516,16 @@ test('POST oferta en lote: validación, falta confirmar, coincide => ok, PUT con
 const FILA_VE = (n, fecha, cant, entra = cant) => ({ NumeroMovimiento: n, Fecha: new Date(`${fecha}T00:00:00Z`), Tipo: 'OFERTA  VENCIDO', Cantidad: 0, Entra: entra, Sale: cant });
 
 test('vencido: GET movimientos, POST sin oferta 400, confirmación, PUT, DELETE, lotes, historial, config', async () => {
-  const a = armar({ filas: [FILA_OF(9, '2026-11-10', 4), FILA_VE(70, '2026-11-12', 1), { ...FILA_VE(71, '2026-11-13', 9), Tipo: 'VENCIDO' }, FILA_VE(72, '2026-11-11', 2, 5)] });
+  const a = armar({ filas: [FILA_OF(9, '2026-11-10', 4), FILA_VE(70, '2026-11-12', 1), { ...FILA_VE(71, '2026-11-13', 9), Tipo: 'VENCIDO', Cantidad: 9 }, FILA_VE(72, '2026-11-11', 2, 5)] });
   try {
     const { body: l1 } = await a.pedir('ana', 'POST', '/api/vencimientos/lotes', ALTA);
     const u = id => `/api/vencimientos/lotes/${id}/vencido`;
     const g = await a.pedir('ana', 'GET', '/api/vencimientos/movimientos-vencido?idProducto=10');
     assert.strictEqual(g.status, 200);
     assert.deepStrictEqual([g.body.idSucursal, g.body.diasMax], [1, 10]);
-    assert.deepStrictEqual(g.body.movimientos.map(m => [m.numeroMovimiento, m.cantidad, m.entra, m.asimetrico, m.asignadoA]), [[70, 1, 1, false, null], [72, 2, 5, true, null]], 'solo OFERTA VENCIDO');
+    assert.deepStrictEqual(g.body.movimientos.map(m => [m.numeroMovimiento, m.cantidad, m.entra, m.asimetrico, m.asignadoA]), [[71, 9, 0, false, null], [70, 1, 1, false, null], [72, 2, 5, true, null]], 'VENCIDO directo + OFERTA VENCIDO');
+    assert.deepStrictEqual(g.body.movimientos.map(m => m.tipo), ['VENCIDO', 'OFERTA VENCIDO', 'OFERTA VENCIDO']);
     assert.match(a.sql.query, /AS Entra/);
-    assert.strictEqual(a.sql.inputs.tipoMovimientoSql, 'OFERTAVENCIDO');
     assert.ok(Object.keys(a.sql.inputs).every(k => !/^p\d+$/.test(k)));
     assert.match(a.sql.query, /ABS\(SUM\(mp\.Cantidad\)\)/);
     assert.doesNotMatch(a.sql.query, /OFERTA ?VENCIDO/);
@@ -539,14 +539,15 @@ test('vencido: GET movimientos, POST sin oferta 400, confirmación, PUT, DELETE,
     assert.deepStrictEqual([dSinOf.status, dSinOf.body.sucursales['1'].vencidoBase], [200, colSinOf.unidades]);
     assert.strictEqual((await a.pedir('ana', 'POST', `/api/vencimientos/lotes/${l1.id}/oferta`, { numerosMovimiento: [9], confirmacion: 'ok' })).status, 200);
     assert.strictEqual((await a.pedir('ana', 'POST', u(l1.id), { numerosMovimiento: [70] })).status, 400, 'falta confirmar');
-    assert.strictEqual((await a.pedir('ana', 'POST', u(l1.id), { numerosMovimiento: [71], confirmacion: 'ok' })).status, 400, 'no es OFERTA VENCIDO');
+    assert.strictEqual((await a.pedir('ana', 'POST', u(l1.id), { numerosMovimiento: [99], confirmacion: 'ok' })).status, 400, 'no existe en la ventana');
     assert.strictEqual((await a.pedir('ana', 'POST', u(l1.id), { numerosMovimiento: [70], idSucursal: 2, confirmacion: 'ok' })).status, 403);
     const p = await a.pedir('ana', 'POST', u(l1.id), { numerosMovimiento: [70], confirmacion: 'ok' });
     assert.strictEqual(p.status, 200);
     const col = p.body.sucursales['1'];
     assert.deepStrictEqual([col.vencidosSistema.map(v => v.numeroMovimiento), col.vencidoEstado, 'vencidoDecision' in col, col.vencidoBase], [[70], 'ok', false, 4]);
     const g2 = await a.pedir('ana', 'GET', '/api/vencimientos/movimientos-vencido?idProducto=10');
-    assert.deepStrictEqual(g2.body.movimientos[0].asignadoA, { idLote: l1.id, idSucursal: 1 });
+    assert.deepStrictEqual(g2.body.movimientos.find(m => m.numeroMovimiento === 70).asignadoA, { idLote: l1.id, idSucursal: 1 });
+    assert.strictEqual(g2.body.movimientos.find(m => m.numeroMovimiento === 71).asignadoA, null);
     const c = await a.pedir('ana', 'PUT', `${u(l1.id)}/confirmacion`, { confirmacion: 'corregir' });
     assert.deepStrictEqual([c.body.sucursales['1'].vencidoEstado, c.body.sucursales['1'].vencidoBase], ['corregir', 4]);
     const l = await a.pedir('ana', 'GET', '/api/vencimientos/lotes');
@@ -564,6 +565,30 @@ test('vencido: GET movimientos, POST sin oferta 400, confirmación, PUT, DELETE,
     assert.strictEqual((await a.pedir('admin', 'PUT', '/api/vencimientos/config', { diasAntesVencimientoOferta: 61 })).status, 400);
     const cd = await a.pedir('admin', 'PUT', '/api/vencimientos/config', { diasAntesVencimientoOferta: 5 });
     assert.deepStrictEqual([cd.body.diasAntesVencimientoOferta, cd.body.diasMaxVencido], [5, 20]);
+  } finally { a.cerrar(); }
+});
+
+test('vencido directo en sucursal con oferta: mismo número en VENCIDO y OFERTA VENCIDO, tipo obligatorio si es ambiguo, historial con tipo', async () => {
+  const a = armar({ filas: [FILA_VE(80, '2026-11-12', 2), { ...FILA_VE(80, '2026-11-13', 20), Tipo: 'VENCIDO', Cantidad: 20 }] });
+  try {
+    const { body: l1 } = await a.pedir('ana', 'POST', '/api/vencimientos/lotes', ALTA);
+    const u = `/api/vencimientos/lotes/${l1.id}/vencido`;
+    const g = await a.pedir('ana', 'GET', '/api/vencimientos/movimientos-vencido?idProducto=10');
+    assert.deepStrictEqual(g.body.movimientos.map(m => [m.numeroMovimiento, m.tipo, m.cantidad]), [[80, 'VENCIDO', 20], [80, 'OFERTA VENCIDO', 2]]);
+    const amb = await a.pedir('ana', 'POST', u, { numerosMovimiento: [80] });
+    assert.strictEqual(amb.status, 400);
+    assert.match(amb.body.error, /indicá el tipo/);
+    // Sin oferta: base = unidades (20); el VENCIDO directo cierra sin confirmar.
+    const ok = await a.pedir('ana', 'POST', u, { numerosMovimiento: [{ numeroMovimiento: 80, tipo: 'VENCIDO' }] });
+    assert.strictEqual(ok.status, 200);
+    const col = ok.body.sucursales['1'];
+    assert.deepStrictEqual([col.vencidoEstado, col.vencidoBase, col.vencidosSistema.map(v => [v.numeroMovimiento, v.tipo])], ['ok', 20, [[80, 'VENCIDO']]]);
+    assert.deepStrictEqual(col.movimientos.filter(m => m.tipo === 'vencido-sistema').map(m => [m.numeroMovimiento, m.tipoMovimiento]), [[80, 'VENCIDO']]);
+    const g2 = await a.pedir('ana', 'GET', '/api/vencimientos/movimientos-vencido?idProducto=10');
+    assert.deepStrictEqual(g2.body.movimientos.map(m => m.asignadoA && m.asignadoA.idLote), [l1.id, null], 'el OFERTA VENCIDO nº 80 sigue libre');
+    assert.strictEqual((await a.pedir('ana', 'DELETE', `${u}?numeroMovimiento=80&tipo=OFERTA%20VENCIDO`)).status, 404);
+    const d = await a.pedir('ana', 'DELETE', `${u}?numeroMovimiento=80&tipo=VENCIDO`);
+    assert.deepStrictEqual([d.status, d.body.sucursales['1'].vencidosSistema], [200, []]);
   } finally { a.cerrar(); }
 });
 
@@ -631,7 +656,7 @@ test('sin-lote: sucursal propia/admin, 400, parámetros, exclusiones, orden y 50
     assert.strictEqual(r.body.idSucursal, 1, 'no admin ignora idSucursal');
     assert.deepStrictEqual([r.body.diasMaxOferta, r.body.diasMaxVencido], [10, 10]);
     assert.deepStrictEqual(r.body.movimientos.map(m => [m.clase, m.numeroMovimiento]), [['oferta', 5], ['vencido', 3], ['oferta', 1]]);
-    assert.deepStrictEqual(r.body.movimientos[2], { clase: 'oferta', numeroMovimiento: 1, fecha: '2030-01-02', idProducto: 10, nombre: 'Prod 10', codigo: 'c10', cantidad: 4, entra: 0, asimetrico: false });
+    assert.deepStrictEqual(r.body.movimientos[2], { clase: 'oferta', numeroMovimiento: 1, tipo: 'PARA OFERTA', fecha: '2030-01-02', idProducto: 10, nombre: 'Prod 10', codigo: 'c10', cantidad: 4, entra: 0, asimetrico: false });
     assert.deepStrictEqual([a.sql.inputs.rubro0, a.sql.inputs.rubro1, a.sql.inputs.sucursal], ['Almacen', 'Pesables Fraccionado', 1]);
     assert.ok(Object.keys(a.sql.inputs).every(k => !/^p\d+$/.test(k)));
     assert.strictEqual((await a.pedir('admin', 'GET', '/api/vencimientos/sin-lote?idSucursal=2')).body.idSucursal, 2);
@@ -924,9 +949,9 @@ test('centro-control: sucursal sin oferta no consulta PARA OFERTA (la mitad de m
   try {
     const r = await a.pedir('admin', '/api/vencimientos/centro-control');
     assert.strictEqual(r.status, 200);
-    assert.strictEqual(a.cuenta.queries, 3, '2 consultas para la 1, 1 para la 7');
+    assert.strictEqual(a.cuenta.queries, 4, '3 consultas para la 1 (oferta, oferta vencido, vencido), 1 para la 7');
     const por = Object.fromEntries(r.body.sinLote.porSucursal.map(s => [s.idSucursal, s.cantidad]));
-    assert.deepStrictEqual(por, { 1: 2, 7: 1 });
+    assert.deepStrictEqual(por, { 1: 3, 7: 1 }, 'la 1 ahora también ve el VENCIDO directo');
   } finally { a.cerrar(); }
 });
 
