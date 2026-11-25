@@ -1,0 +1,60 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { precioDeVenta, margenParaPrecio, conIvaDe } = require('../lib/prod2_precio');
+const { estadoDe, snapshotValidado } = require('../lib/prod2_revision');
+
+const IVA = { ivaPct: 21, conIva: true };
+const SIN = { ivaPct: 21, conIva: false };
+
+test('precioDeVenta: números fijos con y sin IVA', () => {
+  assert.strictEqual(precioDeVenta(100, 50, IVA), 181.5);
+  assert.strictEqual(precioDeVenta(100, 50, SIN), 150);
+  assert.strictEqual(precioDeVenta(100, 0, SIN), 100);
+  assert.strictEqual(precioDeVenta(null, 50, IVA), null);
+  assert.strictEqual(precioDeVenta(100, null, IVA), null);
+  assert.strictEqual(precioDeVenta(100, -100, IVA), null);
+});
+
+test('margenParaPrecio: números fijos e inválidos', () => {
+  assert.ok(Math.abs(margenParaPrecio(181.5, 100, IVA) - 50) < 1e-9);
+  assert.ok(Math.abs(margenParaPrecio(150, 100, SIN) - 50) < 1e-9);
+  assert.strictEqual(margenParaPrecio(0, 100, SIN), null); // −100 no es válido
+  assert.strictEqual(margenParaPrecio(150, 0, SIN), null);
+  assert.strictEqual(margenParaPrecio(null, 100, SIN), null);
+});
+
+test('round-trip: margenParaPrecio ∘ precioDeVenta ≈ identidad', () => {
+  for (const m of [-50, 0, 12.345, 37, 250]) {
+    for (const op of [IVA, SIN]) assert.ok(Math.abs(margenParaPrecio(precioDeVenta(73.21, m, op), 73.21, op) - m) < 1e-9);
+  }
+});
+
+test('convención IVA: minorista y mayorista exclusivo con IVA, variantes sin IVA', () => {
+  assert.strictEqual(conIvaDe({ tipo: 'minorista' }), true);
+  assert.strictEqual(conIvaDe({ tipo: 'mayorista' }), true);
+  assert.strictEqual(conIvaDe({ tipo: 'mayorista', variante: { tipo: 'bulto' } }), false);
+});
+
+const comp = (plu, costo, fuente = 'reventa', porActualizar = false) => ({ plu, costo, fuente, porActualizar });
+
+test('estadoDe: sin-margen, sin validar, ok, tolerancia, falta costo, fuente, por actualizar', () => {
+  const base = { costo: 100, margenPct: 20, componentes: [comp('1', 10), comp('2', 50)], tolerancia: 3, precio: 120 };
+  assert.strictEqual(estadoDe({ ...base, margenPct: null, validado: null }).estado, 'sin-margen');
+  assert.deepStrictEqual(estadoDe({ ...base, validado: null }).motivos.map(m => m.tipo), ['sin-validar']);
+  const validado = snapshotValidado({ costo: 100, componentes: base.componentes, precio: 120, fecha: 'f' });
+  assert.deepStrictEqual(validado, { fecha: 'f', costo: 100, precio: 120, costosPorPlu: { 1: 10, 2: 50 }, fuentesPorPlu: { 1: 'reventa', 2: 'reventa' } });
+  assert.strictEqual(estadoDe({ ...base, validado }).estado, 'ok');
+  // 10 → 10.29 (2,9 %) dentro de la tolerancia; 10.31 afuera
+  assert.strictEqual(estadoDe({ ...base, validado, componentes: [comp('1', 10.29), comp('2', 50)] }).estado, 'ok');
+  const fuera = estadoDe({ ...base, validado, componentes: [comp('1', 10.31), comp('2', 50)] });
+  assert.strictEqual(fuera.estado, 'a-revisar');
+  assert.strictEqual(fuera.motivos[0].tipo, 'costo-plu');
+  assert.strictEqual(fuera.motivos[0].plu, '1');
+  assert.ok(estadoDe({ ...base, validado, componentes: [comp('1', null), comp('2', 50)], costo: null }).motivos.some(m => m.tipo === 'falta-costo'));
+  assert.ok(estadoDe({ ...base, validado, componentes: [comp('1', 10, 'siga'), comp('2', 50)] }).motivos.some(m => m.tipo === 'fuente'));
+  assert.ok(estadoDe({ ...base, validado, componentes: [comp('1', 10, 'reventa', true), comp('2', 50)] }).motivos.some(m => m.tipo === 'por-actualizar'));
+  assert.ok(estadoDe({ ...base, validado, componentes: [comp('1', 10), comp('3', 50)] }).motivos.some(m => m.tipo === 'componentes'));
+  assert.ok(estadoDe({ ...base, validado, costo: 110 }).motivos.some(m => m.tipo === 'costo'));
+  assert.ok(estadoDe({ ...base, validado: { ...validado }, tolerancia: 50, componentes: [comp('1', 14), comp('2', 50)] }).estado === 'ok');
+});
