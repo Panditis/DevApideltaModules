@@ -92,6 +92,8 @@ test('cuentaProductosFr / textoUsosFr: textos de la lista de productos y de "Usa
   assert.strictEqual(textoUsosFr({ graneles: 1 }), 'en uso por 1 granel');
   assert.strictEqual(textoUsosFr({ graneles: 3 }), 'en uso por 3 graneles');
   assert.strictEqual(textoUsosFr({ graneles: 0 }), 'sin uso');
+  assert.strictEqual(textoUsosFr({ graneles: 2, codigos: 1 }), 'en uso por 2 graneles · 1 código Prod. v2');
+  assert.strictEqual(textoUsosFr({ codigos: 3 }), 'en uso por 3 códigos Prod. v2');
   assert.strictEqual(textoUsosFr(undefined), 'sin uso');
 });
 

@@ -27,7 +27,7 @@
   function aBorrador(c = {}) {
     return {
       plu: s(c.plu), actualizado: c.actualizado ?? null, tipo: c.tipo || 'minorista', kgMP: s(c.kgMP),
-      margenPct: c.margenPct ?? null, variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
+      margenPct: c.margenPct ?? null, fraccionado: P.codFraccionado.aBorrador(c.fraccionado), variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
     };
   }
 
@@ -36,6 +36,7 @@
     const errores = [];
     if (!esPlu(b.plu)) errores.push('El PLU debe ser un número (solo dígitos).');
     if (!b.variante && !(num(b.kgMP) > 0)) errores.push('Los kg de receta usados deben ser mayores a 0.');
+    if (!b.variante) errores.push(...P.codFraccionado.validar(b.fraccionado));
     const e = errorFilas(b.insumos);
     return e ? [...errores, e] : errores;
   }
@@ -44,7 +45,8 @@
   function aPayload(b, dueno) {
     const comun = { plu: b.plu.trim(), insumos: aInsumos(b.insumos), margenPct: b.margenPct, ...(b.actualizado ? { actualizado: b.actualizado } : {}) };
     if (b.variante) return { ...comun, tipo: 'mayorista', variante: b.variante };
-    return { ...comun, tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: num(b.kgMP) };
+    const fraccionado = P.codFraccionado.aPayload(b.fraccionado);
+    return { ...comun, tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: num(b.kgMP), ...(fraccionado ? { fraccionado } : {}) };
   }
 
   function validarVariante({ plu, unidades }) {

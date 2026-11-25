@@ -25,6 +25,8 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
     respaldo: (leerJSON(path.join(DATA_DIR, 'pesables_listas.json'), {}) || {}).formulas });
   const cuerpo = req => (req.body && typeof req.body === 'object' ? req.body : {});
   const pluDe = req => String(req.params.plu || '').trim();
+  // Códigos de Producción v2 (sólo lectura, sync: guardarFracc no espera entre leer y escribir) → usos de máquinas.
+  const codigosProd2 = deps.codigosProd2 || (() => (leerJSON(path.join(DATA_DIR, 'produccion_v2.json'), {}) || {}).codigos || []);
   const plusProd2 = deps.plusProd2 || require('../lib/prod2_plus').plusProd2; // PLUs de Producción v2: fuera del universo
 
   // Lo que pinta Configuración (sin SIGA): máquinas con cuántos graneles las usan, tramos de tiempo, min/kg por subrubro, min/kg
@@ -32,7 +34,7 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
   // activoGranel: estado en el listado fijado a mano (costeo.activoGranel, top-level; ausente = automático).
   function vista(f, activoGranel) {
     const cf = FC.normalizarCosteoFraccionado(f);
-    const usos = CF.usosMaquinas(cf);
+    const usos = CF.usosMaquinas(cf, codigosProd2());
     const margenes = (f && f.margenes) || {};
     return { costoHora: cf.costoHora, tramosTiempo: cf.tramosTiempo, subrubros: cf.subrubros, porGranel: cf.porGranel, envasePorPeso: cf.envasePorPeso,
       costoBobinaKg: cf.costoBobinaKg, valorEnergiaKwh: cf.valorEnergiaKwh, activoGranel: activoGranel || {},
@@ -90,7 +92,7 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
       tramos: FC.normalizarCosteoFraccionado(leerCosteo().fraccionado).tramosTiempo });
   }));
 
-  router.put(`${BASE}/maquinas`, guardarFracc((req, cf) => CF.validarMaquinas(cuerpo(req), cf)));
+  router.put(`${BASE}/maquinas`, guardarFracc((req, cf) => CF.validarMaquinas(cuerpo(req), cf, codigosProd2())));
   router.put(`${BASE}/tramos-tiempo`, guardarFracc(req => CF.validarTramosTiempo(cuerpo(req))));
   // ponytail: no se valida que el PLU sea un granel del listado (sería pedir SIGA); una entrada de un PLU que no está no costea nada.
   // body { subrubros?, graneles?, activos? }: activos es el estado en el listado (costeo.activoGranel).

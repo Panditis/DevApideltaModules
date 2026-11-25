@@ -13,10 +13,10 @@ const MODOS = ['reemplazar', 'agregar'];
 // Tipo de componente de la fórmula SIGA (envase/tapa/etiqueta/precinto/otro hoy) → rol v2. Sin rol v2 → 'otro'.
 const ROL_DE_TIPO = { envase: 'envase', tapa: 'tapa', etiqueta: 'etiqueta', bolsa: 'bolsa', sachet: 'bolsa', bobina: 'bolsa' };
 
-module.exports = function crearRutasCodigos({ store, costosMP, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }) {
+module.exports = function crearRutasCodigos({ store, costosMP, costeoFraccionado = () => ({ maquinas: [] }), plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }) {
   const router = express.Router();
 
-  const costear = async datos => (await costearCodigos(datos, { costosMP, nombresDe })).lista;
+  const costear = async datos => (await costearCodigos(datos, { costosMP, nombresDe, cf: costeoFraccionado() })).lista;
 
   const codigoDe = (datos, plu) => {
     const c = datos.codigos.find(x => x.plu === String(plu));
@@ -27,11 +27,12 @@ module.exports = function crearRutasCodigos({ store, costosMP, plusEnSiga, nombr
   // Formato y reglas primero (sin SIGA); después existencia en SIGA. SIGA caído → 503 antes de escribir.
   // ponytail: validación fuera de la cola de escritura; el 409 por `actualizado` cubre ediciones cruzadas.
   async function normalizar(entrada, datos) {
-    const previo = validarCodigo(entrada, { datos });
+    const maquinas = costeoFraccionado().maquinas;
+    const previo = validarCodigo(entrada, { datos, maquinas });
     let existentes;
     try { existentes = await plusEnSiga([previo.plu, ...previo.insumos.map(i => i.plu)]); }
     catch (err) { console.error('[prod2] validando PLUs de código en SIGA:', err.message); throw sigaCaido(); }
-    return validarCodigo(entrada, { datos, plusValidos: existentes });
+    return validarCodigo(entrada, { datos, maquinas, plusValidos: existentes });
   }
 
   router.get(BASE, ruta(async req => {

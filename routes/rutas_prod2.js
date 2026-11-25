@@ -16,6 +16,8 @@ const { plusProd2 } = require('../lib/prod2_plus');
 const BASE = '/api/precios/prod2/recetas';
 // IVA de venta global de la config del esquema (data/costeo.json, solo lectura).
 const ivaDelEsquema = () => require('../lib/precios_config_esquema').configEsquemaDe(require('../lib/prod2_costos_mp').leerCosteoArchivo()).ivaVentaPct;
+// costeo.fraccionado vigente (data/costeo.json, solo lectura), normalizado: máquinas, envase por peso, costo hora.
+const fraccionadoDelCosteo = () => require('../lib/precios_fraccionado_costo').normalizarCosteoFraccionado(require('../lib/prod2_costos_mp').leerCosteoArchivo().fraccionado);
 const sigaCaido = () => new ErrorProd2('SIGA no responde; no se guardó nada. Reintentá en un rato.', 503);
 
 // PLUs que existen en SIGA (consulta parametrizada). Tira si SIGA no responde.
@@ -96,7 +98,7 @@ const pluOrigenDe = body => {
 };
 
 module.exports = function crearRutasProd2(deps = {}) {
-  const { store = crearStore(), costosMP, plusEnSiga, formulaSiga, plusV2 = plusProd2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct = ivaDelEsquema } = deps;
+  const { store = crearStore(), costosMP, plusEnSiga, formulaSiga, plusV2 = plusProd2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct = ivaDelEsquema, costeoFraccionado = fraccionadoDelCosteo } = deps;
   const router = express.Router();
 
   const ruta = fn => async (req, res) => {
@@ -193,9 +195,9 @@ module.exports = function crearRutasProd2(deps = {}) {
     return store.guardar('recetas', receta);
   }));
 
-  router.use(crearRutasCodigos({ store, costosMP, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }));
+  router.use(crearRutasCodigos({ store, costosMP, costeoFraccionado, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }));
   router.use(crearRutasFamilias({ store, costosMP, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }));
-  router.use(crearRutasGeneral({ store, costosMP, nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }));
+  router.use(crearRutasGeneral({ store, costosMP, costeoFraccionado, nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }));
   return router;
 };
 module.exports.crearPlusEnSiga = crearPlusEnSiga;

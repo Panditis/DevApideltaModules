@@ -687,6 +687,7 @@ app.get('/js/prod2_receta_editor.js', (_req, res) => res.sendFile(path.join(__di
 app.get('/js/prod2_familia_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_familia_modelo.js')));
 app.get('/js/prod2_familia_editor.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_familia_editor.js')));
 app.get('/js/prod2_import_modal.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_import_modal.js')));
+app.get('/js/prod2_codigos_fraccionado.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_fraccionado.js')));
 app.get('/js/prod2_codigos_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_modelo.js')));
 app.get('/js/prod2_codigos_dialogo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_dialogo.js')));
 app.get('/js/prod2_codigos_insumos.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_insumos.js')));

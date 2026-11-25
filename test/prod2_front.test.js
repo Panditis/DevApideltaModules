@@ -13,7 +13,7 @@ const html = leer('public/precios.html');
 const server = leer('server.js');
 const JS_DIR = path.join(RAIZ, 'public/js');
 const nuevos = fs.readdirSync(JS_DIR).filter(f => /^prod2_.*\.js$/.test(f));
-const CODIGOS = ['modelo', 'dialogo', 'insumos', 'formula', 'form', 'variantes', 'masivo', 'vista', ''].map(n => (n ? `prod2_codigos_${n}` : 'prod2_codigos'));
+const CODIGOS = ['fraccionado', 'modelo', 'dialogo', 'insumos', 'formula', 'form', 'variantes', 'masivo', 'vista', ''].map(n => (n ? `prod2_codigos_${n}` : 'prod2_codigos'));
 const GENERAL = ['prod2_general_modelo', 'prod2_general_vista', 'prod2_general', 'prod2_general_badge'];
 const ORDEN = ['prod2_ui', 'prod2_api', 'prod2_costos_canal', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_import_modal', ...CODIGOS, 'prod2_recetas', 'prod2_familias', ...GENERAL];
 
@@ -73,7 +73,7 @@ test('endpoints usados existen en el backend de recetas', () => {
 function cargar() {
   const ctx = { window: {}, esc: s => String(s ?? ''), fmtMoney: n => String(n) };
   vm.createContext(ctx);
-  for (const n of ['prod2_ui', 'prod2_api', 'prod2_costos_canal', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_vista', 'prod2_general_modelo', 'prod2_general_vista']) {
+  for (const n of ['prod2_ui', 'prod2_api', 'prod2_costos_canal', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_codigos_fraccionado', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_vista', 'prod2_general_modelo', 'prod2_general_vista']) {
     vm.runInContext(leer(`public/js/${n}.js`), ctx, { filename: n });
   }
   return ctx.window.Prod2;

@@ -116,8 +116,11 @@ function errorConsumoFr(maquinas) {
   const i = maquinas.findIndex(m => 'consumoKwhHora' in m && !(m.consumoKwhHora >= 0 && m.consumoKwhHora <= CONSUMO_MAX_FR));
   return i < 0 ? null : `${maquinas[i].nombre || `Máquina ${i + 1}`}: el consumo es un número de 0 a ${CONSUMO_MAX_FR} kWh por hora de trabajo (vacío = sin consumo)`;
 }
-// "Usada en" de una máquina (usos = { graneles }): una máquina en uso no se borra.
-const textoUsosFr = u => (u && u.graneles ? `en uso por ${u.graneles} granel${u.graneles === 1 ? '' : 'es'}` : 'sin uso');
+// "Usada en" de una máquina (usos = { graneles, codigos }): una máquina en uso no se borra.
+const textoUsosFr = u => {
+  const partes = [u && u.graneles && `${u.graneles} granel${u.graneles === 1 ? '' : 'es'}`, u && u.codigos && `${u.codigos} código${u.codigos === 1 ? '' : 's'} Prod. v2`].filter(Boolean);
+  return partes.length ? `en uso por ${partes.join(' · ')}` : 'sin uso';
+};
 // Buscador de productos: todas las palabras del texto buscado están en el texto del producto, sin mayúsculas ni tildes.
 const sinTildesFr = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const coincideFr = (texto, busqueda) => sinTildesFr(busqueda).split(/\s+/).filter(Boolean).every(p => sinTildesFr(texto).includes(p));
@@ -315,7 +318,7 @@ function conectarTramosFr(card) {
 }
 
 // ── Máquinas ──
-const enUsoFr = u => !!u && u.graneles > 0;
+const enUsoFr = u => !!u && (u.graneles > 0 || u.codigos > 0);
 const htmlQuitarMaqFr = usos => `<button type="button" class="fr-quitar btn-quitar disabled:opacity-30" data-edita aria-label="Quitar máquina"${enUsoFr(usos) ? ' disabled title="En uso: asigná otra máquina a esos productos antes de borrarla"' : ''}>✕</button>`;
 const htmlFilaMaqFr = (m = {}) => `<tr data-id="${esc(m.id || '')}">
   <td class="py-1 pr-3"><input class="num-in w-full text-left" data-k="nombre" maxlength="60" value="${esc(m.nombre || '')}" aria-label="Nombre de la máquina"></td>

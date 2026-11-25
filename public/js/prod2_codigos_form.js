@@ -7,6 +7,7 @@
   const M = P.codModelo;
   const D = P.dialogo;
   const F = P.codFormula;
+  const FR = P.codFraccionado;
 
   const campo = (id, etiqueta, html, ayuda = '') => `<div><label for="${id}" class="block text-xs font-semibold text-gris mb-1">${etiqueta}</label>${html}${ayuda}</div>`;
 
@@ -34,6 +35,7 @@
   function html(b, editando, editor, tipoDueno, panel) {
     return `<form id="p2CodForm" novalidate>
       ${htmlCampos(b, editando, tipoDueno)}
+      ${b.variante ? '' : FR.panelHtml(b.fraccionado)}
       ${b.variante ? '' : panel.html()}
       <h4 class="font-disp text-sm font-bold text-ink mt-4 mb-1">Insumos del código</h4>
       ${editor.html()}
@@ -48,7 +50,7 @@
   function leerCampos(b) {
     const v = id => { const n = document.getElementById(id); return n ? n.value : null; };
     if (b.variante) return b;
-    return { ...b, plu: v('p2CodPlu') ?? b.plu, tipo: v('p2CodTipo') ?? b.tipo, kgMP: v('p2CodKg') ?? b.kgMP };
+    return { ...b, plu: v('p2CodPlu') ?? b.plu, tipo: v('p2CodTipo') ?? b.tipo, kgMP: v('p2CodKg') ?? b.kgMP, fraccionado: FR.leer(b.fraccionado) };
   }
 
   /**
@@ -71,7 +73,7 @@
       panel.alClick(ev);
       editor.alClick(ev);
     };
-    const alEntrada = ev => { panel.alEntrada(ev); editor.alEntrada(ev); };
+    const alEntrada = ev => { FR.alEntrada(ev); panel.alEntrada(ev); editor.alEntrada(ev); };
     async function enviar() {
       const b = { ...leerCampos(base), insumos: editor.filas() };
       const errores = M.validar(b);
@@ -94,6 +96,7 @@
       foco: editando ? '#p2CodKg, [data-ins-k="plu"]' : '#p2CodPlu', opener: o.opener,
       alClick, alEntrada, alEnviar: enviar,
     });
+    if (!base.variante) FR.iniciarPanel(base.fraccionado);
     const cuerpo = document.getElementById('p2CodCuerpo');
     cuerpo.onkeydown = panel.alTecla;
     const campoPlu = document.getElementById('p2CodPlu');
