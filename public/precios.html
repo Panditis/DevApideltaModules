@@ -453,6 +453,8 @@
   .ev-bob{font-size:13px}
   .ev-err{display:block;margin-top:4px;font-size:12px;font-weight:600;color:#a4262c}
   .ev-err[hidden]{display:none}
+  /* Producción anterior apagada (se conserva el código): sus avisos flotantes no se muestran */
+  #prToast,#prExito{display:none!important}
   .ev-vacio{margin:6px 0 0 28px;font-size:13px;color:#5c5f52;max-width:80ch}
   /* Casilla "No necesita bolsa ni bobina" (bajo el peso): marcada deshabilita la bolsa y la bobina de la fila (los .campo-u:has(input:disabled) y .cfg-btn2:disabled ya se atenúan) */
   .ev-sin-chk-l{display:flex;align-items:center;gap:6px;margin-top:2px;padding:4px 0;font-size:12px;line-height:16px;color:#3d4136;cursor:pointer}
@@ -708,7 +710,8 @@
   <nav class="flex gap-1 max-w-[1500px] mx-auto px-4" id="tabs">
     <button class="navtab on" data-tipo="almacen">Reventa</button>
     <button class="navtab" data-tipo="fraccionado">Fraccionado</button>
-    <button class="navtab" data-tipo="produccion">Producción <span id="tabProdBadge" class="hidden ml-1 px-1.5 rounded-full bg-warn text-white text-[11px] font-bold tabular-nums"></span></button>
+    <button class="navtab !hidden" data-tipo="produccion" hidden>Producción (anterior) <span id="tabProdBadge" class="hidden ml-1 px-1.5 rounded-full bg-warn text-white text-[11px] font-bold tabular-nums"></span></button>
+    <button class="navtab" data-tipo="prod2">Producción <span id="tabProd2Badge" class="hidden ml-1 px-1.5 rounded-full bg-warn text-white text-[11px] font-bold tabular-nums"></span></button>
     <button class="navtab solo-config" data-tipo="configuracion">Configuración</button>
   </nav>
 </header>
@@ -720,7 +723,7 @@
   <!-- Fraccionado: /js/precios_listados.js (una fila por granel; precios por kg). --><div id="panel-fraccionado" class="tab-panel hidden"><div id="lstFracc"></div></div>
 
   <!-- Producción: #produccion = listado (/js/precios_listados.js); #produccion/recetas = selector de recetas y #produccion/<id> = detalle (/js/precios_produccion*.js). -->
-  <div id="panel-produccion" class="tab-panel hidden">
+  <div id="panel-produccion" class="tab-panel hidden !hidden" hidden>
     <!-- Sub-tabs: Con receta (pepas, granola…) y Envasado Apidelta (familia › variedad › códigos; cada código define materia
          prima, envase, tapa y extras; ej. Miel; árbol y grilla en /js/precios_prod_envasado.js y precios_prod_codigos_env.js). El toggle
          Precios | Recetas rige en las dos clases (precios_produccion.js marcarToggleProduccion). -->
@@ -735,6 +738,45 @@
     </div>
     </div>
     <div id="prodContenido"></div>
+  </div>
+
+  <!-- Producción v2 (/js/prod2_*.js; arranca al abrir la tab, P.abrir): lista de recetas a la izquierda, editor a la derecha.
+       Etapas siguientes: Códigos, Familias y Vista general entran como secciones nuevas de este panel. -->
+  <div id="panel-prod2" class="tab-panel hidden">
+    <div id="p2Modos" role="tablist" aria-label="Tipo de producto" class="flex gap-1 border-b border-borde mb-4">
+      <button type="button" role="tab" id="p2Modo-recetas" data-modo="recetas" aria-selected="true" aria-controls="p2SecRecetas" class="px-4 py-2 text-sm font-semibold border-b-2 border-verde text-verde focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Con receta</button>
+      <button type="button" role="tab" id="p2Modo-familias" data-modo="familias" aria-selected="false" aria-controls="p2SecFamilias" tabindex="-1" class="px-4 py-2 text-sm font-semibold border-b-2 border-transparent text-gris hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Solo envasado (familias)</button>
+      <button type="button" role="tab" id="p2Modo-general" data-modo="general" aria-selected="false" aria-controls="p2General" tabindex="-1" class="px-4 py-2 text-sm font-semibold border-b-2 border-transparent text-gris hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Vista general</button>
+    </div>
+    <div id="p2Maestro" class="grid grid-cols-[24rem_minmax(0,1fr)] gap-4 items-start">
+      <aside aria-label="Productos de Producción" class="bg-card rounded-xl shadow-fluent flex flex-col">
+        <div id="p2SecRecetas" role="tabpanel" aria-labelledby="p2Modo-recetas">
+        <div class="px-4 pt-4 pb-3 flex items-center gap-2">
+          <h2 id="p2ListaTitulo" class="font-disp text-base font-bold text-ink">Recetas</h2>
+          <button type="button" id="p2Nueva" class="ml-auto px-3 py-1.5 rounded-lg bg-verde text-white text-sm font-semibold hover:bg-verdeHover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Nueva receta</button>
+        </div>
+        <div class="px-4 pb-3">
+          <label for="p2Filtro" class="sr-only">Buscar receta por nombre</label>
+          <input id="p2Filtro" type="search" class="w-full px-2 py-1 rounded-lg border border-borde bg-white text-sm focus:outline-none focus:border-verde focus:ring-2 focus:ring-verde/20" placeholder="Buscar receta" autocomplete="off">
+        </div>
+        <div id="p2ListaItems" class="border-t border-borde max-h-[calc(100vh-18rem)] overflow-y-auto"></div>
+        </div>
+        <div id="p2SecFamilias" role="tabpanel" aria-labelledby="p2Modo-familias" class="hidden">
+          <div class="px-4 pt-4 pb-3 flex items-center gap-2">
+            <h2 id="p2FamTitulo" class="font-disp text-base font-bold text-ink">Familias</h2>
+            <button type="button" id="p2FamNueva" class="ml-auto px-3 py-1.5 rounded-lg bg-verde text-white text-sm font-semibold hover:bg-verdeHover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Nueva familia</button>
+          </div>
+          <div class="px-4 pb-3">
+            <label for="p2FamFiltro" class="sr-only">Buscar familia por nombre</label>
+            <input id="p2FamFiltro" type="search" class="w-full px-2 py-1 rounded-lg border border-borde bg-white text-sm focus:outline-none focus:border-verde focus:ring-2 focus:ring-verde/20" placeholder="Buscar familia" autocomplete="off">
+          </div>
+          <div id="p2FamItems" class="border-t border-borde max-h-[calc(100vh-18rem)] overflow-y-auto"></div>
+        </div>
+      </aside>
+      <section id="p2Detalle" aria-label="Detalle del producto" class="bg-card rounded-xl shadow-fluent p-5 min-h-[20rem]"></section>
+    </div>
+    <!-- Vista general (/js/prod2_general*.js): todos los códigos con margen, precio y estado; ocupa el ancho completo. -->
+    <section id="p2General" role="tabpanel" aria-labelledby="p2Modo-general" class="hidden bg-card rounded-xl shadow-fluent p-5 min-h-[20rem]"></section>
   </div>
 
   <!-- Configuración: sub-tabs en el orden del precio (Costos → Márgenes → Precio → Simulador) y aparte General (pack/bulto)
@@ -873,6 +915,20 @@
     <div class="hf-dlg-cuerpo mt-2 text-sm"></div>
   </div>
 </dialog>
+<!-- Importar fórmula de SIGA (Producción v2): /js/prod2_import_modal.js. Primero pide el PLU, después muestra el diff y recién ahí aplica. -->
+<dialog id="dlgProd2Import" class="rounded-xl border border-borde shadow-fluent p-0 w-[min(94vw,640px)] max-h-[90vh] bg-card text-ink backdrop:bg-ink/40" aria-labelledby="p2ImpTitulo">
+  <div class="p-5">
+    <h3 id="p2ImpTitulo" class="font-disp text-base font-bold text-ink"></h3>
+    <div id="p2ImpCuerpo" class="mt-3 text-sm"></div>
+  </div>
+</dialog>
+<!-- Producción v2 · códigos (alta/edición, bulto/pack, insumos masivo): /js/prod2_codigos_*.js. Un solo diálogo, un flujo a la vez. -->
+<dialog id="dlgProd2Cod" class="rounded-xl border border-borde shadow-fluent p-0 w-[min(94vw,760px)] max-h-[90vh] bg-card text-ink backdrop:bg-ink/40" aria-labelledby="p2CodTitulo">
+  <div class="p-5">
+    <h3 id="p2CodTitulo" class="font-disp text-base font-bold text-ink"></h3>
+    <div id="p2CodCuerpo" class="mt-3 text-sm"></div>
+  </div>
+</dialog>
 <script src="/js/precios_produccion.js"></script>
 <script src="/js/precios_produccion_detalle.js"></script>
 <script src="/js/precios_produccion_presentaciones.js"></script>
@@ -909,5 +965,26 @@
 <script src="/js/precios_listados.js"></script>
 <script src="/js/precios_modal_esquema.js"></script>
 <script src="/js/precios_modal_fraccionado.js"></script>
+<script src="/js/prod2_ui.js"></script>
+<script src="/js/prod2_api.js"></script>
+<script src="/js/prod2_receta_costeo.js"></script>
+<script src="/js/prod2_receta_editor.js"></script>
+<script src="/js/prod2_familia_modelo.js"></script>
+<script src="/js/prod2_familia_editor.js"></script>
+<script src="/js/prod2_import_modal.js"></script>
+<script src="/js/prod2_codigos_modelo.js"></script>
+<script src="/js/prod2_codigos_dialogo.js"></script>
+<script src="/js/prod2_codigos_insumos.js"></script>
+<script src="/js/prod2_codigos_form.js"></script>
+<script src="/js/prod2_codigos_variantes.js"></script>
+<script src="/js/prod2_codigos_masivo.js"></script>
+<script src="/js/prod2_codigos_vista.js"></script>
+<script src="/js/prod2_codigos.js"></script>
+<script src="/js/prod2_recetas.js"></script>
+<script src="/js/prod2_familias.js"></script>
+<script src="/js/prod2_general_modelo.js"></script>
+<script src="/js/prod2_general_vista.js"></script>
+<script src="/js/prod2_general.js"></script>
+<script src="/js/prod2_general_badge.js"></script>
 </body>
 </html>

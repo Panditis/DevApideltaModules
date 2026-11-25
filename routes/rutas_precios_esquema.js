@@ -28,6 +28,10 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   // Costeo sin las decisiones vencidas (SIGA cambió el precio decidido, spec §3); las poda del archivo una vez por carga.
   // ponytail: repite la consulta de vigentes que después hace contexto(); compartirla si pesa.
   const costeoVigente = () => L.leerCosteoVigente({ leerCosteo, guardarCosteo: c => guardarJSON(COSTEO_PATH, c), preciosVigentes: consultas.preciosVigentesAlmacen });
+  // PLUs de Producción v2 (spec 2026-11-25): fuera de todos los listados y no se deciden acá. deps.plusProd2 = tests.
+  const plusProd2 = deps.plusProd2 || require('../lib/prod2_plus').plusProd2;
+  const sinV2 = (filas, v2 = plusProd2()) => (v2.size ? filas.filter(f => !v2.has(String(f.plu))) : filas);
+  const errorV2 = plu => (plusProd2().has(plu) ? `El PLU ${plu} es de Producción v2: se maneja en esa tab` : null);
   const usuarioDe = req => (req.session && req.session.user && req.session.user.usuario) || null;
 
   // Presentaciones de Producción con su costo por unidad y "a revisar" (el mismo costearTodos que la tab Producción).
@@ -90,7 +94,9 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   // (lista 0) y vínculos pack/bulto con sus unidades.
   async function contexto(costeo, tipo) {
     const pb = costeo.packBulto || {};
-    const [vigentes, { vinculos }] = await Promise.all([consultas.preciosVigentesAlmacen(), consultas.vinculosPackBulto(pb.vinculosManuales || {})]);
+    const [vigentes, { vinculos: todos }] = await Promise.all([consultas.preciosVigentesAlmacen(), consultas.vinculosPackBulto(pb.vinculosManuales || {})]);
+    const v2 = plusProd2(); // ni el pack/bulto v2 ni los colgados de un base v2
+    const vinculos = v2.size ? todos.filter(v => !v2.has(String(v.plu)) && !v2.has(String(v.basePlu))) : todos;
     return { cfg: cfgEsq.configEsquemaDe(costeo, tipo), vigentes, mayoristasDe: L.crearMayoristasDe({ vinculos, vigentes, ventaPesable: pb.ventaPesable || {} }) };
   }
 
@@ -101,7 +107,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   async function listado(tipo, costeo, { conActividad = false } = {}) {
     if (tipo === 'almacen') {
       const [ctx, universo] = await Promise.all([contexto(costeo, tipo), consultas.universoAlmacen()]);
-      const excluir = plusVentaProduccion(normalizarDatos(leerJSON(RECETAS_PATH, {})).productos);
+      const excluir = new Set([...plusVentaProduccion(normalizarDatos(leerJSON(RECETAS_PATH, {})).productos), ...plusProd2()]);
       return L.listadoReventa({ universo, costeo, excluir, ...ctx });
     }
     if (tipo === 'fraccionado') {
@@ -110,11 +116,12 @@ module.exports = function crearRutasPreciosEsquema(deps) {
       const formulas = await formulasVigentes();
       const [ctx, { graneles, presentaciones, costos }] = await Promise.all([contexto(costeo, tipo),
         consultas.universoFraccionado(formulas, costeoF ? plusInsumos(costeoF) : [])]);
-      const grupos = L.agruparPorGranel({ graneles, presentaciones, formulas, costos });
+      const grupos = L.agruparPorGranel({ graneles, presentaciones: sinV2(presentaciones), formulas, costos });
       const [movimientos, stock] = conActividad ? await Promise.all([movimientosFraccionado(grupos), stockFraccionado(grupos)]) : [null, undefined];
       return L.listadoFraccionado({ grupos, costos, costeo, costeoF, movimientos, stock, ...ctx });
     }
-    const [ctx, presentaciones] = await Promise.all([contexto(costeo, tipo), presentacionesProduccion(costeo)]);
+    const [ctx, todas] = await Promise.all([contexto(costeo, tipo), presentacionesProduccion(costeo)]);
+    const presentaciones = sinV2(todas); // un PLU que pasó a v2 deja la Producción vieja (y su export)
     // Descuentos y colchón del código mayorista: los de Configuración de Fraccionado (sin migrar → defaults del motor).
     return L.listadoProduccion({ presentaciones, costeo, ...ctx, mayoristaCfg: cfgEsq.configEsquemaDe(costeo, 'fraccionado').margenes.mayorista });
   }
@@ -173,6 +180,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     const tipo = String(req.query.tipo || '');
     if (!TIPOS_LISTADO.includes(tipo)) return { error: `tipo inválido (${TIPOS_LISTADO.join(', ')})` };
     const plu = String(req.params.plu || '').trim();
+    if (errorV2(plu)) return { error: errorV2(plu) };
     const fila = (await listado(tipo, await costeoVigente(), { conActividad: true })).find(f => f.plu === plu);
     return fila ? L.filaPublica(fila, !sinConfig(req)) : { error: `PLU ${plu} no encontrado en ${tipo}` };
   }));
@@ -184,7 +192,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     const plu = String(req.params.plu || '').trim();
     const body = cuerpo(req);
     if (!('fuente' in body)) return { error: 'falta fuente (sistema, ultimaCompra, manual, precio o null)' };
-    let error = L.validarDecision(plu, body.fuente, leerCosteo());
+    let error = (body.fuente != null && errorV2(plu)) || L.validarDecision(plu, body.fuente, leerCosteo());
     let vigente = null;
     if (!error && body.fuente != null) { // ponytail: arma los tres listados; si pesa, buscar sólo en el tipo del PLU
       const costeo = await costeoVigente();
@@ -293,7 +301,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     const { filas, error } = L.validarFilasPlanilla(cuerpo(req).filas);
     if (error) return { error };
     const almacen = await listado('almacen', await costeoVigente());
-    const { decisiones: nuevas, ...resultado } = L.cruzarPlanilla(almacen, filas, plusVentaProduccion(normalizarDatos(leerJSON(RECETAS_PATH, {})).productos));
+    const { decisiones: nuevas, ...resultado } = L.cruzarPlanilla(almacen, filas, plusVentaProduccion(normalizarDatos(leerJSON(RECETAS_PATH, {})).productos), plusProd2());
     const costeo = leerCosteo(); // releído tras los await: sin await entre leer y escribir
     const fecha = hoyISO(), usuario = usuarioDe(req);
     // misma forma que L.aplicarDecision, de una vez (reduce con aplicarDecision copia el mapa por fila: cuadrático)

@@ -25,6 +25,7 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
     respaldo: (leerJSON(path.join(DATA_DIR, 'pesables_listas.json'), {}) || {}).formulas });
   const cuerpo = req => (req.body && typeof req.body === 'object' ? req.body : {});
   const pluDe = req => String(req.params.plu || '').trim();
+  const plusProd2 = deps.plusProd2 || require('../lib/prod2_plus').plusProd2; // PLUs de Producción v2: fuera del universo
 
   // Lo que pinta Configuración (sin SIGA): máquinas con cuántos graneles las usan, tramos de tiempo, min/kg por subrubro, min/kg
   // y máquina (y envase) por granel, envase por peso (crudo: { [pesoG]: { bolsaPlu?, bobinaG? } }), $/kg de bobina y el ajuste por peso del margen.
@@ -68,7 +69,8 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
     const cf = FC.normalizarCosteoFraccionado(costeo.fraccionado);
     const formulas = await formulasVigentes();
     const { graneles, presentaciones, costos } = await consultas.universoFraccionado(formulas, FC.plusInsumos(cf));
-    const grupos = agruparPorGranel({ graneles, presentaciones, formulas, costos });
+    const v2 = plusProd2();
+    const grupos = agruparPorGranel({ graneles, presentaciones: v2.size ? presentaciones.filter(p => !v2.has(String(p.plu))) : presentaciones, formulas, costos });
     return { migrado: cfgEsq.fraccionadoMigrado(costeo), ...vista(costeo.fraccionado, costeo.activoGranel), ...CF.productosPorSubrubro(grupos),
       envasePorPeso: CF.envaseConCosto(cf.envasePorPeso, crearCostoDe(costos, costeo)) };
   }));

@@ -1,0 +1,113 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const express = require('express');
+const crearRutasProd2 = require('../routes/rutas_prod2');
+const { crearStore } = require('../lib/prod2_store');
+
+const SIGA = new Set(['100', '200', '300', '900']);
+const FORMULA = { plu: '900', nombre: 'Granola', mensaje: null, componentes: [
+  { plu: '100', cantPorUnidad: 2, tipo: 'otro' }, { plu: '300', cantPorUnidad: 1, tipo: 'otro' }, { plu: '200', cantPorUnidad: 1, tipo: 'envase' },
+] };
+
+async function montar({ sigaCaido = false } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prod2-'));
+  const ruta = path.join(dir, 'produccion_v2.json');
+  const store = crearStore(ruta);
+  const app = express();
+  app.use(express.json());
+  app.use(crearRutasProd2({
+    store,
+    plusV2: () => new Set(['555']),
+    plusEnSiga: async plus => { if (sigaCaido) throw new Error('down'); return new Set(plus.filter(p => SIGA.has(p))); },
+    costosMP: async plus => new Map(plus.map(p => [p, { costo: 10, fuente: 'mock', porActualizar: false }])),
+    formulaSiga: async () => { if (sigaCaido) throw new Error('down'); return FORMULA; },
+  }));
+  const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api/precios/prod2/recetas`;
+  const pedir = async (metodo, url, body) => {
+    const r = await fetch(base + url, { method: metodo, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const leer = () => (fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, 'utf8')) : null);
+  return { pedir, leer, store, cerrar: () => server.close() };
+}
+
+const RECETA = { nombre: 'Base', rindeKg: 10, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }], costosIndirectos: { manoObra: 2 } };
+
+test('CRUD de recetas con costeo y 409', async () => {
+  const t = await montar();
+  try {
+    const alta = await t.pedir('POST', '', RECETA);
+    assert.equal(alta.status, 200);
+    const { id, actualizado } = alta.body;
+    assert.equal((await t.pedir('GET', '')).body.length, 1);
+    const det = await t.pedir('GET', `/${id}`);
+    assert.equal(det.body.costeo.costoKg, 7); // 5×10 / 10 + 2
+    const ed = await t.pedir('PUT', `/${id}`, { ...RECETA, nombre: 'Otra', actualizado });
+    assert.equal(ed.status, 200);
+    assert.equal((await t.pedir('PUT', `/${id}`, { ...RECETA, actualizado })).status, 409);
+    assert.equal((await t.pedir('PUT', `/${id}`, RECETA)).status, 400);
+    assert.equal((await t.pedir('DELETE', `/${id}?actualizado=${encodeURIComponent(actualizado)}`)).status, 409);
+    assert.equal((await t.pedir('DELETE', `/${id}?actualizado=${encodeURIComponent(ed.body.actualizado)}`)).status, 200);
+    assert.equal(t.leer().recetas.length, 0);
+  } finally { t.cerrar(); }
+});
+
+test('PLU inexistente → 400, PLU v2 como ingrediente → 400, SIGA caído → 503; nada se escribe', async () => {
+  const t = await montar();
+  try {
+    assert.equal((await t.pedir('POST', '', { ...RECETA, ingredientes: [{ plu: '777', cantidad: 1, unidad: 'kg' }] })).status, 400);
+    assert.equal((await t.pedir('POST', '', { ...RECETA, ingredientes: [{ plu: '555', cantidad: 1, unidad: 'kg' }] })).status, 400);
+    assert.equal(t.leer(), null);
+  } finally { t.cerrar(); }
+  const c = await montar({ sigaCaido: true });
+  try {
+    assert.equal((await c.pedir('POST', '', RECETA)).status, 503);
+    assert.equal(c.leer(), null);
+  } finally { c.cerrar(); }
+});
+
+test('receta usada por códigos no se borra', async () => {
+  const t = await montar();
+  try {
+    const r = await t.store.guardar('recetas', { ...RECETA, insumos: [] });
+    await t.store.guardar('codigos', { plu: '4000', dueno: { tipo: 'receta', id: r.id } });
+    const del = await t.pedir('DELETE', `/${r.id}?actualizado=${encodeURIComponent(r.actualizado)}`);
+    assert.equal(del.status, 409);
+    assert.match(del.body.error, /4000/);
+  } finally { t.cerrar(); }
+});
+
+test('importar-siga devuelve diff sin escribir; aplicar escribe', async () => {
+  const t = await montar();
+  try {
+    const { body: r } = await t.pedir('POST', '', RECETA);
+    const antes = JSON.stringify(t.leer());
+    const imp = await t.pedir('POST', `/${r.id}/importar-siga`, { pluOrigen: '900' });
+    assert.equal(imp.status, 200);
+    assert.deepEqual(imp.body.diff.nuevos.map(i => i.plu), ['300']);
+    assert.deepEqual(imp.body.diff.cambiados.map(c => c.plu), ['100']);
+    assert.equal(imp.body.diff.quitados.length, 0);
+    assert.equal(JSON.stringify(t.leer()), antes);
+    const vacia = await t.pedir('POST', '/nueva/importar-siga', { pluOrigen: '900' });
+    assert.equal(vacia.body.diff.nuevos.length, 2);
+    assert.equal((await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', expectedActualizado: 'viejo' })).status, 409);
+    const ap = await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', expectedActualizado: r.actualizado });
+    assert.equal(ap.status, 200);
+    const guardada = t.leer().recetas[0];
+    assert.equal(guardada.importacion.pluOrigen, '900');
+    assert.deepEqual(guardada.ingredientes.map(i => i.plu), ['100', '300']);
+  } finally { t.cerrar(); }
+});
+
+test('importar con SIGA caído → 503 sin escribir', async () => {
+  const t = await montar({ sigaCaido: true });
+  try {
+    assert.equal((await t.pedir('POST', '/nueva/importar-siga', { pluOrigen: '900' })).status, 503);
+    assert.equal((await t.pedir('POST', '/nueva/importar-siga', { pluOrigen: 'x' })).status, 400);
+  } finally { t.cerrar(); }
+});

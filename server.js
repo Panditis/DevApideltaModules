@@ -702,6 +702,28 @@ app.get('/js/precios_prod_codigos_flujo.js', (_req, res) => res.sendFile(path.jo
 app.get('/js/precios_prod_codigos_modal.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_codigos_modal.js')));
 app.get('/js/precios_prod_codigos_estado.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_codigos_estado.js')));
 app.get('/js/precios_prod_insumos_aplicar.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_prod_insumos_aplicar.js')));
+// Producción v2 (tab prod2 de precios.html)
+app.get('/js/prod2_ui.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_ui.js')));
+app.get('/js/prod2_api.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_api.js')));
+app.get('/js/prod2_receta_costeo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_receta_costeo.js')));
+app.get('/js/prod2_receta_editor.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_receta_editor.js')));
+app.get('/js/prod2_familia_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_familia_modelo.js')));
+app.get('/js/prod2_familia_editor.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_familia_editor.js')));
+app.get('/js/prod2_import_modal.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_import_modal.js')));
+app.get('/js/prod2_codigos_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_modelo.js')));
+app.get('/js/prod2_codigos_dialogo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_dialogo.js')));
+app.get('/js/prod2_codigos_insumos.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_insumos.js')));
+app.get('/js/prod2_codigos_form.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_form.js')));
+app.get('/js/prod2_codigos_variantes.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_variantes.js')));
+app.get('/js/prod2_codigos_masivo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_masivo.js')));
+app.get('/js/prod2_codigos_vista.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_vista.js')));
+app.get('/js/prod2_codigos.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos.js')));
+app.get('/js/prod2_recetas.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_recetas.js')));
+app.get('/js/prod2_familias.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_familias.js')));
+app.get('/js/prod2_general_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_general_modelo.js')));
+app.get('/js/prod2_general_vista.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_general_vista.js')));
+app.get('/js/prod2_general.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_general.js')));
+app.get('/js/prod2_general_badge.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_general_badge.js')));
 app.get('/js/precios_pack_bulto.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_pack_bulto.js')));
 app.get('/js/precios_simulador.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_simulador.js')));
 app.get('/js/precios_listado_variedades.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'precios_listado_variedades.js')));
@@ -2770,6 +2792,8 @@ app.use(require('./routes/rutas_precios')({ apiRoute, query, leerJSON, guardarJS
 // deps + tiposPackaging (regla única envase/tapa, declarada arriba) para inferir el tipo de insumo, y los
 // filtros de fórmula activa (los mismos de /api/bom) para importar fórmulas de SIGA a una receta.
 app.use(require('./routes/rutas_precios_produccion')({ apiRoute, query, leerJSON, guardarJSON, DATA_DIR, LISTA_PRECIOS_VENTA, tiposPackaging, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL }));
+// Precios › Producción v2 (recetas, costeo, importar SIGA). costosMP se requiere al usarse (lib/prod2_costos_mp.js).
+{ const p2 = require('./routes/rutas_prod2'); app.use(p2({ costosMP: plus => require('./lib/prod2_costos_mp').costosMP(plus, { query }), plusEnSiga: p2.crearPlusEnSiga({ getPool, sql }), formulaSiga: p2.formulaSigaPorHttp(PORT), nombresSiga: p2.crearNombresSiga({ getPool, sql }), preciosSiga: plus => require('./lib/precios_consultas').crearConsultasPrecios({ query, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL }).preciosSigaPorPlu(plus), vinculosSiga: () => require('./lib/precios_consultas').crearConsultasPrecios({ query, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL }).vinculosPackBulto({}) })); }
 // Precios › Pack / Bulto (Fase 4): config, overrides de % y vínculos manuales. Los filtros de fórmula
 // activa arman el vínculo automático pack/bulto → producto normal (rubro 'Almacen Bultos/Cajas').
 app.use(require('./routes/rutas_precios_pack_bulto')({ apiRoute, query, leerJSON, guardarJSON, DATA_DIR, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL }));

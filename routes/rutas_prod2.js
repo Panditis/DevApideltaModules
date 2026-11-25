@@ -1,0 +1,180 @@
+'use strict';
+// Producción v2 › recetas, costeo e importación de fórmulas SIGA (/api/precios/prod2/...).
+// Acceso: el prefijo /api/precios ya lo cubre el módulo 'precios' (lib/auth) y guardPrecios (server.js).
+// Dependencias inyectadas (server.js / tests): store, costosMP, plusEnSiga, formulaSiga, plusV2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct.
+// Los códigos (rutas_prod2_codigos.js) se montan acá para compartir el store (una sola cola de escritura).
+const express = require('express');
+const { crearStore, ErrorProd2 } = require('../lib/prod2_store');
+const { validarReceta, validarReglasReceta } = require('../lib/prod2_modelo');
+const { costoReceta, plusDeReceta, armarFuentes } = require('../lib/prod2_costeo');
+const crearRutasCodigos = require('./rutas_prod2_codigos');
+const crearRutasFamilias = require('./rutas_prod2_familias');
+const crearRutasGeneral = require('./rutas_prod2_general');
+const { plusProd2 } = require('../lib/prod2_plus');
+
+const BASE = '/api/precios/prod2/recetas';
+// IVA de venta global de la config del esquema (data/costeo.json, solo lectura).
+const ivaDelEsquema = () => require('../lib/precios_config_esquema').configEsquemaDe(require('../lib/prod2_costos_mp').leerCosteoArchivo()).ivaVentaPct;
+const sigaCaido = () => new ErrorProd2('SIGA no responde; no se guardó nada. Reintentá en un rato.', 503);
+
+// PLUs que existen en SIGA (consulta parametrizada). Tira si SIGA no responde.
+function crearPlusEnSiga({ getPool, sql }) {
+  return async function plusEnSiga(plus) {
+    if (!plus.length) return new Set();
+    const req = (await getPool()).request();
+    plus.forEach((p, i) => req.input(`p${i}`, sql.Int, Number(p)));
+    const r = await req.query(`SELECT CAST(IdProducto AS VARCHAR) AS plu FROM Productos WHERE IdProducto IN (${plus.map((_, i) => `@p${i}`).join(',')})`);
+    return new Set(r.recordset.map(x => String(x.plu)));
+  };
+}
+
+// Nombre de producto SIGA por PLU, en lote (consulta parametrizada). Tira si SIGA no responde.
+function crearNombresSiga({ getPool, sql }) {
+  return async function nombresSiga(plus) {
+    if (!plus.length) return new Map();
+    const req = (await getPool()).request();
+    plus.forEach((p, i) => req.input(`p${i}`, sql.Int, Number(p)));
+    const r = await req.query(`SELECT CAST(IdProducto AS VARCHAR) AS plu, NombreProducto AS nombre FROM Productos WHERE IdProducto IN (${plus.map((_, i) => `@p${i}`).join(',')})`);
+    return new Map(r.recordset.map(x => [String(x.plu), x.nombre]));
+  };
+}
+
+// ponytail: reusa GET /api/precios/produccion/formula-siga/:plu por HTTP local (reenvía la cookie de sesión) para no
+// importar nada de la Producción vieja. Respuesta no-ok del endpoint = SIGA caído (503).
+function formulaSigaPorHttp(puerto) {
+  return async function formulaSiga(plu, req) {
+    const r = await fetch(`http://127.0.0.1:${puerto}/api/precios/produccion/formula-siga/${encodeURIComponent(plu)}`, {
+      headers: { cookie: (req && req.headers.cookie) || '' },
+    });
+    if (!r.ok) throw new Error(`formula-siga ${plu}: HTTP ${r.status}`);
+    return r.json();
+  };
+}
+
+// ponytail: de la fórmula SIGA solo pasan como ingredientes (kg) los componentes que no son empaque (tipo 'otro');
+// envases/tapas/etiquetas quedan para los insumos propios, que se cargan a mano.
+const ingredientesDeFormula = f => (f.componentes || [])
+  .filter(c => !c.tipo || c.tipo === 'otro')
+  .map(c => ({ plu: String(c.plu), cantidad: Number(c.cantPorUnidad), unidad: 'kg' }));
+
+function diffIngredientes(actuales, nuevos) {
+  const antes = new Map(actuales.map(i => [String(i.plu), i]));
+  const despues = new Map(nuevos.map(i => [String(i.plu), i]));
+  return {
+    nuevos: nuevos.filter(i => !antes.has(i.plu)),
+    quitados: actuales.filter(i => !despues.has(String(i.plu))),
+    cambiados: nuevos.filter(i => antes.has(i.plu))
+      .map(i => ({ plu: i.plu, antes: antes.get(i.plu), despues: i }))
+      .filter(c => c.antes.cantidad !== c.despues.cantidad || c.antes.unidad !== c.despues.unidad),
+  };
+}
+
+const pluOrigenDe = body => {
+  const p = String((body && body.pluOrigen) ?? '').trim();
+  if (!/^\d+$/.test(p)) throw new ErrorProd2('pluOrigen inválido', 400);
+  return p;
+};
+
+module.exports = function crearRutasProd2(deps = {}) {
+  const { store = crearStore(), costosMP, plusEnSiga, formulaSiga, plusV2 = plusProd2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct = ivaDelEsquema } = deps;
+  const router = express.Router();
+
+  const ruta = fn => async (req, res) => {
+    try { res.json(await fn(req)); } catch (err) {
+      if (err instanceof ErrorProd2) return res.status(err.status).json({ error: err.message });
+      console.error(`[prod2] ${req.method} ${req.originalUrl}:`, err);
+      res.status(500).json({ error: 'Error interno en Producción v2' });
+    }
+  };
+
+  // Al leer, SIGA caído no rompe: nombres null (sin dep, también null).
+  async function nombresDe(plus) {
+    if (!nombresSiga || !plus.length) return new Map();
+    try { return await nombresSiga(plus); }
+    catch (err) { console.error('[prod2] nombres SIGA:', err.message); return new Map(); }
+  }
+
+  async function recetaDe(id) {
+    const receta = (await store.leer()).recetas.find(r => r.id === id);
+    if (!receta) throw new ErrorProd2('Receta inexistente', 404);
+    return receta;
+  }
+
+  // Formato primero (sin SIGA), después existencia en SIGA y reglas v2. SIGA caído → 503 antes de escribir.
+  async function normalizar(entrada) {
+    const previa = validarReceta(entrada);
+    let existentes;
+    try { existentes = await plusEnSiga([...previa.ingredientes, ...previa.insumos].map(i => i.plu)); }
+    catch (err) { console.error('[prod2] validando PLUs en SIGA:', err.message); throw sigaCaido(); }
+    const receta = validarReceta(entrada, { plusValidos: existentes });
+    validarReglasReceta(receta, plusV2());
+    return receta;
+  }
+
+  async function conCosteo(receta) {
+    const plus = plusDeReceta(receta);
+    const [costos, nombres] = await Promise.all([costosMP(plus), nombresDe(plus)]);
+    const costeo = costoReceta(receta, p => (costos.get(p) || {}).costo);
+    return { ...receta, costeo, ...armarFuentes(plus, costos, nombres) };
+  }
+
+  async function formulaDe(plu, req) {
+    let f;
+    try { f = await formulaSiga(plu, req); }
+    catch (err) { console.error('[prod2] formula SIGA:', err.message); throw sigaCaido(); }
+    const copia = ingredientesDeFormula(f);
+    if (!copia.length) throw new ErrorProd2(f.mensaje || 'El PLU no tiene fórmula en SIGA', 400);
+    return { f, copia };
+  }
+
+  router.get(BASE, ruta(async () => (await store.leer()).recetas));
+  router.get(`${BASE}/:id`, ruta(async req => conCosteo(await recetaDe(req.params.id))));
+
+  router.post(BASE, ruta(async req => {
+    const { id, actualizado, ...entrada } = req.body || {};
+    return store.guardar('recetas', await normalizar(entrada));
+  }));
+
+  router.put(`${BASE}/:id`, ruta(async req => {
+    const body = req.body || {};
+    if (!body.actualizado) throw new ErrorProd2('Falta `actualizado` (la versión que editaste)', 400);
+    return store.guardar('recetas', await normalizar({ ...body, id: req.params.id }));
+  }));
+
+  // ponytail: chequeo de códigos y borrado no son atómicos; alcanza con un editor a la vez.
+  // Vínculo código→receta = `dueno: { tipo: 'receta', id }` (modelo definitivo; las variantes lo heredan).
+  router.delete(`${BASE}/:id`, ruta(async req => {
+    const datos = await store.leer();
+    const usan = datos.codigos.filter(c => c.dueno && c.dueno.tipo === 'receta' && c.dueno.id === req.params.id).map(c => c.plu);
+    if (usan.length) throw new ErrorProd2(`La usan los códigos ${usan.join(', ')}; sacalos antes de borrarla`, 409);
+    await store.eliminar('recetas', req.params.id, req.query.actualizado);
+    return { ok: true };
+  }));
+
+  // Diff contra la receta actual (id 'nueva' = contra vacío). No escribe.
+  router.post(`${BASE}/:id/importar-siga`, ruta(async req => {
+    const pluOrigen = pluOrigenDe(req.body);
+    const actuales = req.params.id === 'nueva' ? [] : (await recetaDe(req.params.id)).ingredientes;
+    const { f, copia } = await formulaDe(pluOrigen, req);
+    return { pluOrigen, nombre: f.nombre || null, copia, diff: diffIngredientes(actuales, copia) };
+  }));
+
+  router.post(`${BASE}/:id/aplicar-importacion`, ruta(async req => {
+    const pluOrigen = pluOrigenDe(req.body);
+    if (!req.body.expectedActualizado) throw new ErrorProd2('Falta expectedActualizado', 400);
+    const actual = await recetaDe(req.params.id);
+    const { copia } = await formulaDe(pluOrigen, req);
+    const importacion = { pluOrigen, fecha: new Date().toISOString(), copia };
+    const receta = await normalizar({ ...actual, ingredientes: copia, importacion, actualizado: req.body.expectedActualizado });
+    return store.guardar('recetas', receta);
+  }));
+
+  router.use(crearRutasCodigos({ store, costosMP, plusEnSiga, nombresDe, vinculosSiga, ruta, sigaCaido }));
+  router.use(crearRutasFamilias({ store, costosMP, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }));
+  router.use(crearRutasGeneral({ store, costosMP, nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }));
+  return router;
+};
+module.exports.crearPlusEnSiga = crearPlusEnSiga;
+module.exports.crearNombresSiga = crearNombresSiga;
+module.exports.formulaSigaPorHttp = formulaSigaPorHttp;
+module.exports.diffIngredientes = diffIngredientes;
