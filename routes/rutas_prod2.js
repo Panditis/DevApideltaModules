@@ -22,8 +22,9 @@ function crearPlusEnSiga({ getPool, sql }) {
   return async function plusEnSiga(plus) {
     if (!plus.length) return new Set();
     const req = (await getPool()).request();
-    plus.forEach((p, i) => req.input(`p${i}`, sql.Int, Number(p)));
-    const r = await req.query(`SELECT CAST(IdProducto AS VARCHAR) AS plu FROM Productos WHERE IdProducto IN (${plus.map((_, i) => `@p${i}`).join(',')})`);
+    // Nombres plu0, plu1…: el driver msnodesqlv8 ya declara @p0, @p1… y chocan con 2+ parámetros.
+    plus.forEach((p, i) => req.input(`plu${i}`, sql.VarChar(20), String(p)));
+    const r = await req.query(`SELECT CAST(IdProducto AS VARCHAR) AS plu FROM Productos WHERE IdProducto IN (${plus.map((_, i) => `@plu${i}`).join(',')})`);
     return new Set(r.recordset.map(x => String(x.plu)));
   };
 }
@@ -33,8 +34,8 @@ function crearNombresSiga({ getPool, sql }) {
   return async function nombresSiga(plus) {
     if (!plus.length) return new Map();
     const req = (await getPool()).request();
-    plus.forEach((p, i) => req.input(`p${i}`, sql.Int, Number(p)));
-    const r = await req.query(`SELECT CAST(IdProducto AS VARCHAR) AS plu, NombreProducto AS nombre FROM Productos WHERE IdProducto IN (${plus.map((_, i) => `@p${i}`).join(',')})`);
+    plus.forEach((p, i) => req.input(`plu${i}`, sql.VarChar(20), String(p)));
+    const r = await req.query(`SELECT CAST(IdProducto AS VARCHAR) AS plu, NombreProducto AS nombre FROM Productos WHERE IdProducto IN (${plus.map((_, i) => `@plu${i}`).join(',')})`);
     return new Map(r.recordset.map(x => [String(x.plu), x.nombre]));
   };
 }
