@@ -46,10 +46,8 @@ test('opcionesCosto: No cambiar + cada costo con su precio minorista y Δ%; manu
   assert.deepStrictEqual(opcionesCosto(L.filaPublica(m), 'almacen').map(o => o.valor), ['', 'sistema', 'ultimaCompra', 'manual']);
 });
 
-test('opcionesCosto: Producción = No cambiar / Aumentar; Fraccionado resume el Δ% promedio de las presentaciones', () => {
+test('opcionesCosto: Fraccionado resume el Δ% promedio de las presentaciones', () => {
   const md = L.crearMayoristasDe({ vinculos: [], vigentes: new Map() });
-  const [p] = L.listadoProduccion({ presentaciones: [{ plu: '6319', nombre: 'Mezcla', costoUnidad: 1000 }], vigentes, mayoristasDe: md, costeo: {}, cfg: CFG });
-  assert.deepStrictEqual(opcionesCosto(L.filaPublica(p), 'produccion').map(o => [o.valor, o.texto, o.costo]), [['', 'No cambiar', null], ['sistema', 'Aumentar', 1000]]);
   const [g] = L.listadoFraccionado({
     grupos: [{ plu: '100', nombre: 'Almendras', presentaciones: [{ plu: '101', nombre: 'Almendras 500G' }, { plu: '102', nombre: 'Almendras 1Kg' }] }],
     costos: new Map([['100', { costoSistema: 1000 }]]), vigentes: new Map([['101', 1950], ['102', 1500]]), mayoristasDe: md, costeo: {}, cfg: CFG,
@@ -75,18 +73,12 @@ test('opcionesSelect: texto compacto con precio y Δ% (mismos números que el mo
   assert.strictEqual(conManual[3].disabled, false);
 });
 
-test('opcionesSelect: la decisión guardada sin precio sigue seleccionable (con el motivo); Producción dice "Aumentar"', () => {
+test('opcionesSelect: la decisión guardada sin precio sigue seleccionable (con el motivo)', () => {
   const md = L.crearMayoristasDe({ vinculos: [], vigentes });
   const [f] = L.listadoReventa({ universo: [{ plu: '1', nombre: 'Arroz', costoSistema: 1000 }], vigentes, mayoristasDe: md, costeo: {}, cfg: CFG });
   const guardada = { ...L.filaPublica(f), decision: { fuente: 'ultimaCompra' } }; // la última compra ya no existe
   const uc = opcionesSelect(guardada, 'almacen')[2];
   assert.deepStrictEqual([uc.texto, uc.disabled], ['Última compra · Sin compras registradas', false]);
-  const [p, sin] = L.listadoProduccion({ presentaciones: [{ plu: '6319', nombre: 'Mezcla', costoUnidad: 1000 }, { plu: '6320', nombre: 'Sin costo', costoUnidad: 0 }],
-    vigentes: new Map([['6319', 1500]]), mayoristasDe: md, costeo: {}, cfg: CFG });
-  const aum = opcionesSelect(L.filaPublica(p), 'produccion');
-  assert.deepStrictEqual(aum.map(o => o.valor), ['', 'sistema']);
-  assert.match(aum[1].texto, /^Aumentar · \$ [\d.]+ \([+-]?\d+\.\d%\)$/);
-  assert.deepStrictEqual(opcionesSelect(L.filaPublica(sin), 'produccion').map(o => [o.texto, o.disabled]), [['No cambiar', false], ['Aumentar · La receta no tiene costo', true]]);
 });
 
 test('opcionesSelect Fraccionado: el Δ% es el promedio de las presentaciones ("prom."); sin vigentes no hay Δ%', () => {
@@ -116,15 +108,12 @@ test('opcionesCosto: motivo de la opción sin precio (sin costo / márgenes sin 
   assert.strictEqual(errorMotor(pubSinM), 'margen');
   const sis = opcionesCosto(pubSinM, 'almacen')[1];
   assert.deepStrictEqual([sis.disponible, sis.motivo], [false, 'Faltan configurar los márgenes']);
-  const [p] = L.listadoProduccion({ presentaciones: [{ plu: '6319', nombre: 'Mezcla', costoUnidad: 0 }], vigentes, mayoristasDe: md, costeo: {}, cfg: CFG });
-  assert.strictEqual(opcionesCosto(L.filaPublica(p), 'produccion')[1].motivo, 'La receta no tiene costo');
 });
 
-test('estadoDecision: sin decisión no se exporta; con decisión dice con qué costo (Producción: aumento)', () => {
+test('estadoDecision: sin decisión no se exporta; con decisión dice con qué costo', () => {
   assert.deepStrictEqual(estadoDecision({ decision: null }, 'almacen'), { exporta: false, texto: 'Sin cambios · no se exporta' });
   assert.strictEqual(estadoDecision({ decision: { fuente: 'ultimaCompra' } }, 'almacen').texto, 'Se exporta con última compra');
   assert.strictEqual(estadoDecision({ decision: { fuente: 'manual' } }, 'fraccionado').texto, 'Se exporta con costo manual');
-  assert.strictEqual(estadoDecision({ decision: { fuente: 'sistema' } }, 'produccion').texto, 'Se exporta con aumento');
 });
 
 test('conceptosCosto: líneas de Producción en mercadería / insumos / mano de obra; subtotal null si falta un costo', () => {
@@ -283,7 +272,6 @@ test('opcionesCosto: "Precio fijo" es la quinta card (sólo Reventa): siempre en
   const p = opcionesCosto(filaConPrecio({ minorista: 3999 }), 'almacen').at(-1);
   assert.deepStrictEqual([p.valor, p.texto, p.precio, p.deltaPct, p.estado, p.disponible, p.motivo], ['precio', 'Precio fijo', 3999, 122.2, 'subir', true, null]);
   const con = filaConPrecio({ minorista: 3999 });
-  assert.deepStrictEqual(opcionesCosto(con, 'produccion', { precioSiempre: true }).map(o => o.valor), ['', 'sistema']); // Producción nunca
   // Fraccionado: el precio fijo es de las presentaciones (no de la fila del granel): en el modal siempre, en el select sólo si alguna lo tiene
   assert.ok(opcionesCosto(con, 'fraccionado', { precioSiempre: true }).some(o => o.valor === 'precio'));
   assert.ok(!opcionesCosto(con, 'fraccionado').some(o => o.valor === 'precio'));

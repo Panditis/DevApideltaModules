@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const C = require('../lib/precios_config_esquema');
 
-const TODOS = { almacen: true, fraccionado: true, produccion: true };
+const TODOS = { almacen: true, fraccionado: true };
 const TABLA = { minPct: 30, maxPct: 60, escalones: 4, rango: { desde: 100, hasta: 10000 } };
 
 test('configEsquemaDe: defaults para lo escalar; sin margenes → migrado false', () => {
@@ -25,7 +25,7 @@ test('validarCostos: gastos y extras con tildes, sin listas; ids por slug', () =
     extrasMinorista: [{ id: 'ingresos-brutos', concepto: 'Ingresos Brutos', pct: 5, tipos: TODOS }],
   });
   assert.strictEqual(r.modoGastos, 'precio');
-  assert.deepStrictEqual(r.gastosVenta, [{ id: 'flete', concepto: 'Flete', pct: 1, tipos: { almacen: true, fraccionado: true, produccion: false } }]);
+  assert.deepStrictEqual(r.gastosVenta, [{ id: 'flete', concepto: 'Flete', pct: 1, tipos: { almacen: true, fraccionado: true } }]);
   assert.deepStrictEqual(r.extrasMinorista, [{ id: 'ingresos-brutos', concepto: 'Ingresos Brutos', pct: 5, tipos: TODOS }]);
 });
 
@@ -186,7 +186,7 @@ test('limpiarCosteo: saca las claves muertas, los descuentos pack/bulto y listas
 });
 
 // ── Configuración por tipo (spec 2026-10-21-precios-fraccionado-costeo-design §2) ──
-const SOLO_FRACC = { almacen: false, fraccionado: true, produccion: false };
+const SOLO_FRACC = { almacen: false, fraccionado: true };
 const RAIZ = { ivaVentaPct: 21, toleranciaPct: 3, modoGastos: 'costo', costoHora: 8000,
   gastosVenta: [{ id: 'op', concepto: 'Op', pct: 7, tipos: TODOS }], extrasMinorista: [],
   margenes: { minorista: TABLA, pack: TABLA, bulto: TABLA }, redondeo: { minorista: 10 } };

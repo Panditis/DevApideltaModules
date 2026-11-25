@@ -3,7 +3,7 @@
 // del server). Lee/guarda /api/precios/config/esquema (sólo con el permiso precios-config). Globales: esc, fmtMoney,
 // numOrNull (precios_comun.js), campoU, marcarSucio, limpiarSucio (precios_config.js).
 const API_ESQ = '/api/precios/config/esquema';
-const TIPOS_ESQ = { almacen: 'Reventa', fraccionado: 'Fraccionado', produccion: 'Producción' };
+const TIPOS_ESQ = { almacen: 'Reventa', fraccionado: 'Fraccionado' };
 const TIPOS_K = Object.keys(TIPOS_ESQ);
 const REDONDEOS_ESQ = { minorista: 'Minorista', packNeto: 'Pack sin IVA', packIva: 'Pack con IVA', bultoNeto: 'Bulto sin IVA', bultoIva: 'Bulto con IVA' };
 let cfgEsq = null; // última config leída
@@ -56,8 +56,8 @@ async function guardarBloqueEsq(bloque, url, body, recargar) {
 // Fraccionado no tiene tildes (su tabla es sólo suya); Reventa muestra Reventa y Producción, y también Fraccionado mientras
 // no se migre (hasta entonces Fraccionado usa estas tablas). Las columnas ocultas quedan en el DOM (class hidden) para que
 // leerItemsEsq guarde su valor tal cual.
-const tiposVisiblesEsq = cfg => (esFraccCfg() ? [] : cfg.fraccionadoMigrado ? ['almacen', 'produccion'] : TIPOS_K);
-const tildesNuevoEsq = () => (esFraccCfg() ? { almacen: false, fraccionado: true, produccion: false } : { almacen: true, fraccionado: true, produccion: true });
+const tiposVisiblesEsq = cfg => (esFraccCfg() ? [] : cfg.fraccionadoMigrado ? ['almacen'] : TIPOS_K);
+const tildesNuevoEsq = () => (esFraccCfg() ? { almacen: false, fraccionado: true } : { almacen: true, fraccionado: true });
 const ocultaSi = (vis, t) => (vis.includes(t) ? '' : ' hidden');
 
 function htmlFilaItemEsq(it = {}, vis = TIPOS_K) {

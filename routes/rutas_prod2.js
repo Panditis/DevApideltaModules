@@ -41,15 +41,33 @@ function crearNombresSiga({ getPool, sql }) {
   };
 }
 
-// ponytail: reusa GET /api/precios/produccion/formula-siga/:plu por HTTP local (reenvía la cookie de sesión) para no
-// importar nada de la Producción vieja. Respuesta no-ok del endpoint = SIGA caído (503).
-function formulaSigaPorHttp(puerto) {
-  return async function formulaSiga(plu, req) {
-    const r = await fetch(`http://127.0.0.1:${puerto}/api/precios/produccion/formula-siga/${encodeURIComponent(plu)}`, {
-      headers: { cookie: (req && req.headers.cookie) || '' },
-    });
-    if (!r.ok) throw new Error(`formula-siga ${plu}: HTTP ${r.status}`);
-    return r.json();
+// Fórmula activa de un PLU en SIGA (ProductosComponentes, mismos filtros que /api/bom/producto/:plu), consulta
+// parametrizada. → { plu, nombre, componentes: [{ plu, nombre, cantPorUnidad, tipo }], mensaje }. tipo = envase | tapa |
+// etiqueta | precinto | otro (tiposPackaging por nombre/rubro). Tira si SIGA no responde. (Antes: HTTP a la Producción v1.)
+function tipoDeComponente(nombre, rubro, tiposPackaging) {
+  const t = tiposPackaging(nombre, rubro) || {};
+  if (t.esTapa) return 'tapa';
+  if (t.esEnvase) return 'envase';
+  if (/etiq/i.test(nombre || '')) return 'etiqueta';
+  if (/precint/i.test(nombre || '')) return 'precinto';
+  return 'otro';
+}
+function crearFormulaSiga({ getPool, sql, tiposPackaging, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL }) {
+  return async function formulaSiga(plu) {
+    const pedido = async () => { const r = (await getPool()).request(); r.input('plu', sql.VarChar(20), String(plu)); return r; };
+    const prod = (await (await pedido()).query('SELECT TOP 1 NombreProducto AS nombre FROM Productos WHERE IdProducto = @plu')).recordset[0];
+    const rows = (await (await pedido()).query(`
+      SELECT CAST(pc.IdProductoComponente AS VARCHAR) AS plu, p.NombreProducto AS nombre,
+             pc.Cantidad AS cantPorUnidad, COALESCE(r.NombreRubro, '') AS rubro
+      FROM ProductosComponentes pc
+      INNER JOIN Productos p ON p.IdProducto = pc.IdProductoComponente
+      LEFT JOIN Rubros r ON r.IdRubro = p.IdRubro
+      WHERE pc.IdProducto = @plu AND ${FORMULA_ACTIVA_SQL} AND ${SIN_FORMULA_GENERICO_SQL}
+      ORDER BY p.NombreProducto`)).recordset;
+    const componentes = rows.map(r => ({ plu: String(r.plu), nombre: r.nombre, cantPorUnidad: Number(r.cantPorUnidad),
+      tipo: tipoDeComponente(r.nombre, r.rubro, tiposPackaging) }));
+    const mensaje = componentes.length ? null : prod ? 'Este producto no tiene fórmula cargada en SIGA.' : 'El PLU no existe en SIGA (o no tiene fórmula).';
+    return { plu: String(plu), nombre: prod ? prod.nombre : null, componentes, mensaje };
   };
 }
 
@@ -182,5 +200,5 @@ module.exports = function crearRutasProd2(deps = {}) {
 };
 module.exports.crearPlusEnSiga = crearPlusEnSiga;
 module.exports.crearNombresSiga = crearNombresSiga;
-module.exports.formulaSigaPorHttp = formulaSigaPorHttp;
+module.exports.crearFormulaSiga = crearFormulaSiga;
 module.exports.diffIngredientes = diffIngredientes;

@@ -175,6 +175,116 @@ function montarOrden(thead, orden, onCambio) {
 const pedirJson = (method, url, body) => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
   .then(r => r.json()).then(j => { if (j && j.error) throw new Error(j.error); return j; });
 
+const CAMPO_CLS_BS = 'px-2 py-1 rounded-lg border border-borde bg-white text-sm focus:outline-none focus:border-verde focus:ring-2 focus:ring-verde/20';
+const BTN_PRIM_BS = 'px-3 py-1.5 rounded-lg bg-verde text-white text-sm font-semibold hover:bg-verdeHover disabled:opacity-40';
+const fmtNum = n => (n == null ? '—' : new Intl.NumberFormat('es-AR', { maximumFractionDigits: 3 }).format(n));
+function getJson(url) { return fetch(url).then(r => r.json()).then(j => { if (j && j.error) throw new Error(j.error); return j; }); }
+
+// ── Buscador SIGA (GET /api/siga/buscar, el mismo de Planificación) ─────────────
+// Lista flotante `fixed` (los acordeones tienen overflow:hidden); se cierra al scrollear.
+const BUSCAR_DEBOUNCE_MS = 250;
+function htmlBuscadorSiga(id, placeholder) {
+  return `<input type="search" id="${id}" placeholder="${esc(placeholder)}" autocomplete="off" aria-expanded="false"
+      aria-controls="${id}-lista" class="${CAMPO_CLS_BS} w-full sm:w-80">
+    <div id="${id}-lista" role="listbox" class="bs-lista hidden fixed z-[60] bg-card border border-borde rounded-xl shadow-fluent overflow-y-auto" style="max-height:280px"></div>`;
+}
+// multiple: un checkbox por resultado (seleccion = Map plu → nombre, sobrevive a otras búsquedas), "Seleccionar todos los
+// visibles", contador y "Agregar N". deshabilitado(plu) → motivo ("ya está en …") o null: se muestra sin poder elegirlo.
+function htmlResultadosSiga(rows, { multiple = false, seleccion = new Map(), deshabilitado = () => null } = {}) {
+  const cab = multiple ? htmlCabMultiSiga(seleccion.size) : '';
+  if (!rows.length) return cab + '<div class="px-3 py-3 text-sm text-gris">Sin resultados</div>';
+  if (!multiple) {
+    return rows.map(r => `<button type="button" role="option" data-plu="${esc(r.plu)}" data-nombre="${esc(r.producto)}"
+      class="block w-full text-left px-3 py-1.5 text-sm hover:bg-verde/10 focus:bg-verde/10 focus:outline-none">
+      <b class="tabular-nums">${esc(r.plu)}</b> · ${esc(r.producto)} <span class="text-xs text-gris">${esc(r.rubro)}</span></button>`).join('');
+  }
+  return cab + rows.map(r => {
+    const motivo = deshabilitado(String(r.plu));
+    return `<label class="flex items-start gap-2 px-3 py-1.5 text-sm ${motivo ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-verde/10'}">
+      <input type="checkbox" class="mt-0.5 accent-verde" data-plu="${esc(r.plu)}" data-nombre="${esc(r.producto)}"${seleccion.has(String(r.plu)) && !motivo ? ' checked' : ''}${motivo ? ' disabled' : ''}>
+      <span><b class="tabular-nums">${esc(r.plu)}</b> · ${esc(r.producto)} <span class="text-xs text-gris">${esc(r.rubro)}</span>${motivo ? ` <span class="text-xs text-warn">${esc(motivo)}</span>` : ''}</span></label>`;
+  }).join('');
+}
+const htmlCabMultiSiga = n => `<div class="sticky top-0 z-10 flex items-center gap-2 px-3 py-2 bg-card border-b border-borde">
+    <button type="button" class="bs-todos text-xs text-verde underline underline-offset-2">Seleccionar todos los visibles</button>
+    <span class="bs-conteo ml-auto text-xs text-gris">${n} seleccionado${n === 1 ? '' : 's'}</span>
+    <button type="button" class="bs-agregar ${BTN_PRIM_BS} !py-1 text-xs"${n ? '' : ' disabled'}>Agregar ${n}</button></div>`;
+// opciones.multiple: onElegir recibe [{ plu, nombre }] al tocar "Agregar N" (sin multiple, { plu, nombre } al elegir uno).
+function conectarBuscadorSiga(id, onElegir, { multiple = false, deshabilitado = () => null } = {}) {
+  const input = document.getElementById(id), lista = document.getElementById(id + '-lista');
+  let timer = null, seq = 0, filas = [];
+  const seleccion = new Map(); // ponytail: estado de UI del buscador abierto, se muta en el lugar
+  const pintarResultados = () => mostrar(htmlResultadosSiga(filas, { multiple, seleccion, deshabilitado }));
+  const mostrar = html => {
+    const r = input.getBoundingClientRect();
+    lista.innerHTML = html;
+    lista.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 368)) + 'px';
+    lista.style.top = (r.bottom + 4) + 'px';
+    lista.style.width = Math.min(360, window.innerWidth - 16) + 'px';
+    lista.classList.remove('hidden'); input.setAttribute('aria-expanded', 'true');
+  };
+  const cerrar = () => { lista.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { cerrar(); return; }
+    timer = setTimeout(async () => {
+      const n = ++seq;
+      mostrar('<div class="px-3 py-3 text-sm text-gris"><span class="spin"></span> Buscando…</div>');
+      try {
+        const rows = await getJson('/api/siga/buscar?q=' + encodeURIComponent(q));
+        if (n === seq) { filas = rows; pintarResultados(); }
+      } catch (e) { if (n === seq) mostrar(`<div class="px-3 py-3 text-sm text-crit">${esc(e.message)}</div>`); }
+    }, BUSCAR_DEBOUNCE_MS);
+  });
+  // Contador y botón de la cabecera sin repintar la lista (no pierde el scroll).
+  const actualizarCab = () => {
+    const n = seleccion.size;
+    lista.querySelector('.bs-conteo').textContent = `${n} seleccionado${n === 1 ? '' : 's'}`;
+    const b = lista.querySelector('.bs-agregar');
+    b.textContent = `Agregar ${n}`; b.disabled = !n;
+  };
+  lista.addEventListener('click', e => {
+    if (multiple) {
+      if (e.target.closest('.bs-todos')) {
+        lista.querySelectorAll('input[data-plu]:not(:disabled)').forEach(c => { c.checked = true; seleccion.set(c.dataset.plu, c.dataset.nombre); });
+        actualizarCab();
+      } else if (e.target.closest('.bs-agregar') && seleccion.size) {
+        const elegidos = [...seleccion].map(([plu, nombre]) => ({ plu, nombre }));
+        seleccion.clear(); cerrar(); input.value = '';
+        onElegir(elegidos);
+      }
+      return;
+    }
+    const b = e.target.closest('[data-plu]');
+    if (!b) return;
+    cerrar(); input.value = '';
+    onElegir({ plu: b.dataset.plu, nombre: b.dataset.nombre });
+  });
+  lista.addEventListener('change', e => {
+    const c = e.target.closest('input[data-plu]');
+    if (!multiple || !c) return;
+    if (c.checked) seleccion.set(c.dataset.plu, c.dataset.nombre); else seleccion.delete(c.dataset.plu);
+    actualizarCab();
+  });
+  // Flechas entre los resultados elegibles (botones, o checkboxes en multiple).
+  const items = () => [...lista.querySelectorAll('[data-plu]:not(:disabled)')];
+  input.addEventListener('keydown', e => {
+    // Con la lista abierta, Escape sólo la cierra (preventDefault: no cierra el diálogo que la contiene).
+    if (e.key === 'Escape' && !lista.classList.contains('hidden')) { cerrar(); e.stopPropagation(); e.preventDefault(); }
+    const primero = items()[0];
+    if (e.key === 'ArrowDown' && primero) { e.preventDefault(); primero.focus(); }
+  });
+  lista.addEventListener('keydown', e => {
+    const b = e.target.closest('[data-plu]');
+    if (!b) return;
+    const todos = items(), i = todos.indexOf(b);
+    const sig = e.key === 'ArrowDown' ? todos[i + 1] : e.key === 'ArrowUp' ? todos[i - 1] : null;
+    if (sig) { e.preventDefault(); sig.focus(); }
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cerrar(); input.focus(); }
+  });
+}
+
 if (typeof module === 'object' && module.exports) {
   module.exports = { esc, fmtMoney, fmtPrecio, fmtPct, claseDelta, ordenarFilas, siguienteOrden, ordenarCon, rango, fmtFechaPrecio, esPrecioViejo, rangoFechas, fechaMasAntigua, DIAS_PRECIO_VIEJO };
 }

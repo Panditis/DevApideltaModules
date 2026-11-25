@@ -141,31 +141,9 @@ test('listadoFraccionado: ingresoHoy es del granel (su compra cargada hoy); "Sin
   assert.strictEqual(L.filaPublica(filas[0]).ingresoHoy, true);
 });
 
-test('listadoProduccion: sólo PLUs SIGA, costo por unidad de la receta como fuente sistema, ordenado por nombre', () => {
-  const md = L.crearMayoristasDe({ vinculos: [], vigentes: new Map() });
-  const filas = L.listadoProduccion({ presentaciones: [
-    { productoId: 'p-granola', plu: '6319', nombre: 'Granola 500G', costoUnidad: 1000, aRevisar: [{ plu: '300', nombre: 'Harina', antes: 400, ahora: 440 }] },
-    { productoId: 'p-granola', plu: 'n-nueva', nombre: 'Nueva', costoUnidad: 900 },
-    { productoId: 'p-x', plu: '7000', nombre: 'Alfajor', costoUnidad: null },
-  ], vigentes: new Map([['6319', 1800]]), mayoristasDe: md, costeo: { decisiones: { 6319: { fuente: 'sistema' } } }, cfg: CFG });
-  assert.deepStrictEqual(filas.map(f => [f.plu, f.productoId, f.costoSistema, f.sugeridos.sistema ? f.sugeridos.sistema.minorista.precio : null, !!f.decision]),
-    [['7000', 'p-x', null, null, false], ['6319', 'p-granola', 1000, 1800, true]]);
-  assert.deepStrictEqual(filas.find(f => f.plu === '6319').aRevisar, [{ plu: '300', nombre: 'Harina', antes: 400, ahora: 440 }]);
-  assert.strictEqual(filas.find(f => f.plu === '7000').aRevisar, null);
-});
 
-test('listadoProduccion: el margen especial del producto (margenExtra) sube el precio de todos los canales de la presentación', () => {
-  const md = L.crearMayoristasDe({ vinculos: [{ plu: '50', nombre: 'Granola Bulto', basePlu: '6319', cantidad: 6, tipo: 'bulto' }], vigentes: new Map() });
-  const fila = extra => L.listadoProduccion({ presentaciones: [{ productoId: 'p-g', plu: '6319', nombre: 'G', costoUnidad: 1000, margenExtra: extra }],
-    vigentes: new Map(), mayoristasDe: md, costeo: {}, cfg: CFG })[0].sugeridos.sistema;
-  const sin = fila(null), con = fila({ minorista: 10, bulto: 20 });
-  assert.deepStrictEqual([sin.desglose.minorista.margenPct, con.desglose.minorista.margenPct, con.desglose.minorista.margenEspecialPct], [30, 40, 10]);
-  assert.deepStrictEqual([sin.desglose.porVinculo['50'].margenPct, con.desglose.porVinculo['50'].margenPct], [30, 50]);
-  assert.ok(con.minorista.precio > sin.minorista.precio);
-  assert.ok(con.mayoristas[0].conIva > sin.mayoristas[0].conIva);
-});
 
-test('margenProducto: suma puntos al canal en Reventa (por PLU), Fraccionado (el del granel, a todas sus presentaciones) y Producción (encima del especial)', () => {
+test('margenProducto: suma puntos al canal en Reventa (por PLU), Fraccionado (el del granel, a todas sus presentaciones)', () => {
   const md = L.crearMayoristasDe({ vinculos: VINCULOS, vigentes: VIGENTES });
   const reventa = costeo => L.listadoReventa({ universo: [{ plu: '1', nombre: 'Arroz', costoSistema: 1000 }], vigentes: VIGENTES, mayoristasDe: md, costeo, cfg: CFG })[0];
   const sin = reventa({}), con = reventa({ margenProducto: { 1: { minorista: 10, bulto: -5 } } });
@@ -193,45 +171,9 @@ test('margenProducto: suma puntos al canal en Reventa (por PLU), Fraccionado (el
   const d500 = fijoSinKilo.presentaciones[0].sugeridos.sistema.desglose.minorista;
   assert.deepStrictEqual([d500.margenProductoPct, d500.margenPct], [55, 55 + (d500.ajusteVsKiloPct || 0)]);
   assert.strictEqual(pct(fijo, 0), d500.margenPct);
-
-  const prod = costeo => L.listadoProduccion({ presentaciones: [{ productoId: 'p', plu: '6319', nombre: 'G', costoUnidad: 1000, margenExtra: { minorista: 5 } }],
-    vigentes: new Map(), mayoristasDe: md, costeo, cfg: CFG })[0].sugeridos.sistema.desglose.minorista;
-  const m = prod({ margenProducto: { 6319: { minorista: 10 } } });
-  assert.deepStrictEqual([prod({}).margenPct, m.margenPct, m.margenEspecialPct, m.margenProductoPct], [35, 45, 5, 10]);
 });
 
-test('listadoProduccion: tipoProduccion (receta por defecto | envasado) y el costeo del envasado sólo con desglose', () => {
-  const md = L.crearMayoristasDe({ vinculos: [], vigentes: new Map() });
-  const lineas = [{ plu: '7067', nombre: 'Miel granel', cantidad: 0.5, costoUnit: 2800, importe: 1400, rol: 'granel' },
-    { plu: '6334', nombre: 'Envase', cantidad: 1, costoUnit: 180, importe: 180, rol: 'empaque' }];
-  const filas = L.listadoProduccion({ presentaciones: [
-    { productoId: 'p-g', plu: '6319', nombre: 'Granola', costoUnidad: 1000 },
-    { productoId: 'p-m', plu: '9001', nombre: 'Miel 500', costoUnidad: 1580, tipoProduccion: 'envasado', componentesCosto: lineas, familia: 'Miel', variedad: 'Pradera' },
-  ], vigentes: new Map(), mayoristasDe: md, costeo: {}, cfg: CFG });
-  assert.deepStrictEqual(filas.map(f => [f.plu, f.tipoProduccion, f.familia, f.variedad]), [['6319', 'receta', undefined, null], ['9001', 'envasado', 'Miel', 'Pradera']]);
-  assert.strictEqual(L.filaPublica(filas[1]).variedadDe, undefined); // envasado no lleva variedadDe
-  assert.deepStrictEqual([L.filaPublica(filas[1]).familia, L.filaPublica(filas[1]).variedad], ['Miel', 'Pradera']); // agrupan el listado: van sin permiso
-  assert.strictEqual(filas[0].componentesCosto, undefined);
-  assert.deepStrictEqual(filas[1].componentesCosto, lineas);
-  assert.strictEqual(L.filaPublica(filas[1]).componentesCosto, undefined); // estructura de costos: sólo con precios-config
-  assert.strictEqual(L.filaPublica(filas[1]).tipoProduccion, 'envasado');
-  assert.deepStrictEqual(L.filaPublica(filas[1], true).componentesCosto, lineas);
-});
 
-test('listadoProduccion: productoNombre, recetaId, variedad y variedadDe viajan públicos (variedad con base, base, sin receta)', () => {
-  const producto = { nombre: 'Granola', recetas: { b: { nombre: 'Clásica' }, v: { nombre: 'Con miel', varianteDe: 'b' } },
-    presentaciones: { 1: { recetaId: 'v' }, 2: { recetaId: 'b' }, 3: {} } };
-  assert.deepStrictEqual(L.variedadDeReceta(producto, '1'), { recetaId: 'v', variedad: 'Con miel', variedadDe: 'Clásica' });
-  assert.deepStrictEqual(L.variedadDeReceta(producto, '2'), { recetaId: 'b', variedad: 'Clásica', variedadDe: null });
-  assert.deepStrictEqual(L.variedadDeReceta(producto, '3'), { recetaId: null, variedad: null, variedadDe: null });
-  const md = L.crearMayoristasDe({ vinculos: [], vigentes: new Map() });
-  const filas = L.listadoProduccion({ presentaciones: [
-    { productoId: 'p', plu: '6319', nombre: 'A', costoUnidad: 1, productoNombre: 'Granola', ...L.variedadDeReceta(producto, '1') },
-    { productoId: 'm', plu: '9001', nombre: 'B', costoUnidad: 1, productoNombre: 'Pradera', tipoProduccion: 'envasado', familia: 'Miel', variedad: 'Pradera' },
-  ], vigentes: new Map(), mayoristasDe: md, costeo: {}, cfg: CFG }).map(f => L.filaPublica(f));
-  assert.deepStrictEqual(filas.map(f => [f.productoNombre, f.recetaId, f.variedad, f.variedadDe, f.familia]),
-    [['Granola', 'v', 'Con miel', 'Clásica', undefined], ['Pradera', undefined, 'Pradera', undefined, 'Miel']]);
-});
 
 // ── Decisión y export ────────────────────────────────────────────────────────
 
@@ -257,16 +199,13 @@ test('validarDecisionContraFilas: sólo filas decidibles y fuentes con sugerido;
       { plu: '100', sugeridos: sug('sistema'), presentaciones: [{ plu: '101', sugeridos: sug('sistema') }] },
       { plu: null, sugeridos: {}, presentaciones: [{ plu: '102', sugeridos: {} }] }, // "Sin granel asignado"
     ],
-    produccion: [{ plu: '6319', sugeridos: sug('sistema') }],
   };
   const v = (plu, fuente) => L.validarDecisionContraFilas(filas, plu, fuente);
   assert.strictEqual(v('1', 'ultimaCompra'), null);
   assert.strictEqual(v('100', 'sistema'), null); // granel de Fraccionado
-  assert.strictEqual(v('6319', 'sistema'), null);
   assert.match(v('999', 'sistema'), /no está en ningún listado/);
   assert.match(v('101', 'sistema'), /presentación de Fraccionado.*granel \(PLU 100\)/);
   assert.match(v('102', 'sistema'), /presentación de Fraccionado/); // grupo sin granel: nadie la decide
-  assert.match(v('6319', 'ultimaCompra'), /no tiene precio sugerido con la fuente ultimaCompra \(disponibles: sistema\)/);
   assert.match(v('1', 'manual'), /disponibles: sistema, ultimaCompra/);
   assert.strictEqual(v('999', null), null);
   assert.strictEqual(v('101', null), null);
@@ -297,7 +236,7 @@ test('itemsDecididos + listasExport: una lista por canal; Fraccionado alcanza a 
     costos: new Map([['100', { costoSistema: 1000 }]]), vigentes: new Map(), mayoristasDe: L.crearMayoristasDe({ vinculos: [], vigentes: new Map() }),
     costeo: { decisiones: { 100: { fuente: 'sistema' } } }, cfg: CFG,
   });
-  const { items, omitidos } = L.itemsDecididos({ almacen, fraccionado, produccion: [] });
+  const { items, omitidos } = L.itemsDecididos({ almacen, fraccionado });
   assert.strictEqual(omitidos, 1); // Sal: decidida con última compra, que no tiene
   const listas = L.listasExport(items);
   const enc = ['Codigo', 'Nombre', 'Costo', 'Venta'];
@@ -375,16 +314,6 @@ test('listasExport: el Costo es el que se ve en pantalla (sin costos extra), aun
   assert.deepStrictEqual(listas.minorista.slice(1).map(f => f[2]), [1000, 1000, 1000]); // + fila del granel
 });
 
-test('listasExport Producción (Aumentar): Costo = costo de la receta/envasado por unidad', () => {
-  const produccion = L.listadoProduccion({
-    presentaciones: [{ productoId: 'p', plu: '6319', nombre: 'Mezcla 1kg', costoUnidad: 400 }],
-    vigentes: new Map(), mayoristasDe: L.crearMayoristasDe({ vinculos: [], vigentes: new Map() }),
-    costeo: { decisiones: { 6319: { fuente: 'sistema' } } }, cfg: CFG,
-  });
-  const fila = L.listasExport(L.itemsDecididos({ produccion }).items).minorista[1];
-  assert.deepStrictEqual(fila.slice(0, 3), [6319, 'Mezcla 1kg', 400]); // costo por unidad, sin IVA
-  assert.strictEqual(fila[3], produccion[0].sugeridos.sistema.minorista.precio);
-});
 
 test('listasExport: Codigo (PLU) numérico en todas las listas; un código no numérico queda como texto', () => {
   const items = [
@@ -570,7 +499,7 @@ test('validarFilasPlanilla: código numérico (número o texto), costo/precio n�
   assert.match(L.validarFilasPlanilla([null]).error, /Fila 1/);
 });
 
-test('cruzarPlanilla: marca por fuente (también sin clasificar), sin coincidencia con sus costos/sugeridos, no encontrados y Producción', () => {
+test('cruzarPlanilla: marca por fuente (también sin clasificar), sin coincidencia con sus costos/sugeridos, y no encontrados', () => {
   const almacen = [
     filaPlanilla({ sistema: 1800, ultimaCompra: 2750 }),
     { ...filaPlanilla({ sistema: 900, ultimaCompra: 950 }, { costoSistema: 500, costoUltimaCompra: 520 }), plu: '2', nombre: 'Yerba', tipoProveedor: null },
@@ -580,14 +509,14 @@ test('cruzarPlanilla: marca por fuente (también sin clasificar), sin coincidenc
     { codigo: '1', nombre: 'x', costo: 1000, precio: 1800 }, { codigo: '1', nombre: 'x', costo: 1500, precio: 2750 }, // repetido: vale la última
     { codigo: '2', nombre: 'Yerba', costo: 520, precio: 950 }, { codigo: '3', nombre: 'F', costo: 1, precio: 1 },
     { codigo: '9', nombre: 'Nuevo', costo: 1, precio: 2 }, { codigo: '6319', nombre: 'Pepas', costo: 1, precio: 2 },
-  ], new Set(['6319']));
+  ]);
   assert.deepStrictEqual(r.decisiones.map(d => [d.plu, d.fuente, d.fila.nombre]), [['1', 'ultimaCompra', 'Arroz'], ['2', 'ultimaCompra', 'Yerba']]);
   assert.deepStrictEqual(r.marcados, { sistema: 0, ultimaCompra: 2, manual: 0 });
   assert.deepStrictEqual([r.sinClasificar, r.total], [1, 6]);
   assert.deepStrictEqual(r.sinCoincidencia, [{ codigo: '3', nombre: 'Fideos', costo: 1, precio: 1, costoSistema: 400, costoUltimaCompra: null,
     sugeridoSistema: 700, sugeridoUltimaCompra: null, motivo: 'Ningún costo ni precio coincide · Sin clasificar (no aparece en el listado)' }]);
   assert.deepStrictEqual(r.noEncontrados.map(n => [n.codigo, n.nombre, n.motivo]),
-    [['9', 'Nuevo', 'Código no encontrado en Reventa'], ['6319', 'Pepas', 'Es de Producción (se decide en Producción)']]);
+    [['9', 'Nuevo', 'Código no encontrado en Reventa'], ['6319', 'Pepas', 'Código no encontrado en Reventa']]);
 });
 
 const FCx = require('../lib/precios_fraccionado_costo');
@@ -825,13 +754,10 @@ test('validarDecision: "precio" pasa (lo valida contra las filas); las demás fu
   assert.strictEqual(L.validarDecision('5', 'sistema', {}), null);
 });
 
-test('validarDecisionContraFilas: "precio" sólo en una fila de Reventa con sugeridos.precio (Producción y Fraccionado nunca lo tienen)', () => {
+test('validarDecisionContraFilas: "precio" sólo en una fila de Reventa con sugeridos.precio (Fraccionado nunca lo tiene)', () => {
   assert.strictEqual(L.validarDecisionContraFilas({ almacen: [arroz({}, conPrecio())] }, '1', 'precio'), null);
   assert.match(L.validarDecisionContraFilas({ almacen: [arroz()] }, '1', 'precio'), /no tiene precio fijo cargado/);
   assert.match(L.validarDecisionContraFilas({ almacen: [arroz({ costoSistema: null }, conPrecio())] }, '1', 'precio'), /no tiene precio fijo cargado/); // sin costo de referencia
-  const [p] = L.listadoProduccion({ presentaciones: [{ plu: '6319', nombre: 'Mezcla', costoUnidad: 1000 }], vigentes: new Map(),
-    mayoristasDe: L.crearMayoristasDe({ vinculos: [], vigentes: new Map() }), costeo: { precioFijo: { 6319: { minorista: 5 } } }, cfg: CFG });
-  assert.match(L.validarDecisionContraFilas({ produccion: [p] }, '6319', 'precio'), /no tiene precio fijo cargado/);
 });
 
 test('costoEnSuTab: la decisión "precio" (precio fijo de Reventa) no es un costo: la materia prima queda como sin decisión', () => {

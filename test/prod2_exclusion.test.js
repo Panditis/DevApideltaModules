@@ -1,5 +1,5 @@
 'use strict';
-// Tarea 4 Producción v2: los PLU de plusProd2() no aparecen ni se deciden en Reventa, Fraccionado, Producción vieja,
+// Tarea 4 Producción v2: los PLU de plusProd2() no aparecen ni se deciden en Reventa, Fraccionado,
 // export ni pack/bulto. plusProd2 inyectado por deps; SIGA falso (query) y archivos en un directorio temporal.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -23,9 +23,6 @@ const siga = async (sql) => {
 };
 const ARCHIVOS = {
   'pesables_listas.json': { formulas: { 51: { granel: '50' }, 52: { granel: '50' } } },
-  'recetas_produccion.json': { productos: { 'p-mezcla': { nombre: 'Mezcla',
-    recetas: { base: { nombre: 'Base', rendimientoKg: 1, materiasPrimas: [{ plu: '300', cantidad: 1, unidad: 'kg' }] } },
-    presentaciones: { 6319: { recetaId: 'base', kgPorUnidad: 1, insumos: [] } } } } },
 };
 const COSTEO = migrarConfigFraccionado(migrarEsquemaCanales({ toleranciaPct: 3 }).costeo).costeo;
 
@@ -58,7 +55,7 @@ test('esquema: Set vacío ≡ Set sin PLU del universo (listados, detalle y expo
   const vacio = appCon('rutas_precios_esquema', new Set());
   const ajeno = appCon('rutas_precios_esquema', new Set(['999999']));
   try {
-    for (const ruta of [LISTADO('almacen'), LISTADO('fraccionado'), LISTADO('produccion'), '/api/precios/esquema/detalle/1?tipo=almacen', '/api/precios/esquema/export']) {
+    for (const ruta of [LISTADO('almacen'), LISTADO('fraccionado'), '/api/precios/esquema/detalle/1?tipo=almacen', '/api/precios/esquema/export']) {
       const a = await vacio.pedir('GET', ruta);
       assert.ok(!a.error, `${ruta}: ${a.error}`);
       assert.deepStrictEqual(await ajeno.pedir('GET', ruta), a, ruta);
@@ -67,13 +64,12 @@ test('esquema: Set vacío ≡ Set sin PLU del universo (listados, detalle y expo
   } finally { vacio.cerrar(); ajeno.cerrar(); }
 });
 
-test('esquema: PLU v2 fuera de Reventa, Fraccionado, Producción vieja y del bulto vinculado', async () => {
+test('esquema: PLU v2 fuera de Reventa, Fraccionado y del bulto vinculado', async () => {
   const a = appCon('rutas_precios_esquema', new Set(['1', '51', '6319']));
   try {
     assert.deepStrictEqual((await a.pedir('GET', LISTADO('almacen'))).filas, []);
     const fr = plusDe((await a.pedir('GET', LISTADO('fraccionado'))).filas);
     assert.ok(fr.includes('52') && !fr.includes('51'), String(fr));
-    assert.deepStrictEqual((await a.pedir('GET', LISTADO('produccion'))).filas, []);
   } finally { a.cerrar(); }
 });
 

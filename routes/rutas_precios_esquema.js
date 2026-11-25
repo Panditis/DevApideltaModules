@@ -7,9 +7,6 @@ const L = require('../lib/precios_listado_esquema');
 const { crearConsultasPrecios } = require('../lib/precios_consultas');
 const { normalizarCosteoFraccionado, plusInsumos } = require('../lib/precios_fraccionado_costo');
 const { formulasPesables } = require('../lib/formulas_pesables');
-const { plusVentaProduccion, validarMargenProducto, validarPrecioFijo } = require('../lib/precios_produccion');
-// Costeo de Producción (sin el router): costo por unidad de cada presentación.
-const { costearTodos, plusUsados, normalizarDatos } = require('./rutas_precios_produccion');
 
 // ── Precios · esquema por canal (spec 2026-10-07-precios-esquema-canales-design) ────────────────────────────
 // Configuración nueva (Costos, Márgenes, Precio, rango desde SIGA); en la fase 3 también listados, detalle, decisión
@@ -19,7 +16,6 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   const { apiRoute, leerJSON, guardarJSON, DATA_DIR } = deps;
   const router = express.Router();
   const COSTEO_PATH = path.join(DATA_DIR, 'costeo.json');
-  const RECETAS_PATH = path.join(DATA_DIR, 'recetas_produccion.json');
   const consultas = crearConsultasPrecios(deps);
   const leerCosteo = () => leerJSON(COSTEO_PATH, {}) || {};
   const cuerpo = req => (req.body && typeof req.body === 'object' ? req.body : {});
@@ -33,26 +29,6 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   const sinV2 = (filas, v2 = plusProd2()) => (v2.size ? filas.filter(f => !v2.has(String(f.plu))) : filas);
   const errorV2 = plu => (plusProd2().has(plu) ? `El PLU ${plu} es de Producción v2: se maneja en esa tab` : null);
   const usuarioDe = req => (req.session && req.session.user && req.session.user.usuario) || null;
-
-  // Presentaciones de Producción con su costo por unidad y "a revisar" (el mismo costearTodos que la tab Producción).
-  // Cada PLU de una variedad envasada es una presentación más, marcada tipoProduccion 'envasado', con granel + insumos y su
-  // familia › variedad (grupo del listado). Las de receta llevan sus materias primas por unidad + sus insumos + la mano de obra
-  // ("Ver detalle" del modal; el envasado ya trae granel + insumos + MO en componentes). filaPublica lo saca sin el permiso.
-  async function presentacionesProduccion(costeo) {
-    const datos = normalizarDatos(leerJSON(RECETAS_PATH, {}));
-    const costos = await consultas.costosPorPlu(plusUsados(datos.productos));
-    const costeados = costearTodos({ productos: datos.productos, costos, costeo });
-    return Object.entries(costeados).flatMap(([productoId, c]) => Object.entries(c.presentaciones || {})
-      .map(([plu, p]) => ({ productoId, plu, nombre: p.nombre || c.nombre, costoUnidad: p.costoUnidad, aRevisar: p.revisar,
-        ...marcaYKg((datos.productos[productoId].presentaciones || {})[plu]),
-        margenExtra: datos.productos[productoId].margenEspecial || null, productoNombre: datos.productos[productoId].nombre || c.nombre || '',
-        ...(c.tipo === 'envasado' ? { tipoProduccion: 'envasado', componentesCosto: p.componentes, familia: datos.productos[productoId].familia || '', variedad: c.nombre }
-          : { componentesCosto: [...p.materiasPrimas, ...p.componentes.filter(l => l.rol === 'insumo' || l.rol === 'mo')],
-            ...L.variedadDeReceta(datos.productos[productoId], plu) }) })));
-  }
-
-  // kgPorUnidad y marca mayorista guardados del código (spec 2026-11-24): el piso y la variante del listado.
-  const marcaYKg = pr => ({ kgPorUnidad: Number((pr || {}).kgPorUnidad) || null, mayorista: (pr || {}).mayorista || null });
 
   // ?tipo= de Configuración (switch Reventa | Fraccionado, spec 2026-10-21 §2.3): vacío/almacen = la raíz (Reventa y
   // Producción); fraccionado = costeo.fraccionado. Inválido → throw (los handlers lo devuelven como { error }).
@@ -107,7 +83,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   async function listado(tipo, costeo, { conActividad = false } = {}) {
     if (tipo === 'almacen') {
       const [ctx, universo] = await Promise.all([contexto(costeo, tipo), consultas.universoAlmacen()]);
-      const excluir = new Set([...plusVentaProduccion(normalizarDatos(leerJSON(RECETAS_PATH, {})).productos), ...plusProd2()]);
+      const excluir = plusProd2();
       return L.listadoReventa({ universo, costeo, excluir, ...ctx });
     }
     if (tipo === 'fraccionado') {
@@ -120,10 +96,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
       const [movimientos, stock] = conActividad ? await Promise.all([movimientosFraccionado(grupos), stockFraccionado(grupos)]) : [null, undefined];
       return L.listadoFraccionado({ grupos, costos, costeo, costeoF, movimientos, stock, ...ctx });
     }
-    const [ctx, todas] = await Promise.all([contexto(costeo, tipo), presentacionesProduccion(costeo)]);
-    const presentaciones = sinV2(todas); // un PLU que pasó a v2 deja la Producción vieja (y su export)
-    // Descuentos y colchón del código mayorista: los de Configuración de Fraccionado (sin migrar → defaults del motor).
-    return L.listadoProduccion({ presentaciones, costeo, ...ctx, mayoristaCfg: cfgEsq.configEsquemaDe(costeo, 'fraccionado').margenes.mayorista });
+    throw new Error(`tipo de listado inválido: ${tipo}`);
   }
 
   // Movimientos de los últimos 12 meses de graneles y presentaciones (actividad, spec 2026-10-26). Si la consulta falla →
@@ -150,14 +123,14 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   }
 
   // Propuesta de rango (percentiles 5–95, rangoDesdeCostos) sobre los costos de sistema (+ costos extra) de los tipos que
-  // usan las tablas: Reventa (por producto) + Producción (por presentación) con la config de la raíz, más Fraccionado
+  // usan las tablas: Reventa (por producto) con la config de la raíz, más Fraccionado
   // (por granel) mientras no esté migrado y comparta esas tablas; ?tipo=fraccionado = $/kg de mercadería por granel.
   // NO guarda: la UI la carga en las tres tablas y se guarda con Márgenes.
   router.post('/api/precios/config/esquema/rango', apiRoute(async (req) => {
     let tipo;
     try { tipo = tipoDe(req); } catch (err) { return { error: err.message }; }
     const costeo = await costeoVigente();
-    const tipos = tipo === 'fraccionado' ? ['fraccionado'] : cfgEsq.fraccionadoMigrado(costeo) ? ['almacen', 'produccion'] : TIPOS_LISTADO;
+    const tipos = tipo === 'fraccionado' ? ['fraccionado'] : cfgEsq.fraccionadoMigrado(costeo) ? ['almacen'] : TIPOS_LISTADO;
     const listados = await Promise.all(tipos.map(t => listado(t, costeo)));
     const costos = listados.flat().map(f => f.costos.sistema).filter(c => c > 0);
     const rango = rangoDesdeCostos(costos);
@@ -196,9 +169,9 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     let vigente = null;
     if (!error && body.fuente != null) { // ponytail: arma los tres listados; si pesa, buscar sólo en el tipo del PLU
       const costeo = await costeoVigente();
-      const [almacen, fraccionado, produccion] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
-      error = L.validarDecisionContraFilas({ almacen, fraccionado, produccion }, plu, body.fuente);
-      if (!error) vigente = L.vigentesDeFila([...almacen, ...produccion, ...fraccionado].find(f => f.plu === plu));
+      const [almacen, fraccionado] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
+      error = L.validarDecisionContraFilas({ almacen, fraccionado }, plu, body.fuente);
+      if (!error) vigente = L.vigentesDeFila([...almacen, ...fraccionado].find(f => f.plu === plu));
     }
     if (error) return { error };
     const costeo = leerCosteo(); // releído tras los await: sin await entre leer y escribir
@@ -208,18 +181,18 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   }));
 
   // Margen de un producto: body { modo, minorista?, pack?, bulto? } (validarMargenProducto). modo 'fijo' = el valor es el margen del
-  // canal; 'ajuste' (o sin modo) = puntos % que se suman al margen del canal (y en Producción al especial). Clave: PLU de Reventa, granel
-  // de Fraccionado (alcanza a sus presentaciones) o presentación de Producción, como la decisión. Sin valores → se borra (pasa siempre:
+  // canal; 'ajuste' (o sin modo) = puntos % que se suman al margen del canal. Clave: PLU de Reventa, granel
+  // de Fraccionado (alcanza a sus presentaciones), como la decisión. Sin valores → se borra (pasa siempre:
   // limpia PLUs que ya no están). Es configuración: va bajo /config/ (RUTAS_CONFIG) y margenProducto está en CLAVES_OCULTAS.
   // (El precio fijo de Reventa es otra cosa: PUT /api/precios/precio-fijo/:plu.)
   router.put('/api/precios/config/esquema/margen-producto/:plu', apiRoute(async (req) => {
     const plu = String(req.params.plu || '').trim();
     let margen;
-    try { margen = validarMargenProducto(cuerpo(req)); } catch (err) { return { error: err.message }; }
+    try { margen = L.validarMargenProducto(cuerpo(req)); } catch (err) { return { error: err.message }; }
     if (margen) {
       const costeo = await costeoVigente();
-      const [almacen, fraccionado, produccion] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
-      const { error } = L.filaDecidible({ almacen, fraccionado, produccion }, plu);
+      const [almacen, fraccionado] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
+      const { error } = L.filaDecidible({ almacen, fraccionado }, plu);
       if (error) return { error };
     }
     const costeo = leerCosteo(); // releído tras los await: sin await entre leer y escribir
@@ -251,7 +224,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     const errorPlu = L.validarPluSiga(plu);
     if (errorPlu) return { error: errorPlu };
     let precios;
-    try { precios = validarPrecioFijo(cuerpo(req)); } catch (err) { return { error: err.message }; }
+    try { precios = L.validarPrecioFijo(cuerpo(req)); } catch (err) { return { error: err.message }; }
     // Reventa primero; si no, presentación de Fraccionado (sólo minorista = precio de la bolsa con IVA; nunca una mayorista). Al quitar se
     // busca el granel sólo si el PLU tenía precio fijo y no es de Reventa (para soltar la decisión 'precio' del granel).
     const mirar = precios != null || L.precioFijoDe(leerCosteo(), plu) != null;
@@ -289,8 +262,8 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   // Las 5 listas (minorista, pack/bulto sin y con IVA) de los productos decididos; el front escribe un archivo por lista.
   router.get('/api/precios/esquema/export', apiRoute(async () => {
     const costeo = await costeoVigente();
-    const [almacen, fraccionado, produccion] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
-    const { items, omitidos, omitidosMayorista, omitidosDetalle } = L.itemsDecididos({ almacen, fraccionado, produccion });
+    const [almacen, fraccionado] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
+    const { items, omitidos, omitidosMayorista, omitidosDetalle } = L.itemsDecididos({ almacen, fraccionado });
     return { listas: L.listasExport(items), omitidos, omitidosMayorista, omitidosDetalle };
   }));
 
@@ -301,7 +274,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     const { filas, error } = L.validarFilasPlanilla(cuerpo(req).filas);
     if (error) return { error };
     const almacen = await listado('almacen', await costeoVigente());
-    const { decisiones: nuevas, ...resultado } = L.cruzarPlanilla(almacen, filas, plusVentaProduccion(normalizarDatos(leerJSON(RECETAS_PATH, {})).productos), plusProd2());
+    const { decisiones: nuevas, ...resultado } = L.cruzarPlanilla(almacen, filas, plusProd2());
     const costeo = leerCosteo(); // releído tras los await: sin await entre leer y escribir
     const fecha = hoyISO(), usuario = usuarioDe(req);
     // misma forma que L.aplicarDecision, de una vez (reduce con aplicarDecision copia el mapa por fila: cuadrático)
@@ -313,8 +286,8 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   // Para el cotizador mayorista (routes/rutas_cotizador_mayorista): los tres listados completos con el costeo vigente.
   router.listadosVigentes = async () => {
     const costeo = await costeoVigente();
-    const [almacen, fraccionado, produccion] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
-    return { almacen, fraccionado, produccion };
+    const [almacen, fraccionado] = await Promise.all(TIPOS_LISTADO.map(t => listado(t, costeo)));
+    return { almacen, fraccionado };
   };
 
   return router;

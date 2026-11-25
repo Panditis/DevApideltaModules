@@ -1,6 +1,6 @@
 // ── Precios · configuración (sub-tabs), listeners de tabs y arranque; al final dialogoAviso ──
 // Script clásico (no módulo) cargado después de precios_comun.js; comparte sus globales. El arranque va en
-// DOMContentLoaded, así ya están cargados precios_produccion*.js, precios_listados.js, etc.
+// DOMContentLoaded, así ya están cargados precios_listados.js, etc.
 
 // Tab Configuración › General: sólo Pack / Bulto.
 const cargarConfiguracion = () => cargarConfigPB(); // precios_pack_bulto.js
@@ -101,8 +101,7 @@ document.getElementById('subtabsConfig').addEventListener('keydown', e => {
   tabs[destino].focus();
 });
 
-// Cambio de tab. Producción la maneja el hash (precios_produccion.js llama a activarTab
-// desde su ruteo); ir a otra tab saca el hash de Producción. 'costos' | 'margenes' | 'precio' | 'simulador' | 'general'
+// Cambio de tab. 'costos' | 'margenes' | 'precio' | 'simulador' | 'general'
 // abren Configuración en ese sub-tab; 'configuracion' sola, en el último usado.
 function activarTab(tipo){
   const sub = CARGA_SUBCONFIG[tipo] ? tipo : null;
@@ -119,8 +118,6 @@ function activarTab(tipo){
 document.querySelectorAll('#tabs .navtab').forEach(b => b.onclick = async () => {
   // Salir de Configuración (o volver a entrar, que recarga el sub-tab) con cambios sin guardar pregunta primero.
   if (!document.getElementById('panel-configuracion').classList.contains('hidden') && !(await puedeSalirConfig())) return;
-  if (b.dataset.tipo === 'produccion') { irAProduccion(''); return; } // precios_produccion.js
-  salirDeProduccion(); // precios_produccion.js
   activarTab(b.dataset.tipo);
 });
 

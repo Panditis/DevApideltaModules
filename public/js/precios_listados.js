@@ -1,12 +1,11 @@
-// ── Precios · listados Reventa, Fraccionado y Producción con el esquema por canal (spec 2026-10-07 §3.1) ──
-// Script clásico. Una fila por producto (Fraccionado: por granel, con sus presentaciones desplegables; Producción: por
-// presentación) con costo sistema, última compra, vigente, sugerido por fuente y un <select> con la DECISIÓN (qué costo usar
+// ── Precios · listados Reventa y Fraccionado con el esquema por canal (spec 2026-10-07 §3.1) ──
+// Script clásico. Una fila por producto (Fraccionado: por granel, con sus presentaciones desplegables) con costo sistema, última compra, vigente, sugerido por fuente y un <select> con la DECISIÓN (qué costo usar
 // para el precio nuevo; marca el producto para exportar). Se decide acá, sin abrir el modal, o en el modal (clic en el nombre);
 // las dos vías guardan igual (guardarDecision). Todo viene calculado del server (GET /api/precios/esquema/listado): acá sólo se filtra y pinta.
 // Fraccionado además oculta los graneles REEFER e inactivos (toggles); el estado manual (activo / inactivo / automático) se fija con el botón de cada granel (con permiso de Configuración) o en Configuración › Costeo Fraccionado › Subrubros.
 // Globales: esc, fmtMoney, fmtPrecio, fmtPct, claseDelta, HOJA_EXPORTACION, FILA_ENCABEZADOS, fmtFechaPrecio,
 // montarOrden, ordenarCon (precios_comun.js), avisar, confirmar (precios_config.js), abrirModalEsquema, opcionesSelect
-// (precios_modal_esquema.js), textoRevisar (precios_produccion.js), XLSX (CDN).
+// (precios_modal_esquema.js), XLSX (CDN).
 const normL = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 if (typeof module === 'object' && module.exports) Object.assign(globalThis, require('./precios_listados_prod.js')); // ESC_LST, tipoMayLst, detalle*Lst, etc.: ver precios_listados_prod.js
 
@@ -66,11 +65,6 @@ function accionActividadLst(f) {
 const conActividadLst = (f, valor) => ({ ...f, activoManual: valor, activo: valor ?? (f.actividad ? f.actividad.auto === 'activo' : true) });
 
 const celdaPrecioPres = (p, s) => celdaPrecio(s) + htmlDetalleMayoristaLst(p, s);
-function htmlCeldaPrecioProdLst(f, s) {
-  const d = detalleSinIvaProdLst(f, s);
-  if (!d) return celdaPrecio(s);
-  return celdaPrecio(s) + `<div class="text-[11px] text-gris font-normal whitespace-nowrap" title="${ESC_LST(d.titulo)}"><span class="font-semibold text-ink/70">sin IVA</span> · ${ESC_LST(TIPO_MAY_LST[d.tipo])}${d.vigenteNeto == null ? '' : ` · vigente neto ${PESOS_LST(d.vigenteNeto)}`}</div>`;
-}
 
 const PE_LST = typeof module === 'object' && module.exports ? require('../../lib/precios_esquema') : PreciosEsquema;
 
@@ -100,7 +94,6 @@ const ORDEN_LST_DEFECTO = { clave: 'nombre', dir: 'asc' };
 const precioSugerido = s => (s && s.minorista ? s.minorista.precio : null);
 const COLUMNAS_LST = {
   plu: f => f.plu,
-  variedad: f => (f.variedad == null ? null : `${(f.tipoProduccion === 'envasado' ? f.familia : f.productoNombre) || ''} ${f.variedad}`.trim()), // Producción: producto › variedad
   nombre: f => (f.plu == null ? null : f.nombre), // "Sin granel asignado" (plu null) siempre al final
   costoSistema: f => f.costoSistema, ultimaCompra: f => f.costoUltimaCompra, deltaUltima: f => f.deltaUltimaPct, proveedor: f => f.proveedor, tipoProveedor: f => f.tipoProveedor || null, vigente: f => f.vigente,
   sugeridoSistema: f => precioSugerido((f.sugeridos || {}).sistema), sugeridoUltima: f => precioSugerido((f.sugeridos || {}).ultimaCompra),
@@ -108,10 +101,6 @@ const COLUMNAS_LST = {
 const ordenarListado = (filas, orden) => ORDENAR_LST(filas, orden || ORDEN_LST_DEFECTO, COLUMNAS_LST);
 // siguienteOrden cicla asc → desc → null (orden original); acá no hay "sin orden": el tercer clic vuelve a asc.
 const ordenSinNulo = (previo, o) => o || { clave: previo.clave, dir: 'asc' };
-
-// Producción: filas del sub-tab (Con receta = 'receta', default de las filas sin tipo; Envasado Apidelta = 'envasado').
-// clase null (otras tabs) → todas.
-const filasDeClase = (filas, clase) => (clase ? filas.filter(f => (f.tipoProduccion || 'receta') === clase) : filas);
 
 // Export: las 5 listas del server (en este orden) con su etiqueta y cuántas filas trae cada una (sin el encabezado).
 const ETIQUETA_LISTA = { minorista: 'Minorista', packNeto: 'Pack s/IVA', packIva: 'Pack c/IVA', bultoNeto: 'Bulto s/IVA', bultoIva: 'Bulto c/IVA' };
@@ -127,7 +116,7 @@ const juntarListas = (listas = {}, claves) => [(listas[claves[0]] || [[]])[0], .
 const resumenJuntas = listas => Object.entries(LISTAS_JUNTAS).map(([lista, { etiqueta, claves }]) => ({ lista, etiqueta, filas: juntarListas(listas, claves).length - 1 }));
 
 // <select> de decisión de una fila. ops = opcionesSelect(fila, tipo) (precios_modal_esquema.js: mismas cifras que el modal).
-// La celda de Envasado lo pide deshabilitado mientras el producto base tiene cambios sin guardar. .lst-dec-msg: error inline.
+// .lst-dec-msg: error inline.
 function htmlSelectDecision(fila, ops, { deshabilitado = false, titulo = '' } = {}) {
   const actual = fila.decision ? fila.decision.fuente : '';
   return `<select class="lst-decision num-in text-left${actual ? ' on' : ''}" data-plu="${ESC_LST(fila.plu)}" data-actual="${ESC_LST(actual)}" aria-label="Decisión de precio: ${ESC_LST(fila.nombre)}"${deshabilitado ? ' disabled' : ''}${titulo ? ` title="${ESC_LST(titulo)}"` : ''}>${
@@ -137,7 +126,7 @@ function htmlSelectDecision(fila, ops, { deshabilitado = false, titulo = '' } = 
 // "Exportar listado (.xlsx)": reporte (no el formato de SIGA) de las filas YA filtradas y ordenadas del tab, todas (no sólo
 // decididas). Devuelve la planilla como array de filas con encabezado: números reales (null = vacío) y Δ% como fracción
 // (formato 0.0 % en Excel). Precio nuevo = el minorista sugerido de cada fuente (el mismo de la pantalla). Fraccionado: una
-// fila por presentación con el costo $/kg de su granel; Producción: el costo es el de la receta/envasado, sin última compra.
+// fila por presentación con el costo $/kg de su granel.
 const TXT_TIPO_PROVEEDOR = { directo: 'Directo', distribuidor: 'Distribuidor' };
 const deltaFrac = (nuevo, base) => (nuevo != null && base > 0 ? Math.round(((nuevo - base) / base) * 10000) / 10000 : null);
 // PLU de la planilla = número (como el Codigo del export a SIGA, lib/precios_listado_esquema codigoNumerico); no numérico/null quedan como están.
@@ -153,10 +142,6 @@ function filasExportListado(filas, tipo) {
     const vn = f => (f && f.minorista && f.minorista.vigenteNeto != null ? f.minorista.vigenteNeto : vig); // mayorista con descuento: sugerido sin IVA, se compara con vigenteNeto (como el listado)
     return [vig, sis, deltaFrac(sis, vn(sug.sistema)), ...(conUltima ? [ult, deltaFrac(ult, vn(sug.ultimaCompra))] : [])];
   };
-  if (tipo === 'produccion') {
-    return [['PLU', 'Nombre', 'Costo actual (receta/envasado)', ...ENC_PRECIOS_XLSX.slice(0, 3)],
-      ...filas.map(f => [pluXlsx(f.plu), f.nombre, f.costoSistema ?? null, ...precios(f, false)])];
-  }
   const costos = f => [f.costoSistema ?? null, f.costoUltimaCompra ?? null, deltaFrac(f.costoUltimaCompra, f.costoSistema), f.fechaUltimaCompra || null];
   // Reventa: el proveedor de la última compra va justo después de su fecha, y a continuación su tipo (Directo/Distribuidor).
   if (tipo !== 'fraccionado') return [['PLU', 'Nombre', ...ENC_COSTOS_XLSX, 'Proveedor', 'Tipo proveedor', ...ENC_PRECIOS_XLSX],
@@ -262,20 +247,18 @@ const FMT_SUG_LST = v => (typeof module === 'object' && module.exports ? require
 const CANALES_PF_LST = [['minorista', 'Minorista'], ['pack', 'Pack'], ['bulto', 'Bulto']];
 const textoPrecioFijoLst = pf => CANALES_PF_LST.filter(([c]) => pf && pf[c] > 0).map(([c, t]) => `${t} $ ${FMT_SUG_LST(pf[c])}`).join(' · ');
 
-if (typeof module === 'object' && module.exports) module.exports = { htmlSelectDecision, filtrarFilas, ordenarListado, ordenSinNulo, filasDeClase, resumenExport, juntarListas, resumenJuntas, filasExportListado,
+if (typeof module === 'object' && module.exports) module.exports = { htmlSelectDecision, filtrarFilas, ordenarListado, ordenSinNulo, resumenExport, juntarListas, resumenJuntas, filasExportListado,
   parsearPlanillaDecisiones, textoResumenImportacion, filasNoMarcados, textoAvisosCosto, textoCosteoGranel, claveGrupoLst, abiertoLst, htmlDesplegarLst,
-  contarOcultables, textoMotivosActividad, textoInactivoLst, textoActivoPorStockLst, textoActivoPorPresentacionesLst, htmlBadgesActividadLst, textoPrecioFijoLst, accionActividadLst, conActividadLst, htmlBadgeMayoristaLst, detalleSinIvaProdLst, htmlCeldaPrecioProdLst, notaPisoProdLst, tipoMayLst, textoReglaMayLst, AYUDA_REGLA_MAY, textoOmitidosMayoristaLst, detalleMayoristaLst, htmlDetalleMayoristaLst, accionesMayoristaLst, htmlAccionMayoristaLst, conMarcaMayoristaGranelLst, granelDePresentacionLst };
+  contarOcultables, textoMotivosActividad, textoInactivoLst, textoActivoPorStockLst, textoActivoPorPresentacionesLst, htmlBadgesActividadLst, textoPrecioFijoLst, accionActividadLst, conActividadLst, htmlBadgeMayoristaLst, tipoMayLst, textoReglaMayLst, AYUDA_REGLA_MAY, textoOmitidosMayoristaLst, detalleMayoristaLst, htmlDetalleMayoristaLst, accionesMayoristaLst, htmlAccionMayoristaLst, conMarcaMayoristaGranelLst, granelDePresentacionLst };
 
 // ── DOM ─────────────────────────────────────────────────────────────────────────
-const LST_CONT = { almacen: 'lstAlmacen', fraccionado: 'lstFracc', produccion: 'prodContenido' };
-const lstCols = tipo => (tipo === 'produccion' ? 9 : tipo === 'almacen' ? 11 : 9); // Reventa suma Proveedor y Tipo
+const LST_CONT = { almacen: 'lstAlmacen', fraccionado: 'lstFracc' };
+const lstCols = tipo => (tipo === 'almacen' ? 11 : 9); // Reventa suma Proveedor y Tipo
 let lstDatos = {};                                                  // tipo → filas del server
-let lstOrden = { almacen: ORDEN_LST_DEFECTO, fraccionado: ORDEN_LST_DEFECTO, produccion: ORDEN_LST_DEFECTO }; // orden por tab (sobrevive recargas y filtros)
-const lstFiltros = { almacen: {}, fraccionado: {}, produccion: {}, envasado: {} }; // estado de los filtros por tab (sobrevive recargas)
+let lstOrden = { almacen: ORDEN_LST_DEFECTO, fraccionado: ORDEN_LST_DEFECTO }; // orden por tab (sobrevive recargas y filtros)
+const lstFiltros = { almacen: {}, fraccionado: {} }; // estado de los filtros por tab (sobrevive recargas)
 const abiertosLst = new Map(); // ponytail: Fraccionado, grupos abiertos/cerrados con ▸/▾ (abiertoLst); estado de UI que se muta en el lugar
-// Producción: los dos sub-tabs comparten datos y orden, pero cada uno tiene su búsqueda (prodClase, precios_produccion.js).
-const claseLst = tipo => (tipo === 'produccion' ? prodClase : null);
-const filtrosLst = tipo => lstFiltros[claseLst(tipo) === 'envasado' ? 'envasado' : tipo];
+const filtrosLst = tipo => lstFiltros[tipo];
 const visiblesLst = new Set(); // ponytail: PLU de graneles con el estado recién cambiado (siempreVisibles); estado de UI que se muta en el lugar
 const filtrosBusqueda = tipo => ({ ...filtrosLst(tipo), proveedor: tipo === 'almacen', siempreVisibles: visiblesLst, // lo que recibe filtrarFilas
   clasificacion: tipo !== 'almacen' ? null : filtrosLst(tipo).sinClasificar ? 'sin' : 'con' });
@@ -332,8 +315,7 @@ const textoFaltanteCosto = x => (x === '_bobina' ? 'bobina' : `PLU ${x}`);
 const badgeFaltanteCosto = p => ((p.faltantesCosto || []).length
   ? ` <span class="ml-1 text-[11px] text-crit" title="Sin costo: la presentación no tiene sugerido">sin costo: ${ESC_LST(p.faltantesCosto.map(textoFaltanteCosto).join(', '))}</span>` : '');
 // Clic en el nombre = modal del producto (detalle del cálculo, costos, márgenes). La decisión rápida es el select de la fila
-// (Fraccionado: en el granel, vale para sus presentaciones; el "sin granel" no tiene). Producción además tiene el botón
-// "Precios" a la vista (el nombre solo no se veía clickeable).
+// (Fraccionado: en el granel, vale para sus presentaciones; el "sin granel" no tiene).
 const botonNombre = f => `<button type="button" class="lst-abrir text-left hover:text-verde hover:underline" data-plu="${esc(f.plu ?? '')}"${f.plu == null ? ' disabled' : ''}>${esc(f.nombre)}</button>${badgeMargenProducto(f)}${badgePrecioFijo(f)}`;
 const celdaDecision = (f, tipo) => (f.plu == null ? '' : htmlSelectDecision(f, opcionesSelect(f, tipo))); // opcionesSelect: precios_modal_esquema.js
 
@@ -343,15 +325,6 @@ function filaHtml(f, tipo, abierto = false) {
   // lst-inactivo: granel inactivo visible (con "Ver inactivos") atenuado; bg-verde/5: tiene decisión.
   const clases = [f.decision ? 'bg-verde/5' : '', fracc && f.activo === false ? 'lst-inactivo' : ''].filter(Boolean).join(' ');
   const marca = clases ? ` class="${clases}"` : '';
-  if (tipo === 'produccion') {
-    const rev = textoRevisar(f.aRevisar); // precios_produccion.js
-    return `<tr${marca}><td class="p-2">${esc(f.plu)}</td><td class="p-2">${botonNombre(f)}${htmlBadgeMayoristaLst(f)}</td><td class="p-2 lst-col-var">${esc(textoVariedadFila(f, f.tipoProduccion)) || '<span class="text-gris">—</span>'}</td>
-      <td class="p-2 num">${f.costoSistema == null ? '<span class="text-gris">—</span>' : '$ ' + fmtMoney(f.costoSistema)}</td>
-      <td class="p-2 num">${vigenteTxt(f.vigente)}</td><td class="p-2 num">${htmlCeldaPrecioProdLst(f, f.sugeridos.sistema)}${htmlNotaPisoProdLst(f)}</td>
-      <td class="p-2">${rev ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-warn/15 text-warn" title="${esc(f.aRevisar.map(x => textoRevisar([x])).join('\n'))}">⚠ ${esc(rev)}</span>` : ''}</td>
-      <td class="p-2">${celdaDecision(f, tipo)}</td>
-      <td class="p-2 whitespace-nowrap"><button type="button" class="lst-abrir cfg-btn2 mr-2" data-plu="${esc(f.plu)}">Precios</button><a class="text-xs text-verde underline underline-offset-2" href="#produccion/${encodeURIComponent(f.productoId)}">Receta</a></td></tr>`;
-  }
   const subfilas = !abierto ? '' : (f.presentaciones || []).map(p => `<tr class="text-ink/80"><td class="p-2 pl-6 text-gris">${esc(p.plu)}</td><td class="p-2 pl-7">↳ ${esc(p.nombre)}${htmlBadgeMayoristaLst(p)}${badgeFaltanteCosto(p)}${htmlAccionMayoristaLst(p)}</td>
     <td></td><td></td><td></td><td class="p-2 num">${vigenteTxt(p.vigente)}</td>
     <td class="p-2 num">${celdaPrecioPres(p, p.sugeridos.sistema)}</td><td class="p-2 num">${celdaPrecioPres(p, p.sugeridos.ultimaCompra)}</td><td></td></tr>`).join('');
@@ -364,10 +337,9 @@ function filaHtml(f, tipo, abierto = false) {
 }
 
 function htmlMarcoListado(tipo) {
-  const f = filtrosLst(tipo), prod = tipo === 'produccion', fracc = tipo === 'fraccionado', alm = tipo === 'almacen';
+  const f = filtrosLst(tipo), fracc = tipo === 'fraccionado', alm = tipo === 'almacen';
   // [texto, clave de orden]. En Fraccionado vigente y sugeridos son de las presentaciones, no del granel: no se ordenan.
-  const ths = prod ? [['Código', 'plu'], ['Producto', 'nombre'], ['Variedad', 'variedad'], ['Costo', 'costoSistema'], ['Vigente', 'vigente'], ['Sugerido', 'sugeridoSistema'], ['A revisar'], ['Decisión'], ['']]
-    : [['Código', 'plu'], [fracc ? 'Granel / presentación' : 'Producto', 'nombre'],
+  const ths = [['Código', 'plu'], [fracc ? 'Granel / presentación' : 'Producto', 'nombre'],
       ['Costo sistema', 'costoSistema'], ['Última compra', 'ultimaCompra'], ['Δ% vs sistema', 'deltaUltima'],
       ...(alm ? [['Proveedor', 'proveedor'], ['Tipo', 'tipoProveedor']] : []), ['Vigente', !fracc && 'vigente'], ['Sugerido con sistema', !fracc && 'sugeridoSistema'], ['Sugerido con última compra', !fracc && 'sugeridoUltima'], ['Decisión']];
   const toggle = (cls, k, txt) => `<button type="button" class="fbtn ${cls}${f[k] ? ' on' : ''}" aria-pressed="${!!f[k]}">${txt}</button>`;
@@ -375,11 +347,10 @@ function htmlMarcoListado(tipo) {
   ${fracc ? '<div class="lst-aviso-act hidden mb-3 p-3 rounded-lg bg-warn/10 text-warn text-sm" role="status"></div>' : ''}
   <div class="flex items-center gap-2 mb-3 flex-wrap">
     <button type="button" class="lst-recargar px-3 py-1.5 rounded-lg border border-borde text-sm hover:bg-white">Recargar</button>
-    <input type="search" class="lst-buscar px-3 py-1.5 rounded-lg border border-borde bg-bg/60 text-sm w-72" placeholder="Buscar por PLU, nombre${alm ? ' o proveedor' : prod ? ', producto o variedad' : ''}…" value="${esc(f.texto || '')}">
+    <input type="search" class="lst-buscar px-3 py-1.5 rounded-lg border border-borde bg-bg/60 text-sm w-72" placeholder="Buscar por PLU, nombre${alm ? ' o proveedor' : ''}…" value="${esc(f.texto || '')}">
     ${toggle('lst-decididos', 'soloDecididos', 'Sólo decididos')}
-    ${prod ? `<button type="button" class="fbtn lst-agrupar${leerAgruparVar() ? ' on' : ''}" aria-pressed="${leerAgruparVar()}" title="Muestra cada variedad con sus códigos propios">Agrupar por variedad</button>` : ''}
-    ${prod ? '' : toggle('lst-mascara', 'ultimaMasCara', 'Última compra más cara')}
-    ${prod ? '' : toggle('lst-hoy', 'soloHoy', 'Cargados hoy <span class="fbtn-n lst-hoy-n"></span>')}
+    ${toggle('lst-mascara', 'ultimaMasCara', 'Última compra más cara')}
+    ${toggle('lst-hoy', 'soloHoy', 'Cargados hoy <span class="fbtn-n lst-hoy-n"></span>')}
     ${alm ? toggle('lst-sinclas', 'sinClasificar', 'Sin clasificar <span class="fbtn-n lst-sinclas-n"></span>') : ''}
     ${fracc ? toggle('lst-reefer', 'verReefer', 'Ver REEFER <span class="fbtn-n lst-reefer-n"></span>') + toggle('lst-inactivos', 'verInactivos', 'Ver inactivos <span class="fbtn-n lst-inactivos-n"></span>') : ''}
     <span class="lst-conteo text-sm text-gris"></span>
@@ -388,7 +359,6 @@ function htmlMarcoListado(tipo) {
     <button type="button" class="lst-exportar-listado px-3 py-1.5 rounded-lg border border-borde text-sm hover:bg-white" title="Todas las filas de la pestaña con los filtros y el orden actuales (reporte, no el formato de SIGA)">Exportar listado (.xlsx)</button>
     ${alm ? '<button type="button" class="lst-importar px-3 py-1.5 rounded-lg border border-borde text-sm hover:bg-white" title="Planilla Codigo/Nombre/Costo/Precio que se subió a SIGA: marca cada producto con el costo que coincide">Importar planilla</button><input type="file" class="lst-importar-archivo hidden" accept=".xls,.xlsx">' : ''}
     <button type="button" class="lst-exportar px-3 py-1.5 rounded-lg bg-verde text-white text-sm font-semibold hover:bg-verdeHover">Exportar decididos</button>
-    ${prod ? '<button type="button" class="lst-nuevo cfg-btn" title="Producto con receta (ej. pepas, granola)">+ Nuevo</button>' : ''}
   </div>
   <div class="overflow-x-auto rounded-xl border border-borde shadow-fluent bg-card"><table class="lst-tabla w-full text-sm">
     <thead class="bg-verde/5 text-verde"><tr>${ths.map(([t, k], i) => `<th class="p-2 ${i < 2 || k === 'variedad' || k === 'proveedor' || k === 'tipoProveedor' ? 'text-left' : ''}${k === 'variedad' ? ' lst-col-var' : ''}"${k ? ` data-orden="${k}"` : ''}>${t}</th>`).join('')}</tr></thead>
@@ -404,8 +374,6 @@ function conectarListado(tipo, cont) {
     const b = cont.querySelector(sel);
     if (b) b.onclick = () => { f[k] = !f[k]; visiblesLst.clear(); b.classList.toggle('on', f[k]); b.setAttribute('aria-pressed', String(f[k])); renderListado(tipo); };
   });
-  const agr = cont.querySelector('.lst-agrupar');
-  if (agr) agr.onclick = () => { const v = agr.getAttribute('aria-pressed') !== 'true'; guardarAgruparVar(v); agr.classList.toggle('on', v); agr.setAttribute('aria-pressed', String(v)); renderListado(tipo); };
   montarOrdenListado(tipo, cont);
   cont.querySelector('.lst-exportar').onclick = exportarDecididos;
   cont.querySelector('.lst-exportar-listado').onclick = () => exportarListado(tipo);
@@ -415,15 +383,11 @@ function conectarListado(tipo, cont) {
     archivo.onchange = () => { const f = archivo.files[0]; archivo.value = ''; if (f) importarPlanilla(f); };
   }
   cont.querySelector('.lst-quitar').onclick = quitarDecisiones;
-  const nuevo = cont.querySelector('.lst-nuevo'); // Con receta: precios_produccion.js · Envasado: alta de familia en el editor
-  if (nuevo) nuevo.onclick = () => (prodClase === 'envasado' ? (location.hash = '#produccion/envasado/nuevo') : nuevoProducto());
   const cuerpo = cont.querySelector('.lst-cuerpo');
   cuerpo.addEventListener('change', e => { const s = e.target.closest('.lst-decision'); if (s) cambiarDecisionLst(tipo, s); });
   cuerpo.addEventListener('click', e => {
     const d = e.target.closest('.lst-desplegar'); if (d) desplegarLst(tipo, d);
     const m = e.target.closest('.lst-may'); if (m) cambiarMayoristaLst(tipo, m);
-    const g = e.target.closest('.lst-grupo-btn'); if (g) plegarGrupoLst(tipo, g);
-    const ed = e.target.closest('.lst-grupo-editar'); if (ed) abrirEditorVariedad(prodClase, ed.dataset.producto, ed.dataset.receta); // precios_listado_variedades.js
     const b = e.target.closest('.lst-abrir'); if (b && b.dataset.plu) abrirModalEsquema(tipo, b.dataset.plu);
   });
 }
@@ -433,15 +397,6 @@ function desplegarLst(tipo, boton) {
   abiertosLst.set(k, boton.getAttribute('aria-expanded') !== 'true');
   renderListado(tipo);
   const nuevo = document.getElementById(LST_CONT[tipo]).querySelector(`.lst-desplegar[data-grupo="${CSS.escape(k)}"]`);
-  if (nuevo) nuevo.focus();
-}
-
-// Encabezado de grupo de Producción (agrupado por variedad): pliega/despliega y devuelve el foco al botón nuevo.
-function plegarGrupoLst(tipo, boton) {
-  const k = boton.dataset.grupo;
-  alternarPlegadoVar(k);
-  renderListado(tipo);
-  const nuevo = document.getElementById(LST_CONT[tipo]).querySelector(`.lst-grupo-btn[data-grupo="${CSS.escape(k)}"]`);
   if (nuevo) nuevo.focus();
 }
 
@@ -512,7 +467,7 @@ function montarOrdenListado(tipo, cont) {
   });
 }
 
-// Pinta el marco (siempre de nuevo: en Producción el contenedor lo comparten Recetas y el detalle) y trae las filas.
+// Pinta el marco y trae las filas.
 async function cargarListado(tipo) {
   const cont = document.getElementById(LST_CONT[tipo]);
   if (!cont) return;
@@ -538,7 +493,7 @@ function renderListado(tipo) {
   const cont = document.getElementById(LST_CONT[tipo]);
   const cuerpo = cont && cont.querySelector('.lst-cuerpo');
   if (!cuerpo || !lstDatos[tipo]) return;
-  const todas = filasDeClase(lstDatos[tipo], claseLst(tipo));
+  const todas = lstDatos[tipo];
   const filas = ordenarListado(filtrarFilas(todas, filtrosBusqueda(tipo)), lstOrden[tipo]);
   const nHoy = cont.querySelector('.lst-hoy-n'); // filas del tab con compra cargada hoy (vacío = badge oculto)
   if (nHoy) nHoy.textContent = todas.filter(f => f.ingresoHoy).length || '';
@@ -551,15 +506,7 @@ function renderListado(tipo) {
   cont.querySelector('.lst-conteo').textContent = `${filas.length} de ${todas.length} · ${todas.filter(f => f.decision).length} decididos`;
   // ponytail: pinta todo de una vez (mismo volumen que el listado viejo); paginar si se pone lento.
   const texto = filtrosLst(tipo).texto || '';
-  const agrupado = tipo === 'produccion' && modoAgrupadoVar(filas, lstOrden[tipo], leerAgruparVar()); // precios_listado_variedades.js
-  if (tipo === 'produccion') {
-    estilosVar();
-    cont.querySelector('.lst-tabla').classList.toggle('lst-agrupado', agrupado); // agrupado: la columna Variedad sobra
-    const nota = cont.querySelector('.lst-conteo');
-    if (leerAgruparVar() && !agrupado && hayVariedadesVar(filas)) nota.textContent += ' · orden por columna: sin agrupar';
-  }
   cuerpo.innerHTML = !filas.length ? htmlSinFilas(tipo)
-    : agrupado ? htmlCuerpoAgrupadoVar(filas, prodClase, lstCols(tipo), fl => filaHtml(fl, tipo))
     : filas.map(fl => filaHtml(fl, tipo, tipo === 'fraccionado' && abiertoLst(fl, abiertosLst, texto))).join('');
 }
 const htmlSinFilas = tipo => `<tr><td colspan="${lstCols(tipo)}" class="p-8 text-center text-gris">Sin productos para estos filtros.</td></tr>`;
@@ -571,7 +518,6 @@ async function guardarDecision(plu, fuente) {
   const j = await r.json();
   if (j.error) throw new Error(j.error);
   lstDatos = Object.fromEntries(Object.entries(lstDatos).map(([t, filas]) => [t, filas.map(f => (f.plu === plu ? { ...f, decision: j.decision } : f))]));
-  refrescarAlertasProduccion(); // precios_produccion.js: la decisión cambia el costo en uso → toast/badge "a revisar"
   return j.decision;
 }
 // PUT del tipo de proveedor (Reventa, desde el modal) y actualización local de la fila. Tira con el error del server.
@@ -580,12 +526,12 @@ async function guardarTipoProveedor(plu, tipo) {
   lstDatos = { ...lstDatos, almacen: (lstDatos.almacen || []).map(f => (f.plu === plu ? { ...f, tipoProveedor: j.tipoProveedor } : f)) };
   return j.tipoProveedor;
 }
-// Cambio de decisión desde un select (listado o tabla de códigos de Envasado): guarda igual que el modal, repinta el listado
-// (fila resaltada, contadores, celdas de Envasado) y devuelve el foco al select nuevo. Mientras guarda se bloquean todos los
+// Cambio de decisión desde un select (listado): guarda igual que el modal, repinta el listado
+// (fila resaltada, contadores) y devuelve el foco al select nuevo. Mientras guarda se bloquean todos los
 // selects (el repintado los reemplaza); si falla vuelve a la decisión guardada y deja el error en la misma celda.
 async function cambiarDecisionLst(tipo, sel) {
   const plu = sel.dataset.plu, msg = sel.parentElement.querySelector('.lst-dec-msg');
-  const libres = [...document.querySelectorAll('.lst-decision')].filter(s => !s.disabled); // los ya bloqueados (Envasado sin guardar) quedan como están
+  const libres = [...document.querySelectorAll('.lst-decision')].filter(s => !s.disabled); //
   libres.forEach(s => { s.disabled = true; });
   msg.textContent = '';
   try {
@@ -602,25 +548,23 @@ async function cambiarDecisionLst(tipo, sel) {
   if (nuevo) nuevo.focus(); // sin foco el teclado quedaría en el <body> tras el repintado
 }
 async function quitarDecisiones() {
-  if (!(await confirmar('¿Quitar todas las decisiones (Reventa, Fraccionado y Producción)?', { textoOk: 'Quitar' }))) return;
+  if (!(await confirmar('¿Quitar todas las decisiones (Reventa y Fraccionado)?', { textoOk: 'Quitar' }))) return;
   try {
     const j = await (await fetch('/api/precios/decisiones', { method: 'DELETE' })).json();
     if (j.error) throw new Error(j.error);
     lstDatos = Object.fromEntries(Object.entries(lstDatos).map(([t, filas]) => [t, filas.map(f => ({ ...f, decision: null }))]));
     Object.keys(lstDatos).forEach(renderListado);
-    refrescarAlertasProduccion(); // precios_produccion.js
   } catch (e) { avisar(e.message); }
 }
 
 const fechaHoyLst = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-// Planilla .xlsx del tab visible (Producción: del sub-tab) con sus filtros y orden (filasExportListado). Formato de número
+// Planilla .xlsx del tab visible con sus filtros y orden (filasExportListado). Formato de número
 // por encabezado (Δ% → 0.0 %, costos y precios → 2 decimales), anchos por contenido y autofiltro en el encabezado.
 // ponytail: SheetJS community (CDN 0.18.5) no escribe negrita ni paneles inmovilizados; si hacen falta, otra librería.
-const NOMBRE_TAB_XLSX = { almacen: 'reventa', fraccionado: 'fraccionado', receta: 'produccion', envasado: 'envasado' };
+const NOMBRE_TAB_XLSX = { almacen: 'reventa', fraccionado: 'fraccionado' };
 function exportarListado(tipo) {
-  const clase = claseLst(tipo);
-  const filas = ordenarListado(filtrarFilas(filasDeClase(lstDatos[tipo] || [], clase), filtrosBusqueda(tipo)), lstOrden[tipo]);
+  const filas = ordenarListado(filtrarFilas(lstDatos[tipo] || [], filtrosBusqueda(tipo)), lstOrden[tipo]);
   if (!filas.length) { avisar('No hay filas para exportar con estos filtros.'); return; }
   const aoa = filasExportListado(filas, tipo);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -635,7 +579,7 @@ function exportarListado(tipo) {
   ws['!autofilter'] = { ref: ws['!ref'] };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Listado');
-  XLSX.writeFile(wb, `precios_${NOMBRE_TAB_XLSX[clase || tipo]}_${fechaHoyLst()}.xlsx`);
+  XLSX.writeFile(wb, `precios_${NOMBRE_TAB_XLSX[tipo]}_${fechaHoyLst()}.xlsx`);
 }
 
 // Una planilla por lista con filas (minorista, pack/bulto sin y con IVA), en el formato que importa SIGA hoy.

@@ -5,8 +5,8 @@ const { validarCostosExtra } = require('../lib/precios_costeo');
 const { configEsquemaDe } = require('../lib/precios_config_esquema');
 
 // ── Rutas del módulo Precios: página, permiso y costos por producto ───────────────────────────────────
-// El esquema por canal (config, listados, decisión, export) vive en rutas_precios_esquema.js; Producción en
-// rutas_precios_produccion.js; vínculos y venta de pack/bulto en rutas_precios_pack_bulto.js. Acá quedan la página, lo
+// El esquema por canal (config, listados, decisión, export) vive en rutas_precios_esquema.js; Producción v2 en
+// rutas_prod2*.js; vínculos y venta de pack/bulto en rutas_precios_pack_bulto.js. Acá quedan la página, lo
 // que el front necesita saber del permiso y el costo manual / costos extra por PLU (Reventa y graneles de Fraccionado).
 const PLU_COSTEO = /^[\w-]{1,30}$/;
 const COSTO_MAX = 1e9;

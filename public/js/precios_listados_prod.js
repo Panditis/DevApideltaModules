@@ -1,4 +1,4 @@
-// ── Precios · listados: mayorista (Fraccionado y Producción) y base compartida ──
+// ── Precios · listados: mayorista (Fraccionado) y base compartida ──
 // Script clásico, se carga ANTES de precios_listados.js (comparte su scope global). Parte de precios_listados.js movida para no pasar de 800 líneas.
 // Globales que usa: esc (precios_comun.js). Define para precios_listados.js: ESC_LST, BADGE_ACT_LST, PESOS_LST, PCT_LST, TIPO_MAY_LST, tipoMayLst, htmlBadgeMayoristaLst, etc.
 const ESC_LST = typeof module === 'object' && module.exports ? require('./precios_comun.js').esc : esc;
@@ -60,23 +60,4 @@ function htmlDetalleMayoristaLst(p, s) {
   const otro = d.otroIva == null ? '' : ` · ${d.otroEtiqueta} ${PESOS_LST(d.otroIva)} c/IVA`, antes = d.antes == null ? '' : ` · antes <s>${PESOS_LST(d.antes)}</s>`;
   return `<div class="${cls}" title="${ESC_LST(d.titulo)}"><span class="font-semibold text-ink/70">${d.etiqueta}</span>${otro}${antes}</div>`;
 }
-// Producción (spec 2026-11-24): fila con `mayorista` (insignia de htmlBadgeMayoristaLst, que lee mayorista/mayoristaTipo) y sugerido SIN IVA
-// (s.minorista = { sinIva, tipoMayorista, vigenteNeto }; Δ% y estado ya vienen contra vigenteNeto). null = no es mayorista o no hay precio.
-function detalleSinIvaProdLst(f, s) {
-  const m = f && f.mayorista === true && s && !s.error ? s.minorista : null;
-  if (!m || m.sinIva !== true) return null;
-  const tipo = m.tipoMayorista === 'pack' || m.tipoMayorista === 'bulto' ? m.tipoMayorista : tipoMayLst(f);
-  return { tipo, etiqueta: `${TIPO_MAY_LST[tipo]} s/IVA`, vigenteNeto: m.vigenteNeto ?? null,
-    titulo: `Precio sugerido mayorista (${tipo}) SIN IVA. El Δ% se compara contra el vigente neto${m.vigenteNeto == null ? '' : ` (${PESOS_LST(m.vigenteNeto)})`}` };
-}
-// Nota del piso (fila NO mayorista): sus Pack/Bulto vinculados subieron al piso $/kg de la bolsa mayorista de la variedad. '' = ninguno.
-function notaPisoProdLst(f) {
-  if (f && f.mayorista === true) return '';
-  const sug = (((f || {}).sugeridos || {}).sistema || {}).mayoristas;
-  const con = (Array.isArray(sug) ? sug : []).filter(v => v && v.pisoAplicado === true && v.pisoKg != null);
-  if (!con.length) return '';
-  const txt = con.map(v => `${v.tipo ? (TIPO_MAY_LST[v.tipo] || v.tipo) + ' ' : ''}${v.plu ?? ''}`.trim()).filter(Boolean).join(', ');
-  return `piso aplicado: ${PESOS_LST(con[0].pisoKg)}/kg${txt ? ` (${txt})` : ''}`;
-}
-const htmlNotaPisoProdLst = f => { const t = notaPisoProdLst(f); return t ? `<div class="text-[11px] text-gris font-normal whitespace-nowrap" title="${ESC_LST(t)}. Los Pack/Bulto vinculados no bajan del precio por kg de la bolsa mayorista de la variedad.">${ESC_LST(t)}</div>` : ''; };
-if (typeof module === 'object' && module.exports) module.exports = { ESC_LST, BADGE_ACT_LST, TXT_ORIGEN_MAY_LST, textoOmitidosMayoristaLst, TIPO_MAY_LST, tipoMayLst, AYUDA_REGLA_MAY, textoReglaMayLst, htmlBadgeMayoristaLst, OPCIONES_MAY_LST, accionesMayoristaLst, htmlAccionMayoristaLst, PESOS_LST, PCT_LST, TXT_MARGEN_FIJO_LST, detalleMayoristaLst, htmlDetalleMayoristaLst, detalleSinIvaProdLst, notaPisoProdLst, htmlNotaPisoProdLst };
+if (typeof module === 'object' && module.exports) module.exports = { ESC_LST, BADGE_ACT_LST, TXT_ORIGEN_MAY_LST, textoOmitidosMayoristaLst, TIPO_MAY_LST, tipoMayLst, AYUDA_REGLA_MAY, textoReglaMayLst, htmlBadgeMayoristaLst, OPCIONES_MAY_LST, accionesMayoristaLst, htmlAccionMayoristaLst, PESOS_LST, PCT_LST, TXT_MARGEN_FIJO_LST, detalleMayoristaLst, htmlDetalleMayoristaLst };

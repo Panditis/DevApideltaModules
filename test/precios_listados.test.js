@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { htmlSelectDecision, filtrarFilas, ordenarListado, ordenSinNulo, filasDeClase, resumenExport, juntarListas, resumenJuntas, filasExportListado, textoAvisosCosto, textoCosteoGranel, claveGrupoLst, abiertoLst, htmlDesplegarLst,
+const { htmlSelectDecision, filtrarFilas, ordenarListado, ordenSinNulo, resumenExport, juntarListas, resumenJuntas, filasExportListado, textoAvisosCosto, textoCosteoGranel, claveGrupoLst, abiertoLst, htmlDesplegarLst,
   htmlBadgeMayoristaLst, accionesMayoristaLst, htmlAccionMayoristaLst, conMarcaMayoristaGranelLst, contarOcultables, textoMotivosActividad, textoInactivoLst, htmlBadgesActividadLst, textoPrecioFijoLst } = require('../public/js/precios_listados.js');
 
 test('htmlSelectDecision: una opción por entrada, la decisión guardada seleccionada, sin precio deshabilitada, aria-label con el producto', () => {
@@ -43,7 +43,7 @@ test('filtrarFilas: soloHoy deja sólo las filas con ingresoHoy y se combina con
     { plu: '1', nombre: 'Azúcar', ingresoHoy: true, decision: { fuente: 'sistema' }, costoSistema: 100, costoUltimaCompra: 120 },
     { plu: '2', nombre: 'Arroz', ingresoHoy: true, decision: null, costoSistema: 100, costoUltimaCompra: 90 },
     { plu: '3', nombre: 'Almendras', ingresoHoy: false, decision: { fuente: 'sistema' }, costoSistema: 100, costoUltimaCompra: 150 },
-    { plu: '4', nombre: 'Sal' }, // sin el campo (fila vieja / Producción): no cuenta como cargada hoy
+    { plu: '4', nombre: 'Sal' }, // sin el campo (fila vieja): no cuenta como cargada hoy
   ];
   const plus = o => filtrarFilas(filas, o).map(f => f.plu);
   assert.deepStrictEqual(plus({ soloHoy: true }), ['1', '2']);
@@ -64,7 +64,7 @@ test('filtrarFilas: proveedor — con la opción el texto también busca en el p
   assert.deepStrictEqual(plus({ texto: 'distribuidora', proveedor: true }), ['1']);
   assert.deepStrictEqual(plus({ texto: 'nandu', proveedor: true }), ['2']);
   assert.deepStrictEqual(plus({ texto: 'sal', proveedor: true }), ['3'], 'sigue buscando por nombre; el proveedor null no rompe');
-  assert.deepStrictEqual(plus({ texto: 'distribuidora' }), [], 'Fraccionado/Producción: el proveedor no entra en la búsqueda');
+  assert.deepStrictEqual(plus({ texto: 'distribuidora' }), [], 'Fraccionado: el proveedor no entra en la búsqueda');
   assert.deepStrictEqual(plus({ texto: 'null', proveedor: true }), [], 'un proveedor vacío no se busca como texto "null"');
 });
 
@@ -138,14 +138,6 @@ test('ordenSinNulo: el ciclo de siguienteOrden (asc → desc → null) acá alte
   assert.deepStrictEqual(clic('vigente'), { clave: 'vigente', dir: 'asc' });
 });
 
-test('filasDeClase: Producción separa Con receta (default) y Envasado Apidelta; otras tabs sin filtro', () => {
-  const filas = [{ plu: '1' }, { plu: '2', tipoProduccion: 'receta' }, { plu: '3', tipoProduccion: 'envasado' }];
-  assert.deepStrictEqual(filasDeClase(filas, 'receta').map(f => f.plu), ['1', '2']);
-  assert.deepStrictEqual(filasDeClase(filas, 'envasado').map(f => f.plu), ['3']);
-  assert.strictEqual(filasDeClase(filas, null), filas);
-});
-
-
 test('resumenExport: las 5 listas en orden con su etiqueta y cuántas filas (sin encabezado); las vacías quedan con 0', () => {
   const E = ['Codigo', 'Nombre', 'Costo', 'Venta'];
   const listas = { minorista: [E, ['1', 'A', 1, 2], ['2', 'B', 1, 2]], packNeto: [E], packIva: [E], bultoNeto: [E, ['9', 'A x10', 1, 2]], bultoIva: [E, ['9', 'A x10', 1, 2]] };
@@ -181,13 +173,10 @@ test('filasExportListado Reventa: encabezado + una fila por producto, números r
   assert.strictEqual(aoa.length, 3);
 });
 
-test('filasExportListado: el Proveedor es sólo de Reventa; Fraccionado (aunque el granel traiga proveedor) y Producción no lo llevan', () => {
+test('filasExportListado: el Proveedor es sólo de Reventa; Fraccionado (aunque el granel traiga proveedor) no lo llevan', () => {
   const fracc = filasExportListado([{ plu: '50', nombre: 'Almendra granel', proveedor: 'Frutos SA', presentaciones: [{ plu: '51', nombre: 'Almendra 500G', sugeridos: {} }] }], 'fraccionado');
-  const prod = filasExportListado([{ plu: '6319', nombre: 'Pepas', proveedor: 'Frutos SA', sugeridos: {} }], 'produccion');
   assert.strictEqual(fracc[0].includes('Proveedor'), false);
-  assert.strictEqual(prod[0].includes('Proveedor'), false);
   assert.strictEqual(fracc[1].includes('Frutos SA'), false);
-  assert.strictEqual(prod[1].includes('Frutos SA'), false);
 });
 
 test('filasExportListado Fraccionado: una fila por presentación con los costos $/kg de su granel; el granel va como ítem más con su costo y precios en 0', () => {
@@ -213,16 +202,9 @@ test('filasExportListado Fraccionado: si el granel es una de sus presentaciones 
   assert.deepStrictEqual(aoa.slice(1).map(f => [f[0], f[7]]), [[700, 9000], [701, 5000]]);
 });
 
-test('filasExportListado Producción: costo de receta/envasado, sin columnas de última compra', () => {
-  const aoa = filasExportListado([{ plu: '6319', nombre: 'Pepas', costoSistema: 330.58, vigente: 1000, sugeridos: { sistema: sug(900) } }], 'produccion');
-  assert.deepStrictEqual(aoa, [['PLU', 'Nombre', 'Costo actual (receta/envasado)', 'Precio actual', 'Precio nuevo con costo actual', 'Δ% (vs precio actual)'],
-    [6319, 'Pepas', 330.58, 1000, 900, -0.1]]);
-});
-
-test('filasExportListado: la columna PLU es un número en los tres tipos; un código no numérico o el granel sin PLU quedan como están', () => {
+test('filasExportListado: la columna PLU es un número en los dos tipos; un código no numérico o el granel sin PLU quedan como están', () => {
   const plu = aoa => aoa.slice(1).map(f => f[0]);
   assert.deepStrictEqual(plu(filasExportListado([{ plu: '540', nombre: 'A', sugeridos: {} }, { plu: 'AB-1', nombre: 'B', sugeridos: {} }], 'almacen')), [540, 'AB-1']);
-  assert.deepStrictEqual(plu(filasExportListado([{ plu: '6319', nombre: 'P', sugeridos: {} }], 'produccion')), [6319]);
   assert.deepStrictEqual(plu(filasExportListado([
     { plu: '50', nombre: 'G', presentaciones: [{ plu: '51', nombre: 'G 500G', sugeridos: {} }] },
     { plu: '60', nombre: 'H', presentaciones: [] },
@@ -246,9 +228,7 @@ test('ordenarListado: por tipoProveedor (Directo antes que Distribuidor, sin cla
 
 test('filasExportListado: Tipo proveedor sólo en Reventa', () => {
   const fracc = filasExportListado([{ plu: '50', nombre: 'Almendra granel', tipoProveedor: 'directo', presentaciones: [] }], 'fraccionado');
-  const prod = filasExportListado([{ plu: '6319', nombre: 'Pepas', sugeridos: {} }], 'produccion');
   assert.strictEqual(fracc[0].includes('Tipo proveedor'), false);
-  assert.strictEqual(prod[0].includes('Tipo proveedor'), false);
 });
 
 test('parsearPlanillaDecisiones: encabezado en la fila 1, columnas en cualquier orden, código número o texto', () => {

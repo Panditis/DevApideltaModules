@@ -15,7 +15,6 @@ const RUTAS_CONFIG_ESPERADAS = [
   'put /api/precios/config/esquema/costo-hora',
   'post /api/precios/config/esquema/rango',
   'put /api/precios/config/esquema/margen-producto/:plu',
-  'put /api/precios/produccion/productos/:id/margen-especial',
   'put /api/precios/costos-extra/:plu',
   'get /api/precios/config/esquema/fraccionado',
   'get /api/precios/config/esquema/fraccionado/costeo',
@@ -35,7 +34,7 @@ function rutasDeLosRouters() {
     apiRoute: fn => fn, query: async () => [], leerJSON: (_p, def) => def, guardarJSON: () => {},
     DATA_DIR: require('os').tmpdir(), LISTA_PRECIOS_VENTA: 0, FORMULA_ACTIVA_SQL: '1=1', SIN_FORMULA_GENERICO_SQL: '1=1', tiposPackaging: [],
   };
-  const routers = ['rutas_precios', 'rutas_precios_produccion', 'rutas_precios_pack_bulto', 'rutas_precios_esquema', 'rutas_precios_fraccionado'].map(r => require(`../routes/${r}`)(deps));
+  const routers = ['rutas_precios', 'rutas_precios_pack_bulto', 'rutas_precios_esquema', 'rutas_precios_fraccionado'].map(r => require(`../routes/${r}`)(deps));
   return routers.flatMap(r => r.stack.filter(l => l.route).flatMap(l =>
     Object.keys(l.route.methods).map(m => `${m} ${l.route.path}`)));
 }

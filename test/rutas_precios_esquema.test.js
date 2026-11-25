@@ -75,7 +75,7 @@ test('config esquema: PUT márgenes guarda las 3 tablas por canal y saca sinConf
 test('config esquema: PUT costos guarda modo, gastos (sin listas) y extras', async () => {
   const a = appCon(MIGRADO);
   try {
-    const tipos = { almacen: true, fraccionado: false, produccion: true };
+    const tipos = { almacen: true, fraccionado: false };
     const j = await a.pedir('PUT', '/api/precios/config/esquema/costos', { modoGastos: 'precio',
       gastosVenta: [{ id: 'flete', concepto: 'Flete', pct: 2, tipos }], extrasMinorista: [] });
     assert.strictEqual(j.modoGastos, 'precio');
@@ -97,8 +97,7 @@ test('config esquema: Recalcular rango = percentiles de los costos de sistema; s
 
 // ── Fase 3: decisión, listado, detalle, export ───────────────────────────────
 
-// SIGA falso con un producto en cada listado: Reventa (1 Arroz), Fraccionado (granel 50 con su presentación 51) y
-// Producción (presentación 6319 de una receta con la materia prima 300).
+// SIGA falso con un producto en cada listado: Reventa (1 Arroz) y Fraccionado (granel 50 con su presentación 51).
 // CostoSistema = PrecioCosto de SIGA, que el módulo usa tal cual (sin dividir por la alícuota).
 const COSTOS_FALSOS = { 1: ['Arroz', 1000], 50: ['Almendra granel', 10000], 300: ['Harina', 330.58] };
 const sigaFalso = async (sql) => {
@@ -111,27 +110,24 @@ const sigaFalso = async (sql) => {
 };
 const ARCHIVOS_FALSOS = {
   'pesables_listas.json': { formulas: { 51: { granel: '50' } } },
-  'recetas_produccion.json': { productos: { 'p-mezcla': { nombre: 'Mezcla',
-    recetas: { base: { nombre: 'Base', rendimientoKg: 1, materiasPrimas: [{ plu: '300', cantidad: 1, unidad: 'kg' }] } },
-    presentaciones: { 6319: { recetaId: 'base', kgPorUnidad: 1, insumos: [] } } } } },
 };
 
-test('config esquema: Recalcular rango por tipo — Reventa con Producción; Fraccionado sólo el $/kg de sus graneles', async () => {
+test('config esquema: Recalcular rango por tipo — Reventa sola; Fraccionado sólo el $/kg de sus graneles', async () => {
   const a = appCon(migrarConfigFraccionado(MIGRADO).costeo, { query: sigaFalso, archivos: ARCHIVOS_FALSOS });
   try {
-    // Reventa 1000 + Producción 1 kg de harina 330,58 (el granel de 10000 $/kg no entra: Fraccionado ya tiene su config)
-    assert.deepStrictEqual(await a.pedir('POST', '/api/precios/config/esquema/rango'), { rango: { desde: 330.58, hasta: 1000 }, n: 2 });
+    // Reventa 1000 sola (el granel de 10000 $/kg no entra: Fraccionado ya tiene su config) → no alcanza
+    assert.match((await a.pedir('POST', '/api/precios/config/esquema/rango')).error, /suficientes costos/);
     // Fraccionado: un solo granel → no alcanza para percentiles
     assert.match((await a.pedir('POST', '/api/precios/config/esquema/rango?tipo=fraccionado')).error, /suficientes costos/);
     assert.match((await a.pedir('POST', '/api/precios/config/esquema/rango?tipo=x')).error, /tipo inválido/);
   } finally { a.cerrar(); }
 });
 
-test('config esquema: Recalcular rango con Fraccionado sin migrar junta los tres tipos (usa las tablas de la raíz)', async () => {
+test('config esquema: Recalcular rango con Fraccionado sin migrar junta Reventa y Fraccionado (usa las tablas de la raíz)', async () => {
   const a = appCon(MIGRADO, { query: sigaFalso, archivos: ARCHIVOS_FALSOS });
   try {
-    // Reventa 1000 + Producción 330,58 + el granel de Fraccionado 10000 $/kg
-    assert.deepStrictEqual(await a.pedir('POST', '/api/precios/config/esquema/rango'), { rango: { desde: 330.58, hasta: 10000 }, n: 3 });
+    // Reventa 1000 + el granel de Fraccionado 10000 $/kg
+    assert.deepStrictEqual(await a.pedir('POST', '/api/precios/config/esquema/rango'), { rango: { desde: 1000, hasta: 10000 }, n: 2 });
   } finally { a.cerrar(); }
 });
 
@@ -141,10 +137,10 @@ test('decisión: PUT guarda/quita, valida el costo manual; DELETE las borra', as
     assert.strictEqual((await a.pedir('PUT', '/api/precios/decision/1', { fuente: 'manual' })).decision.fuente, 'manual');
     assert.match((await a.pedir('PUT', '/api/precios/decision/50', { fuente: 'manual' })).error, /costo manual/);
     assert.match((await a.pedir('PUT', '/api/precios/decision/50', {})).error, /fuente/);
-    await a.pedir('PUT', '/api/precios/decision/6319', { fuente: 'sistema' });
-    assert.deepStrictEqual(Object.keys(a.leer().decisiones).sort(), ['1', '6319']);
+    await a.pedir('PUT', '/api/precios/decision/50', { fuente: 'sistema' });
+    assert.deepStrictEqual(Object.keys(a.leer().decisiones).sort(), ['1', '50']);
     assert.strictEqual((await a.pedir('PUT', '/api/precios/decision/1', { fuente: null })).decision, null);
-    assert.deepStrictEqual(Object.keys(a.leer().decisiones), ['6319']);
+    assert.deepStrictEqual(Object.keys(a.leer().decisiones), ['50']);
     await a.pedir('DELETE', '/api/precios/decisiones');
     assert.deepStrictEqual(a.leer().decisiones, {});
   } finally { a.cerrar(); }
@@ -156,15 +152,14 @@ test('decisión: el PLU tiene que ser una fila decidible y la fuente tener suger
   try {
     assert.match((await decidir('777', 'sistema')).error, /no está en ningún listado/); // PLU desconocido
     assert.match((await decidir('51', 'sistema')).error, /presentación de Fraccionado.*PLU 50/); // la decisión es del granel
-    assert.match((await decidir('6319', 'ultimaCompra')).error, /fuente ultimaCompra \(disponibles: sistema\)/); // Producción sólo sistema
-    assert.match((await decidir('6319', 'manual')).error, /costo manual/);
+    assert.match((await decidir('50', 'manual')).error, /costo manual/);
     assert.match((await decidir('1', 'ultimaCompra')).error, /disponibles: sistema/); // Reventa sin compra registrada
     assert.deepStrictEqual(Object.keys(a.leer().decisiones), ['999']); // ningún rechazo escribió
-    for (const plu of ['1', '50', '6319']) assert.strictEqual((await decidir(plu, 'sistema')).decision.fuente, 'sistema', plu);
-    assert.deepStrictEqual(Object.keys(a.leer().decisiones).sort(), ['1', '50', '6319', '999']);
+    for (const plu of ['1', '50']) assert.strictEqual((await decidir(plu, 'sistema')).decision.fuente, 'sistema', plu);
+    assert.deepStrictEqual(Object.keys(a.leer().decisiones).sort(), ['1', '50', '999']);
     assert.strictEqual((await decidir('999', null)).decision, null); // limpiar una decisión vieja sin fila
     assert.strictEqual((await decidir('1', null)).decision, null);
-    assert.deepStrictEqual(Object.keys(a.leer().decisiones).sort(), ['50', '6319']);
+    assert.deepStrictEqual(Object.keys(a.leer().decisiones).sort(), ['50']);
   } finally { a.cerrar(); }
 });
 
@@ -172,7 +167,8 @@ test('listado y export: tipo inválido; SIGA vacío → sin filas y listas sólo
   const a = appCon(MIGRADO);
   try {
     assert.match((await a.pedir('GET', '/api/precios/esquema/listado?tipo=otro')).error, /tipo/);
-    for (const tipo of ['almacen', 'fraccionado', 'produccion']) {
+    assert.match((await a.pedir('GET', '/api/precios/esquema/listado?tipo=produccion')).error, /tipo inválido/);
+    for (const tipo of ['almacen', 'fraccionado']) {
       const j = await a.pedir('GET', `/api/precios/esquema/listado?tipo=${tipo}`);
       assert.deepStrictEqual([j.migrado, j.filas], [true, []], tipo);
     }
@@ -200,19 +196,6 @@ test('detalle: con el permiso trae el desglose; sin él, no; el listado nunca', 
   }
 });
 
-test('listado Producción: "A revisar" con la materia prima que se movió desde la validación (costo de su tab)', async () => {
-  const recetas = JSON.parse(JSON.stringify(ARCHIVOS_FALSOS['recetas_produccion.json']));
-  const prod = recetas.productos['p-mezcla'];
-  prod.recetas.base.validado = { fecha: '2026-10-01', costoKg: 300, costos: { 300: 300 } };
-  prod.presentaciones['6319'].validado = { fecha: '2026-10-01', costoUnidad: 300, costos: { 300: 300 } };
-  const a = appCon({ ...MIGRADO, toleranciaPct: 3 }, { query: sigaFalso, archivos: { ...ARCHIVOS_FALSOS, 'recetas_produccion.json': recetas } });
-  try {
-    const { filas } = await a.pedir('GET', '/api/precios/esquema/listado?tipo=produccion');
-    const f = filas.find(x => x.plu === '6319');
-    // Harina: sistema 330,58 vs 300 validado
-    assert.deepStrictEqual(f.aRevisar, [{ plu: '300', nombre: 'Harina', antes: 300, ahora: 330.58 }]);
-  } finally { a.cerrar(); }
-});
 
 // ── Decisión temporal (spec §3) ──
 test('decisión: PUT guarda el usuario de la sesión y la foto de los vigentes; si SIGA cambia el precio, el listado la poda', async () => {
@@ -243,47 +226,6 @@ test('decisión: DELETE /decisiones/mias borra sólo las del usuario de la sesi�
   } finally { a.cerrar(); }
 });
 
-// ── Producción en el modal: el detalle resuelve PLUs de receta y de envasado (granel + insumos) ──
-const COSTOS_ENV = { ...COSTOS_FALSOS, 9710: ['Miel granel', 2000], 6334: ['Frasco 500', 300] };
-const sigaEnv = async (sql) => {
-  const ids = (sql.match(/p\.IdProducto IN \(([^)]*)\)/) || [])[1];
-  if (ids) return ids.match(/\w+/g).filter(id => COSTOS_ENV[id]).map(id => ({ IdProducto: id, NombreProducto: COSTOS_ENV[id][0], CostoSistema: COSTOS_ENV[id][1], IvaCompraPct: 21 }));
-  return sigaFalso(sql);
-};
-const RECETAS_ENV = { productos: { ...ARCHIVOS_FALSOS['recetas_produccion.json'].productos,
-  'p-miel': { tipo: 'envasado', familia: 'Miel', nombre: 'Pradera', granelPlu: '9710', presentaciones: { 2280: { kgPorUnidad: 0.5, componentes: [{ plu: '6334', cantidad: 1 }] } } } } };
-
-test('detalle Producción: PLU de receta y PLU envasado con sugerido; el envasado trae granel + insumos', async () => {
-  const a = appCon(MIGRADO, { query: sigaEnv, archivos: { ...ARCHIVOS_FALSOS, 'recetas_produccion.json': RECETAS_ENV } });
-  try {
-    const r = await a.pedir('GET', '/api/precios/esquema/detalle/6319?tipo=produccion');
-    assert.ok(r.sugeridos.sistema.minorista.precio > 0, JSON.stringify(r));
-    assert.ok(r.sugeridos.sistema.desglose);
-    assert.deepStrictEqual(r.componentesCosto.map(c => [c.rol, c.plu, c.importe]), [['mp', '300', 330.58]]); // materias primas por unidad
-    const e = await a.pedir('GET', '/api/precios/esquema/detalle/2280?tipo=produccion');
-    assert.ok(e.sugeridos.sistema.minorista.precio > 0, JSON.stringify(e));
-    assert.strictEqual(e.tipoProduccion, 'envasado');
-    assert.deepStrictEqual(e.componentesCosto.map(c => [c.rol, c.plu]), [['granel', '9710'], ['empaque', '6334']]);
-  } finally { a.cerrar(); }
-});
-
-test('Reventa sin los PLUs de venta de Producción: ni listado, ni decisión como Reventa, ni export doble; la MP sigue costeando', async () => {
-  // 6319 (presentación de receta) y 2280 (envasado) también están en el rubro Almacen de SIGA; 300 (materia prima) también.
-  const almacen = ['1', '6319', '2280', '300'].map(id => ({ IdProducto: id, NombreProducto: `P${id}`, CostoSistema: 1000, IvaCompraPct: 21 }));
-  const query = async sql => (sql.includes("NombreRubro = 'Almacen'") ? almacen : sigaEnv(sql));
-  const a = appCon(MIGRADO, { query, archivos: { ...ARCHIVOS_FALSOS, 'recetas_produccion.json': RECETAS_ENV } });
-  try {
-    const { filas } = await a.pedir('GET', '/api/precios/esquema/listado?tipo=almacen');
-    assert.deepStrictEqual(filas.map(f => f.plu).sort(), ['1', '300']);
-    assert.match((await a.pedir('GET', '/api/precios/esquema/detalle/6319?tipo=almacen')).error, /no encontrado/);
-    assert.strictEqual((await a.pedir('PUT', '/api/precios/decision/6319', { fuente: 'sistema' })).decision.fuente, 'sistema'); // como Producción
-    const e = await a.pedir('GET', '/api/precios/esquema/export');
-    assert.strictEqual(e.listas.minorista.filter(r => r[0] === 6319).length, 1); // una sola vez
-    const p = (await a.pedir('GET', '/api/precios/esquema/listado?tipo=produccion')).filas.find(f => f.plu === '6319');
-    assert.strictEqual(p.costoSistema, 330.58); // la materia prima 300 sigue con su costo
-  } finally { a.cerrar(); }
-});
-
 // ── Insumos y mano de obra de Producción (2026-10-13) ──
 test('config esquema: PUT costo-hora valida antes de escribir; el GET lo devuelve (sin cargar → null)', async () => {
   const a = appCon(MIGRADO);
@@ -298,26 +240,6 @@ test('config esquema: PUT costo-hora valida antes de escribir; el GET lo devuelv
   } finally { a.cerrar(); }
 });
 
-test('detalle Producción: el costo suma insumos + mano de obra (costo hora de Configuración); desglose sólo con el permiso', async () => {
-  const recetas = JSON.parse(JSON.stringify(RECETAS_ENV));
-  recetas.productos['p-mezcla'].presentaciones['6319'] = { recetaId: 'base', kgPorUnidad: 1, insumos: [{ plu: '6334', cantidad: 2 }], minutosPorUnidad: 3 };
-  recetas.productos['p-miel'].presentaciones['2280'].minutosPorUnidad = 1;
-  for (const sinConfig of [false, true]) {
-    const a = appCon({ ...MIGRADO, costoHora: 6000 }, { query: sigaEnv, sinConfig, archivos: { ...ARCHIVOS_FALSOS, 'recetas_produccion.json': recetas } });
-    try {
-      const r = await a.pedir('GET', '/api/precios/esquema/detalle/6319?tipo=produccion');
-      // Harina 330,58 + 2 × frasco 300 + 3 min × $6000/h = 300
-      assert.strictEqual(r.costoSistema, 1230.58);
-      const e = await a.pedir('GET', '/api/precios/esquema/detalle/2280?tipo=produccion');
-      if (sinConfig) {
-        assert.ok(!('componentesCosto' in r) && !('componentesCosto' in e));
-        continue;
-      }
-      assert.deepStrictEqual(r.componentesCosto.map(c => [c.rol, c.plu, c.importe]), [['mp', '300', 330.58], ['insumo', '6334', 600], ['mo', '_manoObra', 300]]);
-      assert.deepStrictEqual(e.componentesCosto.map(c => [c.rol, c.plu, c.importe]), [['granel', '9710', 1000], ['empaque', '6334', 300], ['mo', '_manoObra', 100]]);
-    } finally { a.cerrar(); }
-  }
-});
 
 test('margen del producto: PUT guarda/quita por PLU decidible (granel en Fraccionado), mueve el precio del listado; inválido no escribe', async () => {
   const a = appCon({ ...MIGRADO, margenProducto: { 999: { minorista: 1 } } }, { query: sigaFalso, archivos: ARCHIVOS_FALSOS });
@@ -327,15 +249,15 @@ test('margen del producto: PUT guarda/quita por PLU decidible (granel en Fraccio
     return (f.presentaciones ? f.presentaciones[0] : f).sugeridos.sistema.minorista.precio;
   };
   try {
-    const antes = { almacen: await precio('almacen', '1'), fraccionado: await precio('fraccionado', '50'), produccion: await precio('produccion', '6319') };
+    const antes = { almacen: await precio('almacen', '1'), fraccionado: await precio('fraccionado', '50') };
     assert.match((await poner('777', { minorista: 5 })).error, /no está en ningún listado/);
     assert.match((await poner('51', { minorista: 5 })).error, /presentación de Fraccionado.*PLU 50/);
     assert.match((await poner('1', { minorista: -100 })).error, /margenProducto\.minorista: El margen/);
     assert.match((await poner('1', { mayorista: 5 })).error, /canal desconocido/);
     assert.deepStrictEqual(a.leer().margenProducto, { 999: { minorista: 1 } }); // ningún rechazo escribió
-    for (const plu of ['1', '50', '6319']) assert.deepStrictEqual((await poner(plu, { minorista: 20, pack: 0 })).margenProducto, { modo: 'ajuste', minorista: 20 }, plu);
-    assert.deepStrictEqual(Object.keys(a.leer().margenProducto).sort(), ['1', '50', '6319', '999']);
-    for (const [tipo, plu] of [['almacen', '1'], ['fraccionado', '50'], ['produccion', '6319']]) {
+    for (const plu of ['1', '50']) assert.deepStrictEqual((await poner(plu, { minorista: 20, pack: 0 })).margenProducto, { modo: 'ajuste', minorista: 20 }, plu);
+    assert.deepStrictEqual(Object.keys(a.leer().margenProducto).sort(), ['1', '50', '999']);
+    for (const [tipo, plu] of [['almacen', '1'], ['fraccionado', '50']]) {
       assert.ok(await precio(tipo, plu) > antes[tipo], tipo);
     }
     const l = await a.pedir('GET', '/api/precios/esquema/listado?tipo=almacen');
@@ -348,7 +270,7 @@ test('margen del producto: PUT guarda/quita por PLU decidible (granel en Fraccio
     assert.strictEqual((await poner('1', { modo: 'fijo', minorista: 20 })).margenProducto.minorista, 20);
     assert.strictEqual((await poner('999', {})).margenProducto, null); // vacío borra (aunque el PLU ya no esté)
     assert.strictEqual((await poner('1', { minorista: 0 })).margenProducto, null);
-    assert.deepStrictEqual(Object.keys(a.leer().margenProducto).sort(), ['50', '6319']);
+    assert.deepStrictEqual(Object.keys(a.leer().margenProducto).sort(), ['50']);
     assert.strictEqual(await precio('almacen', '1'), antes.almacen);
   } finally { a.cerrar(); }
 });
@@ -362,14 +284,14 @@ test('margen del producto: el modo precio ya no se guarda acá (el precio fijo e
 });
 
 test('margen del producto: sin precios-config → 403 al guardar y ni listado ni detalle lo traen (tampoco margenProductoPct)', async () => {
-  const costeo = { ...MIGRADO, margenProducto: { 1: { minorista: 20 }, 50: { minorista: 5 }, 6319: { minorista: 3 } } };
+  const costeo = { ...MIGRADO, margenProducto: { 1: { minorista: 20 }, 50: { minorista: 5 } } };
   const a = appCon(costeo, { query: sigaFalso, archivos: ARCHIVOS_FALSOS, sinConfig: true, guard: true });
   try {
     assert.match((await a.pedir('PUT', '/api/precios/config/esquema/margen-producto/1', { minorista: 1 })).error, /Sin permiso/);
     assert.deepStrictEqual(a.leer().margenProducto, costeo.margenProducto);
-    for (const tipo of ['almacen', 'fraccionado', 'produccion']) {
+    for (const tipo of ['almacen', 'fraccionado']) {
       const txt = JSON.stringify([await a.pedir('GET', `/api/precios/esquema/listado?tipo=${tipo}`),
-        await a.pedir('GET', `/api/precios/esquema/detalle/${{ almacen: '1', fraccionado: '50', produccion: '6319' }[tipo]}?tipo=${tipo}`)]);
+        await a.pedir('GET', `/api/precios/esquema/detalle/${{ almacen: '1', fraccionado: '50' }[tipo]}?tipo=${tipo}`)]);
       assert.ok(!txt.includes('margenProducto'), tipo);
       assert.ok(txt.includes('"precio"'), tipo); // el precio (ya con el ajuste) sí viaja
     }
@@ -460,7 +382,7 @@ test('importar planilla: marca por Costo/Precio con usuario y foto de vigentes (
     assert.strictEqual(a.escrituras() - antes, 1);
     assert.deepStrictEqual([r.marcados, r.sinClasificar, r.total], [{ sistema: 1, ultimaCompra: 1, manual: 0 }, 1, 5]);
     assert.deepStrictEqual(r.sinCoincidencia.map(x => [x.codigo, x.nombre, x.costoSistema, x.motivo]), [['5', 'Fideos', 300, 'Ningún costo ni precio coincide']]);
-    assert.deepStrictEqual(r.noEncontrados.map(x => [x.codigo, x.motivo]), [['777', 'Código no encontrado en Reventa'], ['6319', 'Es de Producción (se decide en Producción)']]);
+    assert.deepStrictEqual(r.noEncontrados.map(x => [x.codigo, x.motivo]), [['777', 'Código no encontrado en Reventa'], ['6319', 'Código no encontrado en Reventa']]);
     const d = a.leer().decisiones;
     assert.deepStrictEqual(Object.keys(d).sort(), ['1', '4']);
     assert.deepStrictEqual([d[1].fuente, d[1].usuario, d[1].vigente, d[4].fuente, d[4].vigente], ['ultimaCompra', 'ana', { 1: 1800, 2: 16000 }, 'sistema', { 4: null }]);
@@ -490,7 +412,7 @@ test('config por tipo: PUT ?tipo=fraccionado guarda en costeo.fraccionado y no t
   const url = r => `/api/precios/config/esquema/${r}?tipo=fraccionado`;
   try {
     assert.strictEqual((await a.pedir('PUT', url('precio'), { ivaVentaPct: 10.5, toleranciaPct: 3, redondeo: RED })).ivaVentaPct, 10.5);
-    const tipos = { almacen: false, fraccionado: true, produccion: false };
+    const tipos = { almacen: false, fraccionado: true };
     const c = await a.pedir('PUT', url('costos'), { modoGastos: 'precio', gastosVenta: [{ concepto: 'Flete', pct: 2, tipos }], extrasMinorista: [] });
     assert.deepStrictEqual(c.gastosVenta, [{ id: 'flete', concepto: 'Flete', pct: 2, tipos }]); // la vista con tilde sólo Fraccionado
     await a.pedir('PUT', url('margenes'), { minorista: T_FRACC, pack: T_FRACC, bulto: T_FRACC, ajustesPeso: { tramosG: [300], puntos: [9] } });
@@ -524,18 +446,17 @@ test('PUT margenes Fraccionado: pack/bulto opcionales (sin ellas no es error y s
   } finally { a.cerrar(); }
 });
 
-test('config por tipo: Fraccionado usa sus márgenes; Reventa y Producción siguen con los de la raíz', async () => {
+test('config por tipo: Fraccionado usa sus márgenes; Reventa sigue con los de la raíz', async () => {
   const a = appCon(CON_FRACC, { query: sigaFalso, archivos: ARCHIVOS_FALSOS });
   const precio = async (tipo, plu) => {
     const f = await a.pedir('GET', `/api/precios/esquema/detalle/${plu}?tipo=${tipo}`);
     return (f.presentaciones ? f.presentaciones[0] : f).sugeridos.sistema.minorista.precio;
   };
   try {
-    const antes = { almacen: await precio('almacen', '1'), fraccionado: await precio('fraccionado', '50'), produccion: await precio('produccion', '6319') };
+    const antes = { almacen: await precio('almacen', '1'), fraccionado: await precio('fraccionado', '50') };
     await a.pedir('PUT', '/api/precios/config/esquema/margenes?tipo=fraccionado', { minorista: T_FRACC, pack: T_FRACC, bulto: T_FRACC });
     assert.ok(await precio('fraccionado', '50') > antes.fraccionado);
     assert.strictEqual(await precio('almacen', '1'), antes.almacen);
-    assert.strictEqual(await precio('produccion', '6319'), antes.produccion);
     await a.pedir('PUT', '/api/precios/config/esquema/precio?tipo=fraccionado', { ivaVentaPct: 21, toleranciaPct: 7, redondeo: RED });
     assert.strictEqual((await a.pedir('GET', '/api/precios/esquema/listado?tipo=fraccionado')).toleranciaPct, 7);
     assert.strictEqual((await a.pedir('GET', '/api/precios/esquema/listado?tipo=almacen')).toleranciaPct, 3);
@@ -724,7 +645,7 @@ test('precio fijo: quitar no toca la decisión de otra fuente', async () => {
 test('decisión "precio": exige precio fijo guardado y una fila de Reventa; el listado trae sugeridos.precio y el export sale con el precio fijo y el costo de referencia', async () => {
   const a = appCon({ ...MIGRADO, precioFijo: { 1: { minorista: 3999 } } }, { query: sigaFalso, archivos: ARCHIVOS_FALSOS });
   try {
-    for (const plu of ['50', '6319']) assert.match((await a.pedir('PUT', `/api/precios/decision/${plu}`, { fuente: 'precio' })).error, /precio fijo/, plu);
+    for (const plu of ['50']) assert.match((await a.pedir('PUT', `/api/precios/decision/${plu}`, { fuente: 'precio' })).error, /precio fijo/, plu);
     const f = await a.pedir('GET', '/api/precios/esquema/detalle/1?tipo=almacen');
     assert.deepStrictEqual(f.precioFijo, { minorista: 3999 });
     assert.deepStrictEqual([f.sugeridos.precio.minorista.precio, f.sugeridos.precio.fuenteRef], [3999, 'sistema']);

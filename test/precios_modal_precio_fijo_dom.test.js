@@ -107,13 +107,6 @@ test('Reventa sin ningún costo: "Usar" queda deshabilitado con su motivo', () =
   assert.match(dom.cuerpo(), /id="mdPfUsar" class="cfg-btn2" disabled title="Sin costo cargado/);
 });
 
-test('Producción y Fraccionado no tienen la card Precio fijo (sus tarjetas no cambian)', () => {
-  const dom = crearContexto();
-  abrir(dom, 'produccion', reventa({ minorista: 3999 }));
-  assert.deepStrictEqual(tarjetas(dom.cuerpo()), ['', 'sistema']);
-  assert.doesNotMatch(dom.cuerpo(), /mdPf|Precio fijo/);
-});
-
 test('Card Precio fijo: "Usar" guarda el precio fijo y elige la decisión "precio"; vacío avisa sin pedir; "Quitar" borra sin decidir', async () => {
   const dom = crearContexto();
   const pedidos = [];

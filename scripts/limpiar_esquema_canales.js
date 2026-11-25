@@ -3,14 +3,12 @@
 // Se corre A MANO, una vez por instalación, DESPUÉS de migrar_esquema_canales.js y con el server ya en la versión nueva
 // (la vieja volvería a escribir claves muertas):
 //   node scripts/limpiar_esquema_canales.js [carpeta data]
-// Saca de costeo.json y recetas_produccion.json lo que el código ya no lee (listas exactas: lib/precios_config_esquema
-// CLAVES_MUERTAS_COSTEO y lib/precios_produccion limpiarRecetas; desde 2026-10-13 conserva costoHora y los insumos/minutos
-// por unidad de las presentaciones, que volvieron con la mano de obra de Producción). Idempotente. Backup <archivo>.bak-limpieza-esquema
+// Saca de costeo.json lo que el código ya no lee (lista exacta: lib/precios_config_esquema CLAVES_MUERTAS_COSTEO; conserva
+// costoHora). Idempotente. (recetas_produccion.json se fue con Producción v1.) Backup <archivo>.bak-limpieza-esquema
 // (si ya existe no se pisa: es el original). Escritura atómica (tmp + rename). Conviene correrlo sin nadie editando.
 const fs = require('fs');
 const path = require('path');
 const { limpiarCosteo, migrarEsquemaCanales } = require('../lib/precios_config_esquema');
-const { limpiarRecetas } = require('../lib/precios_produccion');
 
 function limpiarArchivo(ruta, limpiar) {
   const nombre = path.basename(ruta);
@@ -30,7 +28,7 @@ function main(dir = path.join(__dirname, '..', 'data')) {
   if (fs.existsSync(costeo) && migrarEsquemaCanales(JSON.parse(fs.readFileSync(costeo, 'utf8'))) !== null) {
     throw new Error('costeo.json sin migrar (o a medio migrar): correr antes node scripts/migrar_esquema_canales.js');
   }
-  return [limpiarArchivo(costeo, limpiarCosteo), limpiarArchivo(path.join(dir, 'recetas_produccion.json'), limpiarRecetas)];
+  return [limpiarArchivo(costeo, limpiarCosteo)];
 }
 
 if (require.main === module) {

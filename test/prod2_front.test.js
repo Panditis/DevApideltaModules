@@ -27,19 +27,13 @@ test('shell: navtab, badge, panel master-detail y modal de importación', () => 
   assert.match(html, /<dialog id="dlgProd2Import"[^>]*aria-labelledby="p2ImpTitulo"/);
 });
 
-test('la tab vieja está apagada (navtab y panel ocultos) pero sus scripts, rutas y elementos siguen', () => {
-  assert.match(html, /<button class="navtab !hidden" data-tipo="produccion" hidden>[^<]*<span id="tabProdBadge"/);
-  assert.match(html, /<div id="panel-produccion" class="tab-panel hidden !hidden" hidden>/);
-  assert.match(html, /#prToast,#prExito\{display:none!important\}/);
-  const viejos = [...html.matchAll(/<script src="\/js\/(precios_produccion[\w]*|precios_prod_[\w]+)\.js"><\/script>/g)].map(m => m[1]);
-  assert.ok(viejos.length >= 24, `scripts viejos: ${viejos.length}`);
-  for (const n of viejos) assert.ok(server.includes(`'/js/${n}.js'`), n);
+test('la tab vieja ya no existe: sin navtab, panel ni scripts; queda solo Producción (prod2)', () => {
+  assert.doesNotMatch(html, /data-tipo="produccion"/);
+  assert.doesNotMatch(html, /panel-produccion|tabProdBadge|prToast/);
+  assert.doesNotMatch(html, /<script src="\/js\/(precios_produccion[\w]*|precios_prod_[\w]+|precios_listado_variedades)\.js"><\/script>/);
   assert.match(html, /data-tipo="prod2">Producción <span id="tabProd2Badge"/);
   assert.doesNotMatch(html, /data-tipo="prod2">Producción v2/, 'la tab nueva se llama Producción');
   assert.match(html, /<button class="navtab on" data-tipo="almacen">/, 'la tab por defecto sigue siendo Reventa');
-  let sucios = '';
-  try { sucios = require('node:child_process').execFileSync('git', ['status', '--porcelain', '--', 'public/js/precios_prod_*.js', 'public/js/precios_produccion*.js'], { cwd: RAIZ, encoding: 'utf8' }); } catch (_e) { /* sin git: solo lo estático */ }
-  assert.strictEqual(sucios.trim(), '', 'los JS de la tab vieja no se tocan');
 });
 
 test('cada prod2_*.js existe, se carga en precios.html, tiene ruta explícita en server.js y respeta el orden', () => {

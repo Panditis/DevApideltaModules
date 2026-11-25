@@ -6,7 +6,7 @@
 // la lista y el del subrubro, NO guarda); el texto gris "hist. X · N cargas" de cada producto de esa lista; el resumen de cargas usadas y descartadas; y el panel "Ver
 // distribución" de un subrubro (histograma de los min/kg por producto con su mediana y su valor actual, y los productos que más se
 // alejan, cada uno con "Fijar"). Todo es min/kg a 1 kg, SIN el ajuste del tramo de peso (la fórmula lo suma por presentación).
-// Globales: esc, numOrNull (precios_comun.js), getJson (precios_produccion.js), msgEsq (precios_config_esquema.js).
+// Globales: esc, numOrNull (precios_comun.js), getJson (precios_comun.js), msgEsq (precios_config_esquema.js).
 const API_HF = '/api/precios/config/esquema/fraccionado/historial';
 const MAX_BARRAS_HF = 12;   // barras del histograma como mucho (la de atípicos incluida); el paso redondo se elige para que entren
 const MIN_BARRAS_HF = 6;    // barras que se buscan como mínimo (si el rango lo permite con un paso redondo)

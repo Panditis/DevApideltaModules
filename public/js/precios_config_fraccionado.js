@@ -1,6 +1,6 @@
 // ── Precios · Configuración › Costeo Fraccionado (specs 2026-10-21-precios-fraccionado-costeo-design §9.3,
 // 2026-10-23-precios-fraccionado-peso-subrubro-design §6 y 2026-10-29-precios-fraccionado-tiempos-historial-design) ──
-// Script clásico, después de precios_config_esquema.js y precios_produccion.js. Sub-tab sólo con el switch de Configuración en
+// Script clásico, después de precios_config_esquema.js. Sub-tab sólo con el switch de Configuración en
 // Fraccionado (mostrarCosteoFracc). Minutos por unidad = (min/kg + ajuste del tramo) × kg de la presentación. Arriba una barra de
 // estado (qué falta) que lleva a cada tarjeta; después "Ajuste por tramo de peso" (± min/kg global según el peso; el tramo que
 // cubre 1 kg es la base y queda fija en 0), Máquinas (costo hora; cada producto elige la suya en su modal), los subrubros de SIGA

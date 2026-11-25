@@ -7,7 +7,7 @@
 // layout a dos tarjetas (pintarModalFraccionadoMd, precios_modal_fraccionado.js: configuración del granel a la izquierda, ~70 %,
 // precios de las presentaciones y su variación a la derecha, ~30 %) con estas mismas piezas. Globales: el modal compartido #mDet (abrirModal,
 // cerrarDetalle) y formato/pedidos de precios_comun.js; de precios_listados.js: guardarDecision, renderListado,
-// cargarListado; de precios_config.js: activarTab; de precios_produccion.js: salirDeProduccion, refrescarAlertasProduccion.
+// cargarListado; de precios_config.js: activarTab.
 const TIPO_CANAL = { pack: 'Pack', bulto: 'Bulto' };
 
 // Filas de la tabla por canal para una fuente. Fraccionado: una fila minorista por presentación ($/kg); el granel sólo
@@ -79,20 +79,19 @@ function opcionesCosto(fila, tipo, { manualSiempre = false, precioSiempre = fals
   const actual = fila.decision ? fila.decision.fuente : null;
   const conPrecio = tipo === 'almacen' ? precioSiempre || fila.precioFijo != null || actual === 'precio'
     : tipo === 'fraccionado' && (precioSiempre || actual === 'precio' || (fila.presentaciones || []).some(p => p.precioFijo != null)); // Fraccionado: el precio fijo es de las presentaciones
-  const fuentes = tipo === 'produccion' ? ['sistema']
-    : ['sistema', 'ultimaCompra', ...(manualSiempre || fila.costoManual != null || actual === 'manual' ? ['manual'] : []), ...(conPrecio ? ['precio'] : [])];
+  const fuentes = ['sistema', 'ultimaCompra', ...(manualSiempre || fila.costoManual != null || actual === 'manual' ? ['manual'] : []), ...(conPrecio ? ['precio'] : [])];
   const noCambiar = { valor: '', texto: 'No cambiar', costo: null, precio: fila.vigente ?? null, deltaPct: null, estado: null, disponible: true, motivo: null };
   return [noCambiar, ...fuentes.map(f => {
     const r = resumenMinorista(fila, f);
     const costo = f === 'precio' ? null : (fila[COSTO_FUENTE[f]] ?? null); // el precio fijo muestra sus campos, no un costo
-    const sinDato = tipo === 'produccion' ? 'La receta no tiene costo' : f === 'precio' && fila.precioFijo ? 'Sin costo para calcular el margen' : MOTIVO_SIN_COSTO[f];
+    const sinDato = f === 'precio' && fila.precioFijo ? 'Sin costo para calcular el margen' : MOTIVO_SIN_COSTO[f];
     const motivo = r.ok ? null : r.error ? MOTIVO_ERROR[r.error] || 'No se pudo calcular el precio' : sinDato;
-    return { valor: f, texto: tipo === 'produccion' ? 'Aumentar' : TXT_OPCION[f], costo, precio: r.precio, deltaPct: r.deltaPct, estado: r.estado,
+    return { valor: f, texto: TXT_OPCION[f], costo, precio: r.precio, deltaPct: r.deltaPct, estado: r.estado,
       disponible: r.ok || f === actual, motivo, n: r.n };
   })];
 }
 
-// <select> de decisión de los listados (precios_listados.js y la tabla de códigos de Envasado): las mismas opciones, precios y Δ%
+// <select> de decisión de los listados (precios_listados.js): las mismas opciones, precios y Δ%
 // que el modal (opcionesCosto) con texto compacto: "No cambiar", "Sistema · $ 1.800 (+3.2%)" (Fraccionado: "Sistema · prom. +3.2%",
 // el promedio de las presentaciones; Producción: "Aumentar · …"). Sin precio → "Última compra · Sin compras registradas" y
 // deshabilitada (salvo la decisión guardada, que se ve aunque ya no tenga precio). → [{ valor, texto, disabled }].
@@ -100,7 +99,7 @@ const ETIQUETA_SELECT = { sistema: 'Sistema', ultimaCompra: 'Última compra', ma
 const FMT_MD = typeof module === 'object' && module.exports ? require('./precios_comun.js') : { esc, fmtMoney, fmtPrecio, fmtPct };
 function textoOpcionSelect(o, tipo, fracc) {
   if (o.valor === '') return 'No cambiar';
-  const nombre = tipo === 'produccion' ? o.texto : ETIQUETA_SELECT[o.valor] || o.texto;
+  const nombre = ETIQUETA_SELECT[o.valor] || o.texto;
   if (!o.disponible || o.motivo) return `${nombre} · ${o.motivo || 'Sin precio'}`;
   const delta = o.deltaPct == null ? null : FMT_MD.fmtPct(o.deltaPct);
   if (fracc) return `${nombre} · ${delta == null ? 'sin vigente' : `prom. ${delta}`}`;
@@ -126,7 +125,7 @@ const avisosCanalMd = r => (r.faltante === 'unidades' ? ' <span class="md-warn">
 function estadoDecision(fila, tipo) {
   if (!fila.decision) return { exporta: false, texto: 'Sin cambios · no se exporta' };
   const f = fila.decision.fuente;
-  return { exporta: true, texto: tipo === 'produccion' ? 'Se exporta con aumento' : `Se exporta con ${(TXT_OPCION[f] || f).toLowerCase()}` };
+  return { exporta: true, texto: `Se exporta con ${(TXT_OPCION[f] || f).toLowerCase()}` };
 }
 
 // Modo de venta de un pack/bulto pesable → pedido a /api/precios/pack-bulto/venta/:plu. Por kg se guarda explícito (PUT modo kg).
@@ -223,7 +222,7 @@ let mdFuente = 'sistema';  // fuente cuyos precios se muestran (la decidida; sis
 let mdDetalle = false;     // "Ver detalle" abierto
 let mdMpModo = 'fijo';     // modo del bloque "Margen de este producto": el guardado; 'fijo' si no tiene
 
-const TXT_TIPO_MD = { almacen: 'Reventa', fraccionado: 'Fraccionado', produccion: 'Producción' };
+const TXT_TIPO_MD = { almacen: 'Reventa', fraccionado: 'Fraccionado' };
 // Chip de Δ% contra el vigente: flecha por el signo, color por el semáforo (fuera de tolerancia = subir/bajar).
 function chipDelta(deltaPct, estado, sufijo = '') {
   if (deltaPct == null) return '<span class="md-nd">—</span>';
@@ -332,7 +331,6 @@ const TITULO_COSTO_FR_MD = '¿Con qué costo calculo el precio nuevo?';
 const PARA_COSTO_FR_MD = 'Elegir un costo marca el producto para exportar; “No cambiar” lo desmarca. Se guarda al elegir y vale para todas las presentaciones.';
 function htmlOpcionesCosto(f, ops) {
   const actual = f.decision ? f.decision.fuente : '';
-  const prod = mdEsq.tipo === 'produccion';
   const grupo = `<div id="mdCostos" class="md-opcs" style="--n:${ops.length}">${ops.map(o => htmlOpcionMd(o, f, actual)).join('')}</div>
     <div id="mdDecMsg" class="md-msg" role="status" aria-live="polite"></div>`;
   if (Array.isArray(f.presentaciones)) {
@@ -340,8 +338,8 @@ function htmlOpcionesCosto(f, ops) {
     <div class="md-paso-cab"><h4 class="md-h" aria-hidden="true">${TITULO_COSTO_FR_MD}</h4><p class="md-paso-para">${PARA_COSTO_FR_MD}</p></div>
     <div class="md-paso-cuerpo">${grupo}</div></fieldset>`;
   }
-  return `<fieldset class="md-dec"><legend class="md-h">${prod ? '¿Aumentar el precio con el costo de la receta?' : TITULO_COSTO_FR_MD}</legend>
-    <p class="md-ayuda">Al elegir se guarda solo. ${prod ? '"Aumentar"' : 'Un costo'} marca el producto para exportar; "No cambiar" lo desmarca.</p>
+  return `<fieldset class="md-dec"><legend class="md-h">${TITULO_COSTO_FR_MD}</legend>
+    <p class="md-ayuda">Al elegir se guarda solo. Un costo marca el producto para exportar; "No cambiar" lo desmarca.</p>
     ${grupo}</fieldset>`;
 }
 
@@ -507,7 +505,7 @@ function htmlTablaCanales(f) {
     return `${cab}<tr class="md-may"><td>${r.conIva ? 'Con IVA' : 'Sin IVA'}</td>${celdas(r)}</tr>`;
   }).join('');
   const txt = textoFuenteMd(mdEsq.fila, mdFuente);
-  return `<section class="md-canales"><h4 class="md-h">Precios por canal <span class="md-sub">${esc(mdEsq.tipo !== 'produccion' ? txt : mdEsq.fila.decision ? 'con el aumento' : 'con el costo de la receta, para comparar')}</span></h4>
+  return `<section class="md-canales"><h4 class="md-h">Precios por canal <span class="md-sub">${esc(txt)}</span></h4>
     <table class="md-tabla"><thead><tr><th class="text-left">Canal</th><th>Vigente</th><th>Nuevo</th><th>Δ vs vigente</th>
       <th title="Precio final ÷ costo de mercadería (con sus extras) − 1">Margen total</th></tr></thead><tbody>${cuerpo}</tbody></table></section>`;
 }
@@ -531,7 +529,7 @@ function pasosAjusteMd(c) {
     dto ? ['', `incluye descuento distribuidor −${pctMd(dto)} (margen ${pctMd(c.margenPct + dto)} → ${pctMd(c.margenPct)})`, null] : null].filter(Boolean);
 }
 // Pasos del precio minorista (d = desglose de la fuente; costoTxt = rótulo del primer renglón) y de un pack/bulto (c = d.porVinculo[plu]):
-// [operador, texto, importe tras el paso]. Reventa/Producción los pintan con htmlPasos; Fraccionado, con su propia cuenta (precios_modal_fraccionado.js).
+// [operador, texto, importe tras el paso]. Reventa los pinta con htmlPasos; Fraccionado, con su propia cuenta (precios_modal_fraccionado.js).
 function pasosMinoristaMd(d, costoTxt) {
   const m = d.minorista;
   return [['', costoTxt, d.costo], ['+', `Gastos variables ${pctMd(d.gastosPct)}`, d.costoConGastos], ['×', `Margen ${pctMd(m.margenPct)}`, m.neto], ...pasosAjusteMd(m),
@@ -601,7 +599,6 @@ function htmlVentasPesablesMd(f) {
     <table class="w-full text-sm"><tbody id="mdVentas">${ms.map(htmlVentaMd).join('')}</tbody></table></div>` : '';
 }
 function htmlEdicionCostos(f) {
-  if (mdEsq.tipo === 'produccion') return '';
   const cab = mdEsq.tipo === 'fraccionado' // Fraccionado: subtítulo y para qué sirve (dentro del paso "Costo del granel")
     ? '<div class="md-sb-t">Costos extra</div><p class="md-sb-ayuda">Se suman al costo del granel: un importe por kg ($) o un % del costo.</p>'
     : '<div class="lbl mb-1">Costos extra ($ o % del costo)</div>';
@@ -623,8 +620,8 @@ const UNIDAD_MP_MD = { fijo: 'Margen %', ajuste: '+ pts %' };
 function ayudaMargenProductoMd(modo) {
   const { tipo } = mdEsq;
   const txt = modo === 'fijo'
-    ? `Margen % final de cada canal: reemplaza al margen general${tipo === 'fraccionado' ? ' y al ajuste por peso' : ''}${tipo === 'produccion' ? ' y al margen especial' : ''}. Vacío = margen general.`
-    : `Puntos % por canal: se suman al margen general${tipo === 'produccion' ? ' y al margen especial' : ''}. Vacío o 0 = sin ajuste.`;
+    ? `Margen % final de cada canal: reemplaza al margen general${tipo === 'fraccionado' ? ' y al ajuste por peso' : ''}. Vacío = margen general.`
+    : `Puntos % por canal: se suman al margen general. Vacío o 0 = sin ajuste.`;
   return txt + (tipo === 'fraccionado' ? ' Aplica a todas las presentaciones del granel.' : '');
 }
 function htmlMargenProductoMd(f) {
@@ -663,7 +660,7 @@ function igualarSigaClickMd() {
   document.querySelectorAll('#mDetBody .md-mp-in').forEach(i => { i.value = r.valores[i.dataset.canal] ?? ''; });
   const msg = document.getElementById('mdMargenMsg');
   msg.className = 'text-sm mt-1';
-  const con = mdEsq.tipo === 'produccion' ? 'Con el costo de la receta.' : `Con ${(TXT_OPCION[r.fuente] || r.fuente).toLowerCase()}.`;
+  const con = `Con ${(TXT_OPCION[r.fuente] || r.fuente).toLowerCase()}.`;
   msg.textContent = [con, ...r.notas, 'Revisá y tocá Guardar.'].join(' ');
   document.getElementById('mdMargenGuardar').focus();
 }
@@ -743,7 +740,6 @@ function conectarModalEsquema() {
   };
   document.querySelectorAll('#mDetBody .md-ir-config').forEach(b => b.onclick = () => {
     cerrarDetalle();          // precios_comun.js
-    salirDeProduccion();      // precios_produccion.js
     activarTab(b.dataset.sub); // precios_config.js
   });
   const ver = document.getElementById('mdVerDetalle');
@@ -772,18 +768,11 @@ async function guardarCostoEsq(url, body, metodo = 'PUT', msgId = 'mdMsg') {
     await pedirJson(metodo, url, body); // precios_comun.js: tira con el error del server
   } catch (e) { error(e.message); return false; }
   try {
-    refrescarAlertasProduccion(); // precios_produccion.js: el costo pudo mover "a revisar" (no tira, va antes de recargar el modal)
     const { tipo, fila } = mdEsq;
     await abrirModalEsquema(tipo, fila.plu, { detalle: mdDetalle });
     cargarListado(tipo);
-    if (tipo === 'produccion') refrescarPanelProduccionMd();
   } catch (e) { error(`Se guardó, pero no se pudo recargar: ${e.message}`); }
   return true;
-}
-// El modal pudo abrirse encima del panel de presentaciones de una receta: también se recargan sus precios
-// (prodDet / recargarDetalleProd, precios_produccion.js).
-function refrescarPanelProduccionMd() {
-  if (typeof prodDet !== 'undefined' && prodDet && document.getElementById('prPres')) recargarDetalleProd();
 }
 function conectarEdicionCostos() {
   const plu = encodeURIComponent(mdEsq.fila.plu);

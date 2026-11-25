@@ -2,7 +2,7 @@
 // Vínculos manuales y productos del rubro sin vincular. El precio lo calcula el esquema por canal; el modo de venta de
 // los pesables se edita en el detalle de Fraccionado (precios_modal_esquema.js).
 // Script clásico: usa esc, inputCls, pedirJson (precios_comun.js), avisar, confirmar (precios_config.js) y
-// htmlBuscadorSiga, conectarBuscadorSiga (precios_produccion*.js).
+// htmlBuscadorSiga, conectarBuscadorSiga (precios_comun.js).
 const PB_TIPO = { pack: 'Pack', bulto: 'Bulto' };
 const API_PB = '/api/precios/pack-bulto';
 

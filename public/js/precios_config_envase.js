@@ -1,6 +1,6 @@
 // ── Precios · Configuración › Costeo Fraccionado › tarjeta "Envase" (spec 2026-10-29-precios-fraccionado-envase-bolsa-bobina-design) ──
 // Script clásico, después de precios_config_fraccionado.js: usa sus globales (cfFr, API_FR, pedirEsq, guardarFr, repintarFr, pieFr, esc,
-// campoU, numOrNull, msgEsq, limpiarSucio, fmtMoney, coincideFr) y el buscador de SIGA de precios_produccion.js (htmlBuscadorSiga, conectarBuscadorSiga).
+// campoU, numOrNull, msgEsq, limpiarSucio, fmtMoney, coincideFr) y el buscador de SIGA de precios_comun.js (htmlBuscadorSiga, conectarBuscadorSiga).
 // El envase es un COSTO que se suma al del producto antes de calcular los precios (los márgenes van después). Hay un envase por peso de
 // presentación, con dos formas independientes que se pueden cargar a la vez (cada producto elige cuál usa en su modal; sin elegir, bolsa):
 // bolsa = el PLU de SIGA (cuesta lo que diga su tab) y bobina = gramos de bolsa × $ por kg de bobina (un solo $/kg para todos los pesos).

@@ -19,7 +19,7 @@
 // claseDelta (precios_comun.js), mdEsq, mdFuente, mdDetalle, guardarCostoEsq, htmlResumenMd, htmlAvisoMd, htmlOpcionesCosto,
 // opcionesCosto, manualEnTarjetaMd, htmlMargenProductoMd, htmlEdicionCostos, filasCanales, fmtSug, pesosMd, textoFuenteMd, chipDelta, pasosMinoristaMd,
 // pasosMayoristaMd (precios_modal_esquema.js), API_FR
-// (precios_config_fraccionado.js), getJson (precios_produccion.js), conectarProductoHf (precios_fraccionado_historial.js: el chip del historial
+// (precios_config_fraccionado.js), getJson (precios_comun.js), conectarProductoHf (precios_fraccionado_historial.js: el chip del historial
 // de ESTE producto junto a su min/kg propio, sólo en el bloque de precios-config).
 // El estado del granel en el listado (automático / activo / inactivo) se ve y se cambia en el header de la tarjeta principal (#mDetAct, con permiso de
 // Configuración) y también en Configuración › Costeo Fraccionado › Subrubros y en el botón de la fila del listado.
