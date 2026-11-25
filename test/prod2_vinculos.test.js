@@ -16,3 +16,9 @@ test('candidatosVariante: productos de SIGA con un solo componente = el minorist
     { plu: '9002', nombre: 'Miel Caja', tipo: 'bulto', unidades: 12, yaCargado: true },
   ]);
 });
+
+test('candidatosVariante: unidades fraccionarias (pesables) pasan tal cual', () => {
+  const filas = [{ plu: '9005', nombre: 'Nuez Bulto', basePlu: '500', cantidad: 0.5 }];
+  assert.deepStrictEqual(candidatosVariante('500', armarVinculos(filas, {}).vinculos, new Set()),
+    [{ plu: '9005', nombre: 'Nuez Bulto', tipo: 'bulto', unidades: 0.5, yaCargado: false }]);
+});

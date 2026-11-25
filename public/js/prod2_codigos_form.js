@@ -18,7 +18,7 @@
   function htmlCampos(b, editando, tipoDueno) {
     const [etiquetaKg, ayudaKg] = KG[tipoDueno] || KG.receta;
     if (b.variante) {
-      return `<p class="text-sm">Variante <b>${esc(b.variante.tipo)}</b> de ${esc(b.variante.deMinorista)}: ${esc(b.variante.unidades)} × minorista. Sus insumos propios (caja, etc.) se suman al costo.</p>`;
+      return `<p class="text-sm">Variante <b>${esc(b.variante.tipo)}</b> de ${esc(b.variante.deMinorista)}: ${esc(P.ui.cant(b.variante.unidades))} × minorista. Sus insumos propios (caja, etc.) se suman al costo.</p>`;
     }
     const tipos = [['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo']]
       .map(([v, t]) => `<option value="${v}"${v === b.tipo ? ' selected' : ''}>${t}</option>`).join('');

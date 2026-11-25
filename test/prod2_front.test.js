@@ -227,7 +227,7 @@ test('códigos: payload de alta/edición preserva el margen, no lo expone y usa 
   assert.doesNotMatch(form, /margen/i, 'el formulario no tiene campo de margen');
 });
 
-test('códigos: validaciones de cliente (PLU, kg > 0, cantidades > 0, unidades entero ≥ 1)', () => {
+test('códigos: validaciones de cliente (PLU, kg > 0, cantidades > 0, unidades > 0)', () => {
   const { codModelo: M } = cargar();
   const ok = M.aBorrador(COD);
   assert.deepStrictEqual(plano(M.validar(ok)), []);
@@ -238,7 +238,16 @@ test('códigos: validaciones de cliente (PLU, kg > 0, cantidades > 0, unidades e
   assert.match(M.validar({ ...ok, insumos: [{ plu: 'x', cantidad: '1', rol: 'tapa' }] })[0], /PLU/);
   assert.deepStrictEqual(plano(M.validar(M.aBorrador(BULTO))), [], 'una variante no pide kg');
   assert.strictEqual(M.validarVariante({ plu: '800', unidades: '6' }), null);
-  for (const u of ['0', '1.5', '', 'a']) assert.match(M.validarVariante({ plu: '800', unidades: u }), /unidades/);
+  for (const u of ['0.5', '0,5', '1.5', 0.5]) assert.strictEqual(M.validarVariante({ plu: '800', unidades: u }), null, String(u));
+  for (const u of ['0', '-1', '-0,5', '', 'a']) assert.match(M.validarVariante({ plu: '800', unidades: u }), /número mayor a 0/);
+  assert.strictEqual(M.payloadVariante({ plu: '1', tipo: 'pack', unidades: '0,5', deMinorista: '2' }).variante.unidades, 0.5);
+  assert.strictEqual(M.payloadVariante({ plu: '1', tipo: 'pack', unidades: 0.5, deMinorista: '2' }).variante.unidades, 0.5);
+  const { ui } = cargar();
+  assert.strictEqual(ui.cant(0.5), '0,5');
+  assert.strictEqual(ui.cant(12), '12');
+  const form = leer('public/js/prod2_codigos_variantes.js');
+  assert.match(form, /id="p2VarUni"[^>]*inputmode="decimal"/);
+  assert.doesNotMatch(form, /id="p2VarUni"[^>]*min="1"/);
   assert.match(M.validarVariante({ plu: 'x', unidades: '2' }), /PLU/);
 });
 

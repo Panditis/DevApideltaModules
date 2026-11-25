@@ -20,7 +20,7 @@
   }
 
   function usoTxt(c) {
-    if (c.variante) return `${esc(c.variante.unidades)} × minorista ${esc(c.variante.deMinorista)}`;
+    if (c.variante) return `${esc(P.ui.cant(c.variante.unidades))} × minorista ${esc(c.variante.deMinorista)}`;
     return c.kgMP == null ? '—' : `${fmtMoney(c.kgMP)} kg`;
   }
 

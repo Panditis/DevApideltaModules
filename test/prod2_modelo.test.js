@@ -98,8 +98,15 @@ test('validarCodigo variante: hereda dueño, sin kgMP; minorista válido requeri
   assert.deepStrictEqual(v.variante, { deMinorista: '500', tipo: 'pack', unidades: 12 });
   const base = { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: 6 } };
   for (const variante of [{ deMinorista: '700', tipo: 'bulto', unidades: 6 }, { deMinorista: '999', tipo: 'bulto', unidades: 6 },
-    { deMinorista: '500', tipo: 'caja', unidades: 6 }, { deMinorista: '500', tipo: 'bulto', unidades: 1.5 }, { deMinorista: '500', tipo: 'bulto', unidades: 0 }]) {
-    assert.throws(() => validarCodigo({ ...base, variante }, { datos: DATOS() }), e => e.status === 400, JSON.stringify(variante));
+    { deMinorista: '500', tipo: 'caja', unidades: 6 }, ...[0, -1, -0.5, NaN, 'a', '', null, undefined, Infinity].map(unidades => ({ deMinorista: '500', tipo: 'bulto', unidades }))]) {
+    assert.throws(() => validarCodigo({ ...base, variante }, { datos: DATOS() }), e => e.status === 400 && (variante.tipo !== 'bulto' || variante.deMinorista !== '500' || /número mayor a 0/.test(e.message)), String(variante.unidades));
+  }
+});
+
+test('validarCodigo variante: unidades fraccionarias > 0 (pesables) se aceptan tal cual', () => {
+  for (const [entrada, esperado] of [[0.5, 0.5], [0.25, 0.25], ['0.5', 0.5], [1.5, 1.5]]) {
+    const v = validarCodigo({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto', unidades: entrada } }, { datos: DATOS() });
+    assert.strictEqual(v.variante.unidades, esperado);
   }
 });
 

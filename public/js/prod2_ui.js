@@ -22,6 +22,8 @@
       const rol = tipo === 'error' ? 'alert' : 'status';
       return `<div role="${rol}" class="px-3 py-2 rounded-lg text-sm ${AVISO[tipo] || AVISO.info}">${esc(texto)}</div>`;
     },
+    // Cantidad es-AR sin ceros de más: 0.5 → "0,5", 12 → "12".
+    cant: n => new Intl.NumberFormat('es-AR', { maximumFractionDigits: 3 }).format(n),
     fecha(iso) {
       const d = new Date(iso);
       return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-AR');

@@ -13,7 +13,7 @@
       : `<button type="button" class="${U.BTN_PRIM}" data-var-alta="${esc(c.plu)}" aria-label="Agregar ${esc(c.tipo)} ${esc(c.plu)}">Agregar</button>`;
     return `<tr><th scope="row" class="${U.TD} text-left font-semibold tabular-nums">${esc(c.plu)}</th>
       <td class="${U.TD}">${c.nombre ? esc(c.nombre) : '—'}</td><td class="${U.TD}">${esc(c.tipo)}</td>
-      <td class="${U.TD} text-right tabular-nums">${esc(c.unidades)}</td><td class="${U.TD} text-right">${boton}</td></tr>`;
+      <td class="${U.TD} text-right tabular-nums">${esc(U.cant(c.unidades))}</td><td class="${U.TD} text-right">${boton}</td></tr>`;
   };
 
   function htmlCandidatos(lista) {
@@ -29,7 +29,7 @@
       <div><label for="p2VarPlu" class="block text-xs font-semibold text-gris mb-1">PLU</label><input id="p2VarPlu" class="${U.INPUT} w-full" inputmode="numeric" autocomplete="off"></div>
       <div><label for="p2VarTipo" class="block text-xs font-semibold text-gris mb-1">Tipo</label>
         <select id="p2VarTipo" class="${U.INPUT} w-full">${M.TIPOS_VARIANTE.map(t => `<option value="${t}">${t}</option>`).join('')}</select></div>
-      <div><label for="p2VarUni" class="block text-xs font-semibold text-gris mb-1">Unidades por bulto o pack</label><input id="p2VarUni" class="${U.INPUT} w-full" type="number" min="1" step="1"></div>
+      <div><label for="p2VarUni" class="block text-xs font-semibold text-gris mb-1">Unidades por bulto o pack</label><input id="p2VarUni" class="${U.INPUT} w-full" inputmode="decimal" autocomplete="off" placeholder="Ej.: 12 o 0,5"></div>
     </div>
     <div class="flex justify-end mt-3"><button type="submit" id="p2VarGuardar" class="${U.BTN_SEC}">Agregar a mano</button></div></form>`;
 
