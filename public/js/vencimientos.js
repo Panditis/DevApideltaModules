@@ -32,6 +32,7 @@ async function api(url, opciones) {
 function esSinOferta() { return !!(estado.datos && estado.datos.usuario && estado.datos.usuario.sinOferta); }
 // Nombre que ve el empleado de un tipo de movimiento SIGA: descripcion del server (config.tiposDescripcion) o el codigo.
 const nombreTipo = codigo => {
+  if (codigo === tipoCfg('noVendido', 'VENCIDO')) return codigo; // el tipo vencido se muestra con su código, no 'VENCIMIENTO'
   const d = estado.datos, m = d && (d.tiposDescripcion || (d.config && d.config.tiposDescripcion));
   const txt = m && m[codigo];
   return typeof txt === 'string' && txt.trim() ? txt.trim() : codigo;
@@ -39,7 +40,11 @@ const nombreTipo = codigo => {
 // Codigos de tipo configurados: el server los manda en datos.tipos; si falta (backend viejo) se usa el default.
 const tipoCfg = (k, def) => { const t = estado.datos && estado.datos.tipos; return (t && t[k]) || def; };
 const nombreTipoOferta = () => nombreTipo(tipoCfg('oferta', 'PARA OFERTA'));
-const nombreTipoVencido = () => nombreTipo(esSinOferta() ? tipoCfg('noVendido', 'VENCIDO') : tipoCfg('ofertaVencida', 'OFERTA VENCIDO'));
+// Con oferta el vencido puede ser directo (noVendido) o tras oferta (ofertaVencida).
+const nombreTipoVencido = () => (esSinOferta() ? nombreTipo(tipoCfg('noVendido', 'VENCIDO')) : `${nombreTipo(tipoCfg('ofertaVencida', 'OFERTA VENCIDO'))} o ${nombreTipo(tipoCfg('noVendido', 'VENCIDO'))}`);
+// Un mismo N° de movimiento puede repetirse entre tipos: la identidad es tipo|numero (registros viejos sin tipo: solo numero).
+const claveMov = m => `${m.tipo || m.tipoMovimiento || ''}|${m.numeroMovimiento}`;
+const tipoTxt = t => (t ? nombreTipo(t) : '');
 const devueltoDe = c => Number(c.devuelto || 0);
 const nombreSuc = id => estado.nombres[id] || `Suc. ${id}`;
 const signo = n => (n > 0 ? '+' : '−') + fmtNum(Math.abs(n));
@@ -422,7 +427,7 @@ function estadoCel(l, c, k, atenuado) {
   return e === 'corregir' ? btn('est-corr', 'Corregir') : btn('est-pend', 'Confirmar');
 }
 function celdaSistema(l, c, k, atenuado, tip) {
-  const det = movsDe(c, k).map(o => `Mov. N° ${o.numeroMovimiento} · ${fmtFecha(o.fecha)} · ${fmtNum(o.cantidad)} u.`);
+  const det = movsDe(c, k).map(o => `Mov. N° ${o.numeroMovimiento}${o.tipoMovimiento ? ` (${tipoTxt(o.tipoMovimiento)})` : ''} · ${fmtFecha(o.fecha)} · ${fmtNum(o.cantidad)} u.`);
   const total = fmtNum(totalDe(c, k));
   if (atenuado) return `<td class="cel-off" aria-disabled="true" title="${esc(`${tip}\n${det.join('\n')}`)}"><div class="cel-of"><s><span class="sr-only">En oferta: </span><strong class="cel-on">${total}</strong><span class="sr-only"> (reemplazado por el total vencido)</span></s><span class="est-dim">${estadoCel(l, c, k, true)}</span></div></td>`;
   return `<td title="${esc(det.join('\n'))}"><div class="cel-of"><strong class="cel-on">${total}</strong>${estadoCel(l, c, k)}</div><span class="sr-only">Total sistema. Movimientos: ${esc(det.join('; '))}</span></td>`;
@@ -548,7 +553,7 @@ function etapaRegistro(movs) {
 function textoMov(m) {
   const n = nMovDe(m);
   if (esConfirmacion(m)) return marcaCorregir(m) ? 'Marcado para corregir' : 'Cantidades confirmadas';
-  if (TIPOS_CON_MOV.includes(m.tipo) && n !== undefined) return `${TIPO_MOV[m.tipo]} (Mov. N° ${n})`;
+  if (TIPOS_CON_MOV.includes(m.tipo) && n !== undefined) return `${TIPO_MOV[m.tipo]} (Mov. N° ${n}${m.tipoMovimiento ? ` · ${tipoTxt(m.tipoMovimiento)}` : ''})`;
   if (m.tipo === 'correccion' && m.anterior !== undefined) return `${TIPO_MOV.correccion} de unidades (antes ${fmtNum(m.anterior)})`;
   return TIPO_MOV[m.tipo] || m.tipo;
 }
@@ -670,7 +675,7 @@ $('mAcc').querySelector('form').addEventListener('submit', async e => {
 // ── Pasar a oferta / a vencido: selección múltiple de movimientos de SIGA + confirmación final ──
 // Un solo modal (mOf) para las dos clases; estado.ofClase = 'oferta' | 'vencido'.
 let secOferta = 0;
-const sumaSel = () => (estado.ofMovs || []).filter(m => estado.ofSel.has(String(m.numeroMovimiento))).reduce((a, m) => a + Number(m.cantidad || 0), 0);
+const sumaSel = () => (estado.ofMovs || []).filter(m => estado.ofSel.has(claveMov(m))).reduce((a, m) => a + Number(m.cantidad || 0), 0);
 function abrirOferta(lote, clase) {
   estado.loteOferta = lote; estado.ofClase = clase; estado.ofMovs = []; estado.ofSel = new Set();
   $('mOfT').textContent = CLASES[clase].titulo;
@@ -685,12 +690,12 @@ const ICONO_ASIM = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" 
 const esAsim = m => !esSinOferta() && !!m && m.asimetrico === true && Number.isFinite(Number(m.entra));
 const textoAsim = m => `+${fmtNum(m.entra)} / −${fmtNum(m.cantidad)}`;
 const marcaAsim = (m, corto) => esAsim(m) ? `<span class="asim" title="${esc(`El movimiento tiene líneas positivas y negativas distintas. Se toma solo lo negativo (${fmtNum(m.cantidad)}).`)}">${ICONO_ASIM}${corto ? 'Asimétrico' : `Asimétrico: ${esc(textoAsim(m))}`}</span>` : '';
-const asimPorNumero = n => (estado.ofMovs || []).find(m => String(m.numeroMovimiento) === String(n));
+const asimPorNumero = (n, tipo) => (estado.ofMovs || []).find(m => String(m.numeroMovimiento) === String(n) && (!tipo || !m.tipo || m.tipo === tipo));
 function actualizarAvisoAsim() {
   const el = $('ofAsim');
-  const lista = estado.ofClase === 'vencido' ? (estado.ofMovs || []).filter(m => esAsim(m) && (estado.ofSel.has(String(m.numeroMovimiento)) || (m.asignadoA && m.asignadoA.idLote === estado.loteOferta.id))) : [];
+  const lista = estado.ofClase === 'vencido' ? (estado.ofMovs || []).filter(m => esAsim(m) && (estado.ofSel.has(claveMov(m)) || (m.asignadoA && m.asignadoA.idLote === estado.loteOferta.id))) : [];
   el.hidden = !lista.length;
-  el.textContent = lista.length ? `Hay movimientos asimétricos seleccionados: ${lista.map(m => `N° ${m.numeroMovimiento} (${textoAsim(m)})`).join(', ')}. Se toma solo lo negativo. Revisalos antes de confirmar.` : '';
+  el.textContent = lista.length ? `Hay movimientos asimétricos seleccionados: ${lista.map(m => `N° ${m.numeroMovimiento}${m.tipo ? ` ${tipoTxt(m.tipo)}` : ''} (${textoAsim(m)})`).join(', ')}. Se toma solo lo negativo. Revisalos antes de confirmar.` : '';
 }
 function actualizarResumenOferta() {
   actualizarAvisoAsim();
@@ -710,16 +715,16 @@ async function cargarOferta() {
     if (seq !== secOferta) return;
     const movs = Array.isArray(r.movimientos) ? r.movimientos : [];
     estado.ofMovs = movs;
-    estado.ofSel = new Set([...estado.ofSel].filter(n => movs.some(m => String(m.numeroMovimiento) === n && !m.asignadoA)));
+    estado.ofSel = new Set([...estado.ofSel].filter(n => movs.some(m => claveMov(m) === n && !m.asignadoA)));
     if (k === 'vencido') { $('ofInfo').textContent = `Movimientos '${r.tipoDescripcion || nombreTipoVencido()}' de tu sucursal en los últimos ${fmtNum(r.diasMax)} días`; $('ofInfo').hidden = false; }
     actualizarResumenOferta();
     if (!movs.length) { $('ofCuerpo').innerHTML = `<div class="msg-vacio">${esc(CLASES[k].vacio(fmtNum(r.diasMax), r.tipoDescripcion || (k === 'vencido' ? nombreTipoVencido() : nombreTipoOferta())))}</div>`; return; }
-    $('ofCuerpo').innerHTML = `<table><thead><tr><th><span class="sr-only">Seleccionar</span></th><th>Mov. N°</th><th>Fecha</th><th class="num">Cantidad (sistema)</th><th>Estado</th><th></th></tr></thead><tbody>${movs.map(m => {
-      const n = esc(m.numeroMovimiento), aqui = !!m.asignadoA && m.asignadoA.idLote === lote.id, otro = !!m.asignadoA && !aqui;
+    $('ofCuerpo').innerHTML = `<table><thead><tr><th><span class="sr-only">Seleccionar</span></th><th>Mov. N°</th><th>Tipo</th><th>Fecha</th><th class="num">Cantidad (sistema)</th><th>Estado</th><th></th></tr></thead><tbody>${movs.map(m => {
+      const n = esc(m.numeroMovimiento), clave = esc(claveMov(m)), tipo = esc(m.tipo || ''), aqui = !!m.asignadoA && m.asignadoA.idLote === lote.id, otro = !!m.asignadoA && !aqui;
       const sit = aqui ? '<span class="pill pill--amarillo">Asignado aquí</span>' : otro ? '<span class="text-xs text-gris">Asignado a otro registro</span>' : '';
-      const sel = aqui || otro ? '' : `<input type="checkbox" data-sel="${n}" aria-label="Seleccionar movimiento N° ${n}"${estado.ofSel.has(String(m.numeroMovimiento)) ? ' checked' : ''}>`;
-      const accion = aqui ? `<button type="button" class="btn btn-mini" data-quitar-mov="${n}" aria-label="Quitar movimiento ${n}">Quitar</button>` : '';
-      return `<tr class="${otro ? 'cerrado' : ''}${aqui ? ' alerta' : ''}"><td>${sel}</td><td>${n}</td><td class="whitespace-nowrap">${esc(fmtFecha(m.fecha))}</td><td class="num">${fmtNum(m.cantidad)}${k === 'vencido' ? marcaAsim(m) : ''}</td><td>${sit}</td><td class="whitespace-nowrap">${accion}</td></tr>`;
+      const sel = aqui || otro ? '' : `<input type="checkbox" data-sel="${clave}" aria-label="Seleccionar movimiento N° ${n}${m.tipo ? ` ${esc(tipoTxt(m.tipo))}` : ''}"${estado.ofSel.has(claveMov(m)) ? ' checked' : ''}>`;
+      const accion = aqui ? `<button type="button" class="btn btn-mini" data-quitar-mov="${n}" data-tipo="${tipo}" aria-label="Quitar movimiento ${n}${m.tipo ? ` ${esc(tipoTxt(m.tipo))}` : ''}">Quitar</button>` : '';
+      return `<tr class="${otro ? 'cerrado' : ''}${aqui ? ' alerta' : ''}"><td>${sel}</td><td>${n}</td><td>${esc(tipoTxt(m.tipo))}</td><td class="whitespace-nowrap">${esc(fmtFecha(m.fecha))}</td><td class="num">${fmtNum(m.cantidad)}${k === 'vencido' ? marcaAsim(m) : ''}</td><td>${sit}</td><td class="whitespace-nowrap">${accion}</td></tr>`;
     }).join('')}</tbody></table>`;
   } catch (err) {
     if (seq !== secOferta) return;
@@ -739,14 +744,14 @@ async function refrescarOferta() {
 }
 $('ofCuerpo').addEventListener('click', e => {
   const q = e.target.closest('[data-quitar-mov]');
-  if (q) abrirQuitar(estado.loteOferta, q.dataset.quitarMov, estado.ofClase);
+  if (q) abrirQuitar(estado.loteOferta, q.dataset.quitarMov, estado.ofClase, q.dataset.tipo || undefined);
 });
 $('ofCuerpo').addEventListener('change', e => {
   const c = e.target.closest('[data-sel]'); if (!c) return;
   if (c.checked) estado.ofSel.add(c.dataset.sel); else estado.ofSel.delete(c.dataset.sel);
   actualizarResumenOferta();
 });
-const postClase = (clase, lote, nuevos, confirmacion) => api(`/api/vencimientos/lotes/${encodeURIComponent(lote.id)}/${CLASES[clase].ruta}`, { method: 'POST', body: { numerosMovimiento: nuevos.map(x => Number(x.n)), confirmacion, idSucursal: idSucursalAdmin() } });
+const postClase = (clase, lote, nuevos, confirmacion) => api(`/api/vencimientos/lotes/${encodeURIComponent(lote.id)}/${CLASES[clase].ruta}`, { method: 'POST', body: { numerosMovimiento: nuevos.map(x => ({ numeroMovimiento: Number(x.n), tipo: x.tipo })), confirmacion, idSucursal: idSucursalAdmin() } });
 async function terminarOferta(lote, msg) {
   ['mCmp', 'mOf'].forEach(id => { if (!$(id).hidden) cerrarModal(id); });
   const seCerro = await cargarLotes();
@@ -755,7 +760,7 @@ async function terminarOferta(lote, msg) {
 // OK: si el total coincide con la base se asigna directo; si no, se pide confirmar las cantidades.
 $('ofOk').addEventListener('click', async () => {
   const lote = estado.loteOferta, col = colDe(lote), k = estado.ofClase;
-  const nuevos = estado.ofMovs.filter(m => estado.ofSel.has(String(m.numeroMovimiento))).map(m => ({ n: m.numeroMovimiento, cantidad: Number(m.cantidad || 0) }));
+  const nuevos = estado.ofMovs.filter(m => estado.ofSel.has(claveMov(m))).map(m => ({ n: m.numeroMovimiento, tipo: m.tipo, cantidad: Number(m.cantidad || 0) }));
   if (!nuevos.length) return;
   if (totalDe(col, k) + sumaSel() !== baseDe(col, k)) return abrirCmp(lote, nuevos, k);
   const ok = await enviar('ofOk', 'ofError', () => postClase(k, lote, nuevos));
@@ -769,16 +774,16 @@ function abrirCmp(lote, nuevos, clase) {
   estado.cmp = { lote, nuevos, clase };
   const col = colDe(lote), asignados = movsDe(col, clase), base = baseDe(col, clase);
   const total = totalDe(col, clase) + nuevos.reduce((a, x) => a + x.cantidad, 0), dif = total - base;
-  const asim = n => clase === 'vencido' ? asimPorNumero(n) : null;
-  const fila = (n, cant, etiqueta) => `<li>Mov. N° ${esc(n)} · ${fmtNum(cant)} u. <span class="text-gris">(${etiqueta})</span>${marcaAsim(asim(n), true)}</li>`;
-  $('cmpAsim').hidden = ![...asignados.map(o => o.numeroMovimiento), ...nuevos.map(x => x.n)].some(n => esAsim(asim(n)));
+  const asim = (n, tipo) => clase === 'vencido' ? asimPorNumero(n, tipo) : null;
+  const fila = (n, cant, etiqueta, tipo) => `<li>Mov. N° ${esc(n)}${tipo ? ` ${esc(tipoTxt(tipo))}` : ''} · ${fmtNum(cant)} u. <span class="text-gris">(${etiqueta})</span>${marcaAsim(asim(n, tipo), true)}</li>`;
+  $('cmpAsim').hidden = ![...asignados.map(o => [o.numeroMovimiento, o.tipoMovimiento]), ...nuevos.map(x => [x.n, x.tipo])].some(([n, t]) => esAsim(asim(n, t)));
   const filas = clase === 'vencido'
     ? `<dt>${rotuloBaseVencido(col)}</dt><dd>${fmtNum(base)}</dd><dt>Vencido${nuevos.length ? ' (seleccionado)' : ''}</dt><dd><strong class="cel-on">${fmtNum(total)}</strong></dd>`
     : `<dt>Cargadas en la tabla</dt><dd>${fmtNum(base)}</dd><dt>Movimientos${nuevos.length ? ' seleccionados' : ''}</dt><dd><strong class="cel-on">${fmtNum(total)}</strong></dd>`;
   const vendido = clase === 'vencido' ? `<dt class="text-gris">Vendido (${ofertasDe(col).length ? 'oferta' : 'cargadas'} − vencido)</dt><dd class="text-gris">${fmtConSigno(base - total)}</dd>` : '';
   $('cmpSub').textContent = lote.nombre || `Producto ${lote.idProducto}`;
   $('cmpCuerpo').innerHTML = `<dl class="cmp-dl">${filas}<dt>Diferencia</dt><dd class="${dif ? 'est-corr' : 'est-ok'}">${dif ? esc(signo(dif)) : '0'}</dd>${vendido}</dl>`
-    + `<ul class="cmp-ul">${asignados.map(o => fila(o.numeroMovimiento, o.cantidad, 'ya asignado')).join('')}${nuevos.map(x => fila(x.n, x.cantidad, 'nuevo')).join('')}</ul>`;
+    + `<ul class="cmp-ul">${asignados.map(o => fila(o.numeroMovimiento, o.cantidad, 'ya asignado', o.tipoMovimiento)).join('')}${nuevos.map(x => fila(x.n, x.cantidad, 'nuevo', x.tipo)).join('')}</ul>`;
   mostrarError('cmpError', '');
   abrirModal('mCmp', 'cmpOk');
 }
@@ -796,10 +801,10 @@ $('cmpOk').addEventListener('click', () => decidirCmp('ok'));
 $('cmpCorr').addEventListener('click', () => decidirCmp('corregir'));
 
 // Quitar un movimiento puntual (confirmación en modal propio).
-function abrirQuitar(lote, numeroMovimiento, clase) {
-  estado.quitar = { lote, numeroMovimiento, clase };
+function abrirQuitar(lote, numeroMovimiento, clase, tipo) {
+  estado.quitar = { lote, numeroMovimiento, clase, tipo };
   $('mQuitT').textContent = 'Quitar movimiento';
-  $('mQuitTxt').textContent = `Quitar el movimiento N° ${numeroMovimiento} de ${lote.nombre || lote.idProducto}. Queda libre para otro registro.`;
+  $('mQuitTxt').textContent = `Quitar el movimiento N° ${numeroMovimiento}${tipo ? ` (${tipoTxt(tipo)})` : ''} de ${lote.nombre || lote.idProducto}. Queda libre para otro registro.`;
   $('quitOk').textContent = 'Quitar'; $('quitOk').className = 'btn btn-prim';
   mostrarError('quitError', ''); abrirModal('mQuit', 'quitOk');
 }
@@ -859,8 +864,8 @@ $('mQuit').querySelector('form').addEventListener('submit', async e => {
     if (await cargarLotes()) avisoExito('Pasó al historial');
     return;
   }
-  const { lote, numeroMovimiento, clase } = estado.quitar, suc = idSucursalAdmin();
-  const qs = `?${suc ? `idSucursal=${encodeURIComponent(suc)}&` : ''}numeroMovimiento=${encodeURIComponent(numeroMovimiento)}`;
+  const { lote, numeroMovimiento, clase, tipo } = estado.quitar, suc = idSucursalAdmin();
+  const qs = `?${suc ? `idSucursal=${encodeURIComponent(suc)}&` : ''}numeroMovimiento=${encodeURIComponent(numeroMovimiento)}${tipo ? `&tipo=${encodeURIComponent(tipo)}` : ''}`;
   const ok = await enviar('quitOk', 'quitError', () => api(`/api/vencimientos/lotes/${encodeURIComponent(lote.id)}/${CLASES[clase].ruta}${qs}`, { method: 'DELETE' }));
   if (!ok) return;
   cerrarModal('mQuit');
@@ -897,13 +902,13 @@ function renderSinLote() {
   $('tablaSL').innerHTML = `<thead><tr><th>Fecha</th><th>Mov. N°</th><th>Tipo</th><th>PLU</th><th>Producto</th><th class="num">Cantidad</th><th><span class="sr-only">Acción</span></th></tr></thead><tbody>${lista.map(m => {
     const t = TIPO_SL[m.clase] || TIPO_SL.oferta, nom = m.nombre || `Producto ${m.idProducto}`;
     const asim = m.clase === 'vencido' ? marcaAsim(m) : '';
-    return `<tr><td class="whitespace-nowrap">${esc(fmtFecha(m.fecha))}</td><td>${esc(m.numeroMovimiento)}</td><td class="whitespace-nowrap" style="color:${t.color}"><span class="dot" style="background:${t.color}" aria-hidden="true"></span>${esc(t.txt)}</td>${celdaPlu(m.idProducto)}<td>${esc(nom)}</td><td class="num">${fmtNum(m.cantidad)}${asim}</td><td><button type="button" class="acc ${t.cls}" data-alta-sl="${esc(m.numeroMovimiento)}" data-clase="${esc(m.clase)}" title="${esc(m.clase === 'vencido' ? 'Registra el vencido y lo pasa directo al historial' : 'Pide fecha de vencimiento y cantidades puestas en oferta para seguir el recorrido normal')}" aria-label="${esc(`${m.clase === 'vencido' ? 'Pasar al historial' : 'Dar de alta'} el movimiento ${m.numeroMovimiento} de ${nom}`)}">${m.clase === 'vencido' ? 'Pasar al historial' : 'Dar de alta'}</button></td></tr>`;
+    return `<tr><td class="whitespace-nowrap">${esc(fmtFecha(m.fecha))}</td><td>${esc(m.numeroMovimiento)}</td><td class="whitespace-nowrap" style="color:${t.color}"><span class="dot" style="background:${t.color}" aria-hidden="true"></span>${esc(t.txt)}${m.tipo ? ` <span class="text-xs text-gris">${esc(tipoTxt(m.tipo))}</span>` : ''}</td>${celdaPlu(m.idProducto)}<td>${esc(nom)}</td><td class="num">${fmtNum(m.cantidad)}${asim}</td><td><button type="button" class="acc ${t.cls}" data-alta-sl="${esc(m.numeroMovimiento)}" data-clase="${esc(m.clase)}" data-tipo="${esc(m.tipo || '')}" title="${esc(m.clase === 'vencido' ? 'Registra el vencido y lo pasa directo al historial' : 'Pide fecha de vencimiento y cantidades puestas en oferta para seguir el recorrido normal')}" aria-label="${esc(`${m.clase === 'vencido' ? 'Pasar al historial' : 'Dar de alta'} el movimiento ${m.numeroMovimiento} de ${nom}`)}">${m.clase === 'vencido' ? 'Pasar al historial' : 'Dar de alta'}</button></td></tr>`;
   }).join('')}</tbody>`;
 }
 $('fSLTexto').addEventListener('input', renderSinLote);
 $('tablaSL').addEventListener('click', e => {
   const b = e.target.closest('[data-alta-sl]'); if (!b) return;
-  const m = (estado.sinLote || []).find(x => String(x.numeroMovimiento) === b.dataset.altaSl && x.clase === b.dataset.clase); if (!m) return;
+  const m = (estado.sinLote || []).find(x => String(x.numeroMovimiento) === b.dataset.altaSl && x.clase === b.dataset.clase && (x.tipo || '') === b.dataset.tipo); if (!m) return;
   estado.altaSL = m;
   const venc = m.clase === 'vencido', nom = m.nombre || `Producto ${m.idProducto}`;
   $('mAltaSLT').textContent = venc ? 'Pasar al historial' : 'Dar de alta en oferta';
@@ -922,6 +927,7 @@ $('mAltaSL').querySelector('form').addEventListener('submit', async e => {
   e.preventDefault();
   const m = estado.altaSL, venc = m.clase === 'vencido';
   const body = { clase: m.clase, numeroMovimiento: m.numeroMovimiento, idProducto: m.idProducto, idSucursal: idSucursalAdmin() };
+  if (m.tipo) body.tipo = m.tipo;
   let unidades = null;
   if (!venc) {
     const fecha = $('altaSLFecha').value, txtU = $('altaSLUnid').value.trim();

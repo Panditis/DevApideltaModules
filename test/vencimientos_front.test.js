@@ -55,3 +55,17 @@ test('avisos sin oferta: botón con modal de lotes, sin chips inline', () => {
   assert.doesNotMatch(js, /aviso-chip/);
   assert.doesNotMatch(html, /aviso-chip/);
 });
+
+test('movimientos de vencido: identidad tipo|numero, tipo enviado al backend y mostrado', () => {
+  assert.match(js, /const claveMov = m => `\$\{m\.tipo \|\| m\.tipoMovimiento \|\| ''\}\|\$\{m\.numeroMovimiento\}`/);
+  assert.match(js, /data-sel="\$\{clave\}"/);
+  assert.doesNotMatch(js, /ofSel\.has\(String\(m\.numeroMovimiento\)\)/);
+  assert.match(js, /numerosMovimiento: nuevos\.map\(x => \(\{ numeroMovimiento: Number\(x\.n\), tipo: x\.tipo \}\)\)/);
+  assert.match(js, /&tipo=\$\{encodeURIComponent\(tipo\)\}/);
+  assert.match(js, /if \(m\.tipo\) body\.tipo = m\.tipo;/);
+  assert.match(js, /\$\{m\.tipoMovimiento \? ` · \$\{tipoTxt\(m\.tipoMovimiento\)\}` : ''\}/);
+  // la clave distingue el mismo número en tipos distintos y tolera registros sin tipo
+  const claveMov = new Function(`${js.match(/const claveMov = .*/)[0]}; return claveMov;`)();
+  assert.notStrictEqual(claveMov({ tipo: 'VENCIDO', numeroMovimiento: 5 }), claveMov({ tipo: 'OFERTA VENCIDO', numeroMovimiento: 5 }));
+  assert.strictEqual(claveMov({ numeroMovimiento: 5 }), '|5');
+});
