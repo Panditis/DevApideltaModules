@@ -49,7 +49,7 @@
 
   function validarVariante({ plu, unidades }) {
     if (!esPlu(plu)) return 'El PLU debe ser un número (solo dígitos).';
-    return num(unidades) > 0 ? null : 'Las unidades deben ser un número mayor a 0.';
+    return num(unidades) > 0 ? null : 'La cantidad de receta debe ser un número mayor a 0.';
   }
 
   const payloadVariante = ({ plu, tipo, unidades, deMinorista }) =>

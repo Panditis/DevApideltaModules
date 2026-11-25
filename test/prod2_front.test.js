@@ -274,15 +274,16 @@ test('insumos masivo: payload con versiones, confirmación y 409 → recarga', (
   assert.match(leer('public/js/prod2_codigos.js'), /alConflicto/);
 });
 
-test('vista de códigos: costeo con "Sin costo", variante "N × minorista", tabla accesible', () => {
+test('vista de códigos: costeo con "Sin costo", variante en kg de receta, tabla accesible', () => {
   const { codVista: V } = cargar();
   const costeo = { base: { tipo: 'mp', cantidad: 0.5, costoUnit: 7, importe: 3.5 }, lineas: [{ plu: '301', cantidad: 1, rol: 'envase', costoUnit: null, importe: null }], faltantes: ['301'], costo: null };
   const c = { ...COD, nombre: 'Granola', costeo, fuente: { tipo: 'receta', id: 'r1', costoKg: 7 }, nombres: { 301: 'Frasco' }, fuentes: {} };
-  const v = { ...BULTO, nombre: null, costeo: { ...costeo, base: { tipo: 'minorista', plu: '500', cantidad: 6, costoUnit: null, importe: null } }, fuente: { tipo: 'minorista', plu: '500' }, nombres: {}, fuentes: {} };
+  const v = { ...BULTO, nombre: null, costeo: { ...costeo, base: { tipo: 'mp', cantidad: 0.5, costoUnit: 7, importe: 3.5 } }, fuente: { tipo: 'receta', id: 'r1', costoKg: 7 }, nombres: {}, fuentes: {} };
   const est = { cargando: false, error: null, lista: [v, c], seleccion: ['500'], expandidos: ['500'], mensaje: null, sucio: false };
   const h = V.html(est);
   assert.match(h, /Sin costo/);
-  assert.match(h, /6 × minorista 500/);
+  assert.match(h, /6 kg de receta · vinculado a 500/);
+  assert.match(h, /Receta \(kg usados\)/);
   assert.match(h, /Frasco/);
   assert.match(h, /scope="col"/);
   assert.match(h, /data-cod-sel="500" checked/);
@@ -452,7 +453,7 @@ test('general: motivos legibles, estados y tipos', () => {
   assert.deepStrictEqual(['a-revisar', 'sin-margen', 'ok'].map(e => M.estadoInfo(e).texto), ['A revisar', 'Sin margen', 'OK']);
   const pack = { ...GEN_BULTO, variante: { ...GEN_BULTO.variante, tipo: 'pack' } };
   assert.deepStrictEqual([GEN, GEN_BULTO, pack, { ...GEN, tipo: 'mayorista' }].map(M.tipoTexto),
-    ['Minorista', 'Bulto · 6 × minorista 500', 'Pack · 6 × minorista 500', 'Mayorista exclusivo']);
+    ['Minorista', 'bulto · 6 kg · de 500', 'pack · 6 kg · de 500', 'Mayorista exclusivo']);
   assert.strictEqual(M.tipoClave(GEN_BULTO), 'bulto');
 });
 
@@ -504,7 +505,7 @@ test('general: tabla accesible con aria-sort, margen editable, c/IVA s/IVA, moti
   assert.match(h, /s\/IVA/);
   assert.match(h, /Costo de 123 subió 5,2 % \(de 100 a 105,2\)/);
   assert.match(h, /aria-expanded="true" aria-controls="p2g-det-500"/);
-  assert.match(h, /Bulto · 6 × minorista 500/);
+  assert.match(h, /bulto · 6 kg · de 500/);
   assert.match(h, /Receta · Granola/);
   assert.match(h, /Guardado/);
   assert.match(h, /data-gen-validar="800"[^>]*disabled/, 'sin margen no se puede validar');

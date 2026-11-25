@@ -49,16 +49,21 @@ test('costoCodigo: kgMP × costoKg + insumos', () => {
   assert.deepStrictEqual(c.faltantes, []);
 });
 
-test('costoCodigo variante: unidades × costo minorista (con sus insumos) + insumos propios', () => {
-  const c = costoCodigo({ variante: { deMinorista: '1', tipo: 'bulto', unidades: 6 }, insumos: [{ plu: '302', cantidad: 1, rol: 'otro' }] }, { costoMinorista: 540, costoDe: p => COSTOS[p] });
-  assert.strictEqual(c.base.importe, 3240);
-  assert.strictEqual(c.costo, 3245);
+test('costoCodigo variante: unidades = kg de receta × costoKg del dueño (sin el minorista)', () => {
+  const c = costoCodigo({ variante: { deMinorista: '1', tipo: 'bulto', unidades: 0.5 }, insumos: [] }, { costoKgReceta: 1000, costoDe: p => COSTOS[p] });
+  assert.deepStrictEqual(c.base, { tipo: 'mp', cantidad: 0.5, costoUnit: 1000, importe: 500 });
+  assert.strictEqual(c.costo, 500);
 });
 
-test('costoCodigo variante pesable: 0.5 × costo minorista', () => {
-  const c = costoCodigo({ variante: { deMinorista: '1', tipo: 'bulto', unidades: 0.5 }, insumos: [] }, { costoMinorista: 540, costoDe: p => COSTOS[p] });
-  assert.strictEqual(c.base.importe, 270);
-  assert.strictEqual(c.costo, 270);
+test('costoCodigo variante: + solo insumos propios (520)', () => {
+  const c = costoCodigo({ variante: { deMinorista: '1', tipo: 'bulto', unidades: 0.5 }, insumos: [{ plu: '301', cantidad: 1, rol: 'otro' }] }, { costoKgReceta: 1000, costoDe: p => COSTOS[p] });
+  assert.strictEqual(c.costo, 520);
+});
+
+test('costoCodigo variante sin costoKg → faltante base', () => {
+  const c = costoCodigo({ variante: { deMinorista: '1', tipo: 'bulto', unidades: 0.5 }, insumos: [] }, { costoKgReceta: null, costoDe: () => 1 });
+  assert.deepStrictEqual(c.faltantes, ['base']);
+  assert.strictEqual(c.costo, null);
 });
 
 test('costoCodigo con faltantes → costo null', () => {

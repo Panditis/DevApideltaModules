@@ -99,6 +99,12 @@ test('validar, a revisar por tolerancia, alertas y config', async () => {
     assert.strictEqual(g.codigos[0].estado, 'ok');
     assert.deepStrictEqual(g.codigos[0].dueno, { tipo: 'receta', id: t.receta.id, nombre: 'Base' });
     assert.deepStrictEqual(g.codigos[1].variante, { deMinorista: '500', tipo: 'bulto', unidades: 6 });
+    assert.strictEqual(g.codigos[1].costo, 42); // 6 kg × 7, sin el minorista
+    const mb = await t.pedir('PUT', '/codigos/800/margen', { margenPct: 10, actualizado: t.bulto.actualizado });
+    const vb = await t.pedir('POST', '/codigos/800/validar', { actualizado: mb.body.actualizado });
+    assert.deepStrictEqual(vb.body.validado.costosPorPlu, { 100: 10 }); // componentes del dueño, no el minorista
+    assert.deepStrictEqual(vb.body.validado.fuentesPorPlu, { 100: 'reventa' });
+    g = (await t.pedir('GET', '/general')).body;
     t.estado.costos['100'] = 10.5; // +5 % > 3 %
     g = (await t.pedir('GET', '/general')).body.codigos[0];
     assert.strictEqual(g.estado, 'a-revisar');
@@ -106,7 +112,7 @@ test('validar, a revisar por tolerancia, alertas y config', async () => {
     assert.strictEqual(g.margenPct, 50);
     assert.strictEqual(g.validado.precio, v.body.validado.precio);
     assert.notStrictEqual(g.precioVenta, g.validado.precio);
-    assert.deepStrictEqual((await t.pedir('GET', '/alertas')).body, { aRevisar: 1, sinMargen: 1, tolerancia: 3 });
+    assert.deepStrictEqual((await t.pedir('GET', '/alertas')).body, { aRevisar: 2, sinMargen: 0, tolerancia: 3 });
     for (const bad of [-1, 101, 'x', null]) assert.strictEqual((await t.pedir('PUT', '/config', { tolerancia: bad })).status, 400);
     assert.deepStrictEqual((await t.pedir('PUT', '/config', { tolerancia: 10 })).body, { tolerancia: 10 });
     assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 10 });

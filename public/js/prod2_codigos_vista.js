@@ -14,13 +14,12 @@
 
   function fuenteTxt(c) {
     const f = c.fuente || {};
-    if (f.tipo === 'minorista') return `Minorista ${esc(f.plu)}`;
     const origen = f.tipo === 'familia' ? 'Familia' : 'Receta';
     return f.costoKg == null ? `${origen} (sin costo)` : `${origen} · ${money(f.costoKg)}/kg`;
   }
 
   function usoTxt(c) {
-    if (c.variante) return `${esc(P.ui.cant(c.variante.unidades))} × minorista ${esc(c.variante.deMinorista)}`;
+    if (c.variante) return `${esc(P.ui.cant(c.variante.unidades))} kg de receta · vinculado a ${esc(c.variante.deMinorista)}`;
     return c.kgMP == null ? '—' : `${fmtMoney(c.kgMP)} kg`;
   }
 
@@ -32,7 +31,7 @@
   // ── desglose de costeo ─────────────────────────────────────────────────────────────────────────
   function lineasDesglose(c) {
     const { base, lineas } = c.costeo;
-    const concepto = base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Minorista ${esc(base.plu)} (unidades)`;
+    const concepto = base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Base${base.plu ? ` ${esc(base.plu)}` : ''} (datos anteriores)`; // tolera caché vieja con base 'minorista'
     const fila = (txt, cant, cu, imp) => `<tr><td class="${U.TD}">${txt}</td><td class="${U.TD} text-right tabular-nums">${esc(cant)}</td>
       <td class="${U.TD} text-right tabular-nums">${cu == null ? SIN_COSTO : money(cu)}</td><td class="${U.TD} text-right tabular-nums">${imp == null ? SIN_COSTO : money(imp)}</td></tr>`;
     const ins = lineas.map(l => fila(`${esc(nombreDe(c, l.plu) || '—')} · PLU ${esc(l.plu)} · ${esc(l.rol)}`, l.cantidad, l.costoUnit, l.importe));

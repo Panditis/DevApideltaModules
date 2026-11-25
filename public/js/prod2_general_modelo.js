@@ -33,7 +33,7 @@
   // ── presentación de una fila ───────────────────────────────────────────────────────────────────
   const tipoClave = c => (c.variante ? c.variante.tipo : c.tipo);
   function tipoTexto(c) {
-    if (c.variante) return `${c.variante.tipo === 'bulto' ? 'Bulto' : 'Pack'} · ${P.ui.cant(c.variante.unidades)} × minorista ${c.variante.deMinorista}`;
+    if (c.variante) return `${c.variante.tipo === 'bulto' ? 'bulto' : 'pack'} · ${P.ui.cant(c.variante.unidades)} kg · de ${c.variante.deMinorista}`;
     return c.tipo === 'mayorista' ? 'Mayorista exclusivo' : 'Minorista';
   }
   const FUENTES = { receta: 'Receta', familia: 'Familia', mp: 'Materia prima', manual: 'Manual' };

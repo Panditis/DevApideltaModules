@@ -1,5 +1,5 @@
 // Producción v2 · "Traer bulto/pack" desde un minorista: lista los candidatos de SIGA (alta con un clic) y,
-// como respaldo, "Agregar a mano" (PLU + tipo + unidades). Una variante cuesta N × su minorista + insumos propios.
+// como respaldo, "Agregar a mano" (PLU + tipo + kg de receta). Una variante cuesta kg de receta × $/kg + insumos propios.
 // Se abre en el diálogo compartido (prod2_codigos_dialogo.js). El diálogo queda abierto tras cada alta.
 (() => {
   const P = (window.Prod2 = window.Prod2 || {});
@@ -18,7 +18,7 @@
 
   function htmlCandidatos(lista) {
     if (!lista.length) return '<p class="text-sm text-gris">SIGA no tiene bulto/pack vinculados a este minorista.</p>';
-    const cab = ['PLU', 'Producto', 'Tipo', 'Unidades', ''].map((h, n) =>
+    const cab = ['PLU', 'Producto', 'Tipo', 'Kg de receta', ''].map((h, n) =>
       `<th scope="col" class="${U.TH}${n === 3 ? ' text-right' : ''}">${h || '<span class="sr-only">Acción</span>'}</th>`).join('');
     return `<table class="w-full text-sm"><caption class="sr-only">Bulto y pack de SIGA</caption><thead><tr>${cab}</tr></thead><tbody>${lista.map(filaCandidato).join('')}</tbody></table>`;
   }
@@ -29,7 +29,7 @@
       <div><label for="p2VarPlu" class="block text-xs font-semibold text-gris mb-1">PLU</label><input id="p2VarPlu" class="${U.INPUT} w-full" inputmode="numeric" autocomplete="off"></div>
       <div><label for="p2VarTipo" class="block text-xs font-semibold text-gris mb-1">Tipo</label>
         <select id="p2VarTipo" class="${U.INPUT} w-full">${M.TIPOS_VARIANTE.map(t => `<option value="${t}">${t}</option>`).join('')}</select></div>
-      <div><label for="p2VarUni" class="block text-xs font-semibold text-gris mb-1">Unidades por bulto o pack</label><input id="p2VarUni" class="${U.INPUT} w-full" inputmode="decimal" autocomplete="off" placeholder="Ej.: 12 o 0,5"></div>
+      <div><label for="p2VarUni" class="block text-xs font-semibold text-gris mb-1">Cantidad de receta (kg)</label><input id="p2VarUni" class="${U.INPUT} w-full" inputmode="decimal" autocomplete="off" placeholder="Ej.: 0,5"></div>
     </div>
     <div class="flex justify-end mt-3"><button type="submit" id="p2VarGuardar" class="${U.BTN_SEC}">Agregar a mano</button></div></form>`;
 
@@ -41,7 +41,7 @@
    */
   async function abrir(o) {
     const titulo = `Traer bulto/pack de ${o.minorista.plu}`;
-    const cab = `<p class="text-sm mb-3">${o.minorista.nombre ? `<b>${esc(o.minorista.nombre)}</b> · ` : ''}Se cargan como códigos mayoristas que cuestan N × el minorista.</p>`;
+    const cab = `<p class="text-sm mb-3">${o.minorista.nombre ? `<b>${esc(o.minorista.nombre)}</b> · ` : ''}Se cargan como códigos mayoristas; la cantidad de la fórmula son kg de receta.</p>`;
     let candidatos = [];
     async function crear(deCandidato) {
       const c = candidatos.find(x => x.plu === deCandidato);

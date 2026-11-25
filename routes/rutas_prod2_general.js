@@ -34,12 +34,11 @@ module.exports = function crearRutasGeneral({ store, costosMP, nombresDe, precio
   // Una pasada: costeo masivo + componentes + estado por código.
   async function evaluar(datos) {
     const { lista, costos, recetas, familias } = await costearCodigos(datos, { costosMP, nombresDe });
-    const porPlu = new Map(lista.map(c => [c.plu, c]));
     const ivaPct = ivaVentaPct();
     const tolerancia = (datos.config || {}).tolerancia ?? 3;
     const filas = lista.map(c => {
       const costo = c.costeo.costo;
-      const componentes = componentesDe(c, { recetas, familias }, { entradaDe: p => costos.get(p), costoCodigoDe: p => (porPlu.get(p) || { costeo: {} }).costeo.costo ?? null });
+      const componentes = componentesDe(c, { recetas, familias }, { entradaDe: p => costos.get(p) });
       const precio = precioDeVenta(costo, c.margenPct, { ivaPct, conIva: conIvaDe(c) });
       return { c, costo, componentes, precio, ...estadoDe({ costo, margenPct: c.margenPct, componentes, validado: c.validado || null, tolerancia }) };
     });
