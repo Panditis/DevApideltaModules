@@ -7,6 +7,7 @@ const express = require('express');
 const { crearStore, ErrorProd2 } = require('../lib/prod2_store');
 const { validarReceta, validarReglasReceta } = require('../lib/prod2_modelo');
 const { costoReceta, plusDeReceta, armarFuentes } = require('../lib/prod2_costeo');
+const { normalizarCostos } = require('../lib/prod2_costos_canal');
 const crearRutasCodigos = require('./rutas_prod2_codigos');
 const crearRutasFamilias = require('./rutas_prod2_familias');
 const crearRutasGeneral = require('./rutas_prod2_general');
@@ -98,7 +99,7 @@ module.exports = function crearRutasProd2(deps = {}) {
   async function recetaDe(id) {
     const receta = (await store.leer()).recetas.find(r => r.id === id);
     if (!receta) throw new ErrorProd2('Receta inexistente', 404);
-    return receta;
+    return { ...receta, costosIndirectos: normalizarCostos(receta.costosIndirectos) };
   }
 
   // Formato primero (sin SIGA), después existencia en SIGA y reglas v2. SIGA caído → 503 antes de escribir.
@@ -128,7 +129,7 @@ module.exports = function crearRutasProd2(deps = {}) {
     return { f, copia };
   }
 
-  router.get(BASE, ruta(async () => (await store.leer()).recetas));
+  router.get(BASE, ruta(async () => (await store.leer()).recetas.map(r => ({ ...r, costosIndirectos: normalizarCostos(r.costosIndirectos) }))));
   router.get(`${BASE}/:id`, ruta(async req => conCosteo(await recetaDe(req.params.id))));
 
   router.post(BASE, ruta(async req => {

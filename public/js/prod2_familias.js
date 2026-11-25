@@ -72,6 +72,7 @@
 
   const enfocar = sel => { const n = document.querySelector(sel); if (n) n.focus(); };
   const editarBorrador = fn => { setEst({ borrador: fn(est.borrador) }); refrescar(); };
+  function cambiarEstructura(fn, foco) { setEst({ borrador: fn(est.borrador) }); pintarEditor(); enfocar(foco); }
   function cambiarPestana(tab) { setEst({ tab }); pintarEditor(); enfocar(`#p2f-tab-${tab}`); }
 
   // ── abrir / nueva / descartar ──────────────────────────────────────────────────────────────────
@@ -164,7 +165,7 @@
   function iniciar() {
     if (iniciado) return;
     iniciado = true;
-    E.enlazar(el('p2Detalle'), { editar: editarBorrador, pestana: cambiarPestana, guardar, eliminar, descartar });
+    E.enlazar(el('p2Detalle'), { editar: editarBorrador, estructura: cambiarEstructura, pestana: cambiarPestana, guardar, eliminar, descartar });
     el('p2FamNueva').addEventListener('click', nueva);
     el('p2FamFiltro').addEventListener('input', ev => { setEst({ filtro: ev.target.value }); pintarLista(); });
     el('p2FamItems').addEventListener('click', ev => {

@@ -3,7 +3,6 @@
 // costoFamilia de lib/prod2_costeo.js). Todo inmutable; el backend revalida y es quien valúa PLU nuevos.
 (() => {
   const P = (window.Prod2 = window.Prod2 || {});
-  const ENVASADO = [['maquinaria', 'Maquinaria'], ['manoObra', 'Mano de obra'], ['servicios', 'Servicios'], ['luz', 'Luz'], ['otros', 'Otros']];
   const FUENTE = { manual: 'manual', reventa: 'reventa', fraccionado: 'fraccionado', siga: 'SIGA' };
   const num = v => P.costeo.num(v);
   const s = v => (v == null ? '' : String(v));
@@ -20,7 +19,7 @@
       nombre: s(f.nombre),
       pluBase: s(f.pluBase),
       costoBaseManual: s(f.costoBaseManual),
-      costosEnvasado: Object.fromEntries(ENVASADO.map(([k]) => [k, s((f.costosEnvasado || {})[k] ?? 0)])),
+      costosEnvasado: P.canal.aBorrador(f.costosEnvasado),
     };
   }
 
@@ -30,10 +29,7 @@
     if (!b.nombre.trim()) errores.push('La familia necesita un nombre.');
     if (!esPlu(b.pluBase)) errores.push('El PLU base debe ser un número (solo dígitos).');
     if (!esCosto(b.costoBaseManual)) errores.push('El costo base manual debe ser un número mayor o igual a 0.');
-    for (const [k, nombre] of ENVASADO) {
-      if (!esCosto(b.costosEnvasado[k])) errores.push(`Envasado · ${nombre}: debe ser un número mayor o igual a 0.`);
-    }
-    return errores;
+    return [...errores, ...P.canal.validar(b.costosEnvasado, 'Envasado')];
   }
 
   // Borrador → cuerpo de POST (sin `actualizado`) o PUT (con `actualizado`, obligatorio en el backend).
@@ -42,16 +38,15 @@
       nombre: b.nombre.trim(),
       pluBase: b.pluBase.trim(),
       costoBaseManual: vacio(b.costoBaseManual) ? null : num(b.costoBaseManual),
-      costosEnvasado: Object.fromEntries(ENVASADO.map(([k]) => [k, vacio(b.costosEnvasado[k]) ? 0 : num(b.costosEnvasado[k])])),
+      costosEnvasado: P.canal.aPayload(b.costosEnvasado),
       ...(b.actualizado ? { actualizado: b.actualizado } : {}),
     };
   }
 
-  // Un input del formulario → borrador nuevo (data-fcampo | data-fenv).
+  // Un input del formulario → borrador nuevo (data-fcampo). Los conceptos de envasado los maneja P.canal (data-cc).
   function aplicarCambio(b, el) {
     const d = el.dataset;
     if (d.fcampo) return { ...b, [d.fcampo]: el.value };
-    if (d.fenv) return { ...b, costosEnvasado: { ...b.costosEnvasado, [d.fenv]: el.value } };
     return b;
   }
 
@@ -70,11 +65,12 @@
   function calcular(b, fuente) {
     const manual = vacio(b.costoBaseManual) ? null : num(b.costoBaseManual);
     const base = manual != null && manual >= 0 ? { costo: manual, fuente: 'manual' } : fuente;
-    const envasadoKg = r2(ENVASADO.reduce((t, [k]) => t + (num(b.costosEnvasado[k]) || 0), 0));
+    const sub = P.canal.subtotales(b.costosEnvasado);
     const costoBaseKg = base ? base.costo : null;
+    const costo = k => (costoBaseKg == null ? null : r2(costoBaseKg + sub[k]));
     return {
-      costoBaseKg, fuenteBase: base ? base.fuente : null, envasadoKg,
-      costoKg: costoBaseKg == null ? null : r2(costoBaseKg + envasadoKg),
+      costoBaseKg, fuenteBase: base ? base.fuente : null, envasadoKg: sub.minorista, envasadoKgMayorista: sub.mayorista,
+      costoKg: costo('minorista'), costoKgMayorista: costo('mayorista'),
       faltantes: costoBaseKg == null ? [b.pluBase.trim() || 'sin PLU'] : [],
     };
   }
@@ -86,5 +82,5 @@
     return (detalle.nombres || {})[p] || ((detalle.fuentes || {})[p] || {}).nombre || null;
   }
 
-  P.famModelo = { ENVASADO, FUENTE, esPlu, aBorrador, validar, aPayload, aplicarCambio, fuenteBase, calcular, nombreBase };
+  P.famModelo = { FUENTE, esPlu, aBorrador, validar, aPayload, aplicarCambio, fuenteBase, calcular, nombreBase };
 })();

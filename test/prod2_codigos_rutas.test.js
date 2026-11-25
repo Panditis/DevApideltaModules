@@ -47,12 +47,12 @@ test('códigos: alta, lista con costo/fuente/nombres, filtro por dueño, variant
     assert.equal(lista.length, 2);
     const [min, bulto] = lista;
     assert.equal(min.costeo.costo, 13.5); // 0.5 × 7 + 1 × 10
-    assert.deepStrictEqual(min.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 7 });
+    assert.deepStrictEqual(min.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 7, canal: 'minorista' });
     assert.equal(min.nombre, 'Granola 500g');
     assert.deepStrictEqual(min.fuentes['301'], { costo: 10, fuente: 'mock', porActualizar: false, nombre: 'Frasco' });
     assert.equal(bulto.costeo.costo, 42); // 6 kg de receta × 7 (sin el minorista)
     assert.deepStrictEqual(bulto.costeo.base, { tipo: 'mp', cantidad: 6, costoUnit: 7, importe: 42 });
-    assert.deepStrictEqual(bulto.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 7 });
+    assert.deepStrictEqual(bulto.fuente, { tipo: 'receta', id: t.receta.id, costoKg: 7, canal: 'mayorista' });
     assert.deepStrictEqual(bulto.dueno, min.dueno);
     assert.equal((await t.pedir('GET', '/codigos?dueno=receta:otra')).body.length, 0);
     assert.equal((await t.pedir('GET', '/codigos/800')).body.costeo.costo, 42);

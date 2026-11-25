@@ -72,10 +72,11 @@
   const enfocar = sel => { const n = document.querySelector(sel); if (n) n.focus(); };
 
   function editarBorrador(fn) { setEst({ borrador: fn(est.borrador) }); refrescarCalculos(); }
-  function cambiarEstructura(fn, lista) {
+  function cambiarEstructura(fn, lista, foco) {
     setEst({ borrador: fn(est.borrador) });
     pintarEditor();
-    if (lista) enfocar(`[data-fila="${lista === 'ingredientes' ? 'ing' : 'ins'}"][data-i="${est.borrador[lista].length - 1}"][data-k="plu"]`);
+    if (foco) enfocar(foco);
+    else if (lista) enfocar(`[data-fila="${lista === 'ingredientes' ? 'ing' : 'ins'}"][data-i="${est.borrador[lista].length - 1}"][data-k="plu"]`);
   }
   function cambiarPestana(tab) { setEst({ tab }); pintarEditor(); enfocar(`#p2-tab-${tab}`); }
 
@@ -140,6 +141,8 @@
 
   async function guardar() {
     if (est.guardando) return;
+    const errores = P.canal.validar(est.borrador.costosIndirectos, 'Costos indirectos');
+    if (errores.length) { setEst({ mensaje: { tipo: 'error', texto: errores.join(' ') } }); return pintarEditor(); }
     const { id, actualizado } = est.borrador;
     setEst({ guardando: true, mensaje: null });
     pintarEditor();

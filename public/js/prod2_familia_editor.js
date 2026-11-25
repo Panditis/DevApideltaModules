@@ -15,8 +15,7 @@
   // ── cálculos (celdas que se repintan al tipear) ────────────────────────────────────────────────
   function htmlResumen(c) {
     const falta = c.faltantes.length ? `<span class="block text-xs text-crit max-w-[16rem]">Falta costo base de: ${esc(c.faltantes.join(', '))}</span>` : '';
-    return `<span class="block text-[11px] uppercase tracking-wide text-gris">Costo real por kg</span>
-      <b class="block text-2xl font-bold tabular-nums ${c.costoKg == null ? 'text-gris' : 'text-verde'}">${money(c.costoKg)}</b>${falta}`;
+    return P.canal.htmlResumen(c.costoKg, c.costoKgMayorista, falta);
   }
 
   function htmlBase(c) {
@@ -27,12 +26,13 @@
   }
 
   function htmlDesglose(c) {
-    const fila = (k, v) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums">${v}</td></tr>`;
+    const fila = (k, v, v2) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums pl-4">${v}</td><td class="text-right tabular-nums pl-4">${v2}</td></tr>`;
     const base = c.costoBaseKg == null ? '<span class="text-crit font-semibold">Sin costo base</span>' : `${money(c.costoBaseKg)} /kg`;
-    return `<table class="text-sm"><caption class="sr-only">Desglose del costo real por kg</caption><tbody>
-      ${fila('Costo base de la materia prima', base)}${fila('+ Costos de envasado', `${money(c.envasadoKg)} /kg`)}
-      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>
-      <td class="text-right font-bold tabular-nums pt-2 text-verde">${money(c.costoKg)}</td></tr></tbody></table>`;
+    const tot = v => `<td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(v)}</td>`;
+    return `<table class="text-sm"><caption class="sr-only">Desglose del costo real por kg por canal</caption>
+      <thead><tr><td></td><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Minorista</th><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Mayorista</th></tr></thead><tbody>
+      ${fila('Costo base de la materia prima', base, base)}${fila('+ Costos de envasado', `${money(c.envasadoKg)} /kg`, `${money(c.envasadoKgMayorista)} /kg`)}
+      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>${tot(c.costoKg)}${tot(c.costoKgMayorista)}</tr></tbody></table>`;
   }
 
   const VISTAS = { resumen: htmlResumen, base: htmlBase, desglose: htmlDesglose };
@@ -44,6 +44,7 @@
       if (n.dataset.fcalc === 'nombre') { n.textContent = M.nombreBase(e.detalle, e.borrador.pluBase) || ''; return; }
       n.innerHTML = VISTAS[n.dataset.fcalc](calc);
     });
+    P.canal.pintar(root, e.borrador.costosEnvasado, { minorista: calc.costoKg, mayorista: calc.costoKgMayorista });
     const chip = root.querySelector('#p2f-sucio');
     if (chip && e.sucio !== undefined) chip.classList.toggle('hidden', !e.sucio);
     return calc;
@@ -52,7 +53,6 @@
   // ── HTML ───────────────────────────────────────────────────────────────────────────────────────
   function htmlFamilia(b, detalle) {
     const nombreSiga = M.nombreBase(detalle, b.pluBase);
-    const envasado = M.ENVASADO.map(([k, n]) => campo(`p2f-env-${k}`, `${n} ($/kg)`, b.costosEnvasado[k], `data-fenv="${k}" type="number" min="0" step="any"`)).join('');
     return `<div class="grid grid-cols-[minmax(0,2fr)_1fr] gap-3">
       ${campo('p2f-nombre', 'Nombre de la familia', b.nombre, 'data-fcampo="nombre" autocomplete="off" maxlength="120"')}
       ${campo('p2f-plu', 'PLU base (materia prima granel)', b.pluBase, 'data-fcampo="pluBase" inputmode="numeric" autocomplete="off" aria-describedby="p2f-plu-nombre"',
@@ -64,11 +64,7 @@
       <div class="max-w-[16rem]">${campo('p2f-manual', 'Costo base manual ($/kg, opcional)', b.costoBaseManual, 'data-fcampo="costoBaseManual" type="number" min="0" step="any" aria-describedby="p2f-base"')}</div>
       <div id="p2f-base" data-fcalc="base"></div>
     </section>
-    <section aria-labelledby="p2f-t-env" class="mt-5">
-      <h3 id="p2f-t-env" class="font-disp text-sm font-bold text-ink">Costos de envasado</h3>
-      <p class="text-xs text-gris mb-2">Todos en $ por kg envasado. Se suman al costo base.</p>
-      <div class="grid grid-cols-5 gap-3">${envasado}</div>
-    </section>
+    ${P.canal.html(b.costosEnvasado, { id: 'p2f-env', titulo: 'Costos de envasado', ayuda: 'Todos en $ por kg envasado; se suman al costo base. Agregá, quitá o renombrá los conceptos que necesites.' })}
     <section aria-labelledby="p2f-t-res" class="mt-5 p-4 rounded-xl bg-verde/10">
       <h3 id="p2f-t-res" class="font-disp text-sm font-bold text-ink mb-2">Costo real por kg</h3>
       <div data-fcalc="desglose"></div>
@@ -113,11 +109,13 @@
       <div id="p2f-panel-edit" role="tabpanel" aria-labelledby="p2f-tab-${e.tab}" class="pt-4">${HTML_PESTANA[e.tab](e.borrador, e.detalle)}</div>`;
   }
 
-  // acc = { editar(fn), pestana(id), guardar, eliminar, descartar }
+  // acc = { editar(fn), estructura(fn, foco), pestana(id), guardar, eliminar, descartar }
   function enlazar(root, acc) {
     root.addEventListener('input', ev => {
-      if (ev.target.matches('[data-fcampo],[data-fenv]')) acc.editar(b => M.aplicarCambio(b, ev.target));
+      if (ev.target.matches('[data-fcampo]')) acc.editar(b => M.aplicarCambio(b, ev.target));
     });
+    const enCostos = fn => b => ({ ...b, costosEnvasado: fn(b.costosEnvasado) });
+    P.canal.enlazar(root, { editar: fn => acc.editar(enCostos(fn)), estructura: (fn, foco) => acc.estructura(enCostos(fn), foco) });
     root.addEventListener('click', ev => {
       const el = ev.target.closest('[data-faccion],[data-ftab]');
       if (!el) return;

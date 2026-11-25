@@ -705,6 +705,7 @@ app.get('/js/precios_prod_insumos_aplicar.js', (_req, res) => res.sendFile(path.
 // Producción v2 (tab prod2 de precios.html)
 app.get('/js/prod2_ui.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_ui.js')));
 app.get('/js/prod2_api.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_api.js')));
+app.get('/js/prod2_costos_canal.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_costos_canal.js')));
 app.get('/js/prod2_receta_costeo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_receta_costeo.js')));
 app.get('/js/prod2_receta_editor.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_receta_editor.js')));
 app.get('/js/prod2_familia_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_familia_modelo.js')));

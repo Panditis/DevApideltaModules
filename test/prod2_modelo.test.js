@@ -17,7 +17,8 @@ test('validarReceta normaliza y devuelve objeto nuevo', () => {
   const r = validarReceta(entrada);
   assert.strictEqual(r.nombre, 'Granola');
   assert.deepStrictEqual(r.ingredientes, [{ plu: '100', cantidad: 2.5, unidad: 'kg' }]);
-  assert.deepStrictEqual(r.costosIndirectos, { maquinaria: 1, manoObra: 2, servicios: 0, otros: 0 });
+  const lista = [{ concepto: 'Maquinaria', importe: 1 }, { concepto: 'Mano de obra', importe: 2 }];
+  assert.deepStrictEqual(r.costosIndirectos, { minorista: lista, mayorista: lista }); // forma vieja convertida
   assert.strictEqual(r.importacion, null);
   assert.strictEqual(entrada.nombre, ' Granola ');
 });

@@ -6,6 +6,7 @@ const express = require('express');
 const { ErrorProd2 } = require('../lib/prod2_store');
 const { validarFamilia } = require('../lib/prod2_modelo');
 const { costoFamilia, armarFuentes } = require('../lib/prod2_costeo');
+const { normalizarCostos } = require('../lib/prod2_costos_canal');
 
 const BASE = '/api/precios/prod2/familias';
 
@@ -33,6 +34,7 @@ module.exports = function crearRutasFamilias({ store, costosMP, plusEnSiga, plus
     const [costos, nombres] = await Promise.all([costosMP(plus), conFuentes ? nombresDe(plus) : new Map()]);
     return lista.map(f => ({
       ...f,
+      costosEnvasado: normalizarCostos(f.costosEnvasado),
       costeo: costoFamilia(f, p => costos.get(p)),
       ...(conFuentes ? armarFuentes([f.pluBase], costos, nombres) : {}),
     }));

@@ -1,11 +1,10 @@
 // Producción v2 · costeo de una receta en el cliente: la misma fórmula que lib/prod2_costeo.js
-//   costo/kg = (ingredientes + insumos del lote) ÷ (rinde × (1 − merma/100)) + indirectos $/kg
+//   costo/kg = (ingredientes + insumos del lote) ÷ (rinde × (1 − merma/100)) + conceptos del canal $/kg (minorista y mayorista)
 // con los costos unitarios que devolvió el último GET /recetas/:id (no consulta SIGA: un PLU nuevo se
 // valora al guardar). Usa esc() y fmtMoney() de precios_comun.js.
 (() => {
   const P = (window.Prod2 = window.Prod2 || {});
   const FUENTE = { reventa: 'Reventa', fraccionado: 'Fraccionado', siga: 'SIGA' };
-  const INDIRECTOS = [['maquinaria', 'Maquinaria'], ['manoObra', 'Mano de obra'], ['servicios', 'Servicios'], ['otros', 'Otros']];
   const CHIP = 'inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold';
 
   const num = v => {
@@ -46,9 +45,13 @@
     const subtotalLote = r2(todas.reduce((s, l) => s + (l.importe || 0), 0));
     const rinde = num(b.rindeKg);
     const kgNetos = rinde == null ? 0 : rinde * (1 - (num(b.mermaPct) || 0) / 100);
-    const indirectosKg = r2(INDIRECTOS.reduce((s, [k]) => s + (num(b.costosIndirectos[k]) || 0), 0));
-    const costoKg = faltantes.length || !(kgNetos > 0) ? null : r2(subtotalLote / kgNetos + indirectosKg);
-    return { ing, ins, subtotalLote, kgNetos, indirectosKg, costoKg, faltantes };
+    const sub = P.canal.subtotales(b.costosIndirectos);
+    const materiaKg = faltantes.length || !(kgNetos > 0) ? null : subtotalLote / kgNetos;
+    const costo = k => (materiaKg == null ? null : r2(materiaKg + sub[k]));
+    return {
+      ing, ins, subtotalLote, kgNetos, indirectosKg: sub.minorista, indirectosKgMayorista: sub.mayorista,
+      materiaKg: materiaKg == null ? null : r2(materiaKg), costoKg: costo('minorista'), costoKgMayorista: costo('mayorista'), faltantes,
+    };
   }
 
   // ── vistas (HTML de las celdas que se repintan al tipear) ──────────────────────────────────────
@@ -69,20 +72,19 @@
   function htmlResumen(calc) {
     const falta = calc.faltantes.length
       ? `<span class="block text-xs text-crit max-w-[16rem]">Falta costo de: ${esc(calc.faltantes.join(', '))}</span>` : '';
-    const valor = calc.costoKg == null ? '—' : money(calc.costoKg);
-    return `<span class="block text-[11px] uppercase tracking-wide text-gris">Costo por kg</span>
-      <b class="block text-2xl font-bold tabular-nums ${calc.costoKg == null ? 'text-gris' : 'text-verde'}">${valor}</b>${falta}`;
+    return P.canal.htmlResumen(calc.costoKg, calc.costoKgMayorista, falta);
   }
 
   function htmlDesglose(calc) {
-    const filas = [
-      ['Ingredientes e insumos del lote', money(calc.subtotalLote)],
-      ['Kg netos (rinde − merma)', calc.kgNetos > 0 ? fmtMoney(calc.kgNetos) : '—'],
-      ['Costos indirectos', `${money(calc.indirectosKg)} / kg`],
-    ].map(([k, v]) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums">${v}</td></tr>`).join('');
-    return `<table class="text-sm"><caption class="sr-only">Desglose del costo por kg</caption><tbody>${filas}
-      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">Costo por kg</th>
-      <td class="text-right font-bold tabular-nums pt-2 text-verde">${money(calc.costoKg)}</td></tr></tbody></table>`;
+    const fila = (k, v, v2) => `<tr><th scope="row" class="text-left font-normal text-gris py-1 pr-4">${k}</th><td class="text-right tabular-nums pl-4">${v}</td><td class="text-right tabular-nums pl-4">${v2}</td></tr>`;
+    return `<table class="text-sm"><caption class="sr-only">Desglose del costo por kg por canal</caption>
+      <thead><tr><td></td><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Minorista</th><th scope="col" class="text-right text-[11px] uppercase text-gris pl-4">Mayorista</th></tr></thead><tbody>
+      ${fila('Ingredientes e insumos por kg neto', money(calc.materiaKg), money(calc.materiaKg))}
+      ${fila('+ Conceptos', money(calc.indirectosKg), money(calc.indirectosKgMayorista))}
+      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo por kg</th>
+      <td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(calc.costoKg)}</td>
+      <td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(calc.costoKgMayorista)}</td></tr></tbody></table>
+      <p class="text-xs text-gris mt-2">Kg netos por lote (rinde − merma): ${calc.kgNetos > 0 ? fmtMoney(calc.kgNetos) : '—'}. Lote: ${money(calc.subtotalLote)}.</p>`;
   }
 
   function vista(clave, calc) {
@@ -97,8 +99,9 @@
   function pintar(root, borrador, costos) {
     const calc = calcular(borrador, costos);
     root.querySelectorAll('[data-calc]').forEach(el => { el.innerHTML = vista(el.dataset.calc, calc); });
+    P.canal.pintar(root, borrador.costosIndirectos, { minorista: calc.costoKg, mayorista: calc.costoKgMayorista });
     return calc;
   }
 
-  P.costeo = { calcular, pintar, costosDeReceta, num, INDIRECTOS, FUENTE };
+  P.costeo = { calcular, pintar, costosDeReceta, num, FUENTE };
 })();

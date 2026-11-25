@@ -26,7 +26,7 @@
       mermaPct: s(r.mermaPct ?? 0),
       ingredientes: (r.ingredientes || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), unidad: i.unidad || 'kg' })),
       insumos: (r.insumos || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), rol: i.rol || 'envase' })),
-      costosIndirectos: Object.fromEntries(C.INDIRECTOS.map(([k]) => [k, s((r.costosIndirectos || {})[k] ?? 0)])),
+      costosIndirectos: P.canal.aBorrador(r.costosIndirectos),
       importacion: r.importacion ?? null,
     };
   }
@@ -39,16 +39,16 @@
       mermaPct: C.num(b.mermaPct) ?? 0,
       ingredientes: b.ingredientes.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), unidad: i.unidad })),
       insumos: b.insumos.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), rol: i.rol })),
-      costosIndirectos: Object.fromEntries(C.INDIRECTOS.map(([k]) => [k, C.num(b.costosIndirectos[k]) ?? 0])),
+      costosIndirectos: P.canal.aPayload(b.costosIndirectos),
       importacion: b.importacion,
     };
   }
 
-  // Un input del formulario → borrador nuevo (data-campo | data-ci | data-fila + data-i + data-k).
+  // Un input del formulario → borrador nuevo (data-campo | data-fila + data-i + data-k). Los conceptos de costos
+// los maneja P.canal (data-cc).
   function aplicarCambio(b, el) {
     const d = el.dataset;
     if (d.campo) return { ...b, [d.campo]: el.value };
-    if (d.ci) return { ...b, costosIndirectos: { ...b.costosIndirectos, [d.ci]: el.value } };
     if (!d.fila) return b;
     const lista = LISTA_DE[d.fila];
     return { ...b, [lista]: b[lista].map((f, i) => (i === Number(d.i) ? { ...f, [d.k]: el.value } : f)) };
@@ -115,10 +115,7 @@
   }
 
   function htmlCostos(b) {
-    const campos = C.INDIRECTOS.map(([k, nombre]) => campo(`p2-ci-${k}`, `${nombre} ($/kg)`, b.costosIndirectos[k], `data-ci="${k}" type="number" min="0" step="any"`)).join('');
-    return `<h3 class="font-disp text-sm font-bold text-ink">Costos indirectos</h3>
-      <p class="text-xs text-gris mb-2">Todos en $ por kg producido. Se suman al costo de los ingredientes e insumos.</p>
-      <div class="grid grid-cols-4 gap-3">${campos}</div>
+    return `${P.canal.html(b.costosIndirectos, { id: 'p2-ci', titulo: 'Costos indirectos', ayuda: 'Todos en $ por kg producido; se suman al costo de los ingredientes e insumos. Agregá, quitá o renombrá los conceptos que necesites.' })}
       <h3 class="font-disp text-sm font-bold text-ink mt-5 mb-2">Desglose</h3>
       <div data-calc="desglose"></div>
       <p class="text-xs text-gris mt-2">Con PLU nuevos, el costo se valúa al guardar.</p>`;
@@ -164,8 +161,10 @@
   // ── eventos (delegados en el contenedor; acc = acciones del controlador) ───────────────────────
   function enlazar(root, acc) {
     root.addEventListener('input', ev => {
-      if (ev.target.matches('[data-campo],[data-ci],[data-fila]')) acc.editar(b => aplicarCambio(b, ev.target));
+      if (ev.target.matches('[data-campo],[data-fila]')) acc.editar(b => aplicarCambio(b, ev.target));
     });
+    const enCostos = fn => b => ({ ...b, costosIndirectos: fn(b.costosIndirectos) });
+    P.canal.enlazar(root, { editar: fn => acc.editar(enCostos(fn)), estructura: (fn, foco) => acc.estructura(enCostos(fn), null, foco) });
     root.addEventListener('click', ev => {
       const el = ev.target.closest('[data-accion],[data-tab]');
       if (!el) return;
