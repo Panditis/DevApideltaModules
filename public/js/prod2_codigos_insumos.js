@@ -15,7 +15,7 @@
     const dato = info.get(f.plu.trim());
     const roles = M.ROLES.map(r => `<option value="${r}"${r === f.rol ? ' selected' : ''}>${r}</option>`).join('');
     const td = (h, cls = '') => `<td class="${U.TD} ${cls}">${h}</td>`;
-    const costo = dato ? (dato.costoUnit == null ? `<span class="${U.CHIP} bg-crit/10 text-crit">Sin costo</span>` : `$ ${fmtMoney(dato.costoUnit)}`) : '—';
+    const costo = dato ? (dato.costoUnit === undefined ? '—' : dato.costoUnit == null ? `<span class="${U.CHIP} bg-crit/10 text-crit">Sin costo</span>` : `$ ${fmtMoney(dato.costoUnit)}`) : '—';
     return `<tr>
       ${td(celda(i, 'plu', f.plu, `PLU del insumo ${i + 1}`, 'inputmode="numeric" autocomplete="off"'), 'w-28')}
       ${td(dato && dato.nombre ? esc(dato.nombre) : '—')}
@@ -42,10 +42,13 @@
    */
   function crearEditor(filasIniciales, info = new Map(), vacio = 'Sin insumos.') {
     let filas = filasIniciales;
-    const pintar = () => { document.getElementById(ID).innerHTML = tabla(filas, info, vacio); };
+    let datos = info;
+    const pintar = () => { document.getElementById(ID).innerHTML = tabla(filas, datos, vacio); };
     return {
-      html: () => `<div id="${ID}">${tabla(filas, info, vacio)}</div>`,
+      html: () => `<div id="${ID}">${tabla(filas, datos, vacio)}</div>`,
       filas: () => filas,
+      // Reemplaza las filas (y suma nombres conocidos) y repinta; lo usa el panel de la fórmula de SIGA.
+      reemplazar(nuevas, extra = new Map()) { filas = nuevas; datos = new Map([...datos, ...extra]); pintar(); },
       alEntrada(ev) {
         const d = ev.target.dataset;
         if (d.insK === undefined) return;

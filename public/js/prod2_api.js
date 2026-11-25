@@ -65,6 +65,7 @@
     guardar: (plu, codigo) => cod(`/${q(plu)}`, { method: 'PUT', body: codigo }),
     eliminar: (plu, actualizado) => cod(`/${q(plu)}?actualizado=${q(actualizado)}`, { method: 'DELETE' }),
     candidatos: plu => cod(`/candidatos/${q(plu)}`),
+    formulaSiga: plu => cod(`/formula-siga/${q(plu)}`),
     masivo: cuerpo => cod('/insumos-masivo', { method: 'POST', body: cuerpo }),
   };
 

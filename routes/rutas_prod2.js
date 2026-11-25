@@ -174,7 +174,7 @@ module.exports = function crearRutasProd2(deps = {}) {
     return store.guardar('recetas', receta);
   }));
 
-  router.use(crearRutasCodigos({ store, costosMP, plusEnSiga, nombresDe, vinculosSiga, ruta, sigaCaido }));
+  router.use(crearRutasCodigos({ store, costosMP, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }));
   router.use(crearRutasFamilias({ store, costosMP, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }));
   router.use(crearRutasGeneral({ store, costosMP, nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }));
   return router;

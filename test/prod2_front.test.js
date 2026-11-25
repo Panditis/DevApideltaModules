@@ -13,7 +13,7 @@ const html = leer('public/precios.html');
 const server = leer('server.js');
 const JS_DIR = path.join(RAIZ, 'public/js');
 const nuevos = fs.readdirSync(JS_DIR).filter(f => /^prod2_.*\.js$/.test(f));
-const CODIGOS = ['modelo', 'dialogo', 'insumos', 'form', 'variantes', 'masivo', 'vista', ''].map(n => (n ? `prod2_codigos_${n}` : 'prod2_codigos'));
+const CODIGOS = ['modelo', 'dialogo', 'insumos', 'formula', 'form', 'variantes', 'masivo', 'vista', ''].map(n => (n ? `prod2_codigos_${n}` : 'prod2_codigos'));
 const GENERAL = ['prod2_general_modelo', 'prod2_general_vista', 'prod2_general', 'prod2_general_badge'];
 const ORDEN = ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_import_modal', ...CODIGOS, 'prod2_recetas', 'prod2_familias', ...GENERAL];
 
@@ -79,7 +79,7 @@ test('endpoints usados existen en el backend de recetas', () => {
 function cargar() {
   const ctx = { window: {}, esc: s => String(s ?? ''), fmtMoney: n => String(n) };
   vm.createContext(ctx);
-  for (const n of ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_codigos_modelo', 'prod2_codigos_vista', 'prod2_general_modelo', 'prod2_general_vista']) {
+  for (const n of ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_vista', 'prod2_general_modelo', 'prod2_general_vista']) {
     vm.runInContext(leer(`public/js/${n}.js`), ctx, { filename: n });
   }
   return ctx.window.Prod2;
@@ -602,4 +602,58 @@ test('modal de importación: columna Producto en nuevos/quitados/cambiados, "—
   assert.deepStrictEqual(copia.nombres, { 1: 'Avena', 2: null });
   const recetas = leer('public/js/prod2_recetas.js');
   assert.match(recetas, /nombres\[i\.plu\]/);
+});
+
+const FILAS_ED = [{ plu: '301', cantidad: '1', rol: 'envase' }, { plu: '400', cantidad: '2', rol: 'otro' }];
+const COMPONENTES = [
+  { plu: '301', nombre: 'Envase 1L', cantidad: 1, tipo: 'envase', sugeridoInsumo: true, yaEsInsumo: true },
+  { plu: '302', nombre: 'Tapa', cantidad: 1, tipo: 'tapa', sugeridoInsumo: true, yaEsInsumo: false },
+  { plu: '400', nombre: 'Receta base', cantidad: 0.5, tipo: 'otro', sugeridoInsumo: false, yaEsInsumo: false },
+];
+
+test('fórmula SIGA: selección por defecto según sugeridoInsumo/yaEsInsumo y rol válido', () => {
+  const { codFormula: F } = cargar();
+  const f = plano(F.filasPanel(COMPONENTES));
+  assert.deepStrictEqual(f.map(x => x.marcado), [true, true, false]);
+  assert.deepStrictEqual(f.map(x => x.rol), ['envase', 'tapa', 'otro']);
+  assert.strictEqual(f[0].yaCargado, true);
+  assert.strictEqual(F.filasPanel([{ plu: 9, cantidad: 1, tipo: 'raro' }])[0].rol, 'otro');
+  assert.deepStrictEqual(plano(F.filasPanel([])), []);
+});
+
+test('fórmula SIGA: merge sin duplicar, sin mutar, y quitar destildados solo si se pide', () => {
+  const { codFormula: F } = cargar();
+  const panel = F.filasPanel(COMPONENTES).map(x => (x.plu === '301' ? { ...x, cantidad: '3', rol: 'bolsa' } : x));
+  const copia = JSON.stringify(FILAS_ED);
+  const a = plano(F.aplicar(FILAS_ED, panel, false));
+  assert.deepStrictEqual(a, [{ plu: '301', cantidad: '3', rol: 'bolsa' }, { plu: '400', cantidad: '2', rol: 'otro' }, { plu: '302', cantidad: '1', rol: 'tapa' }]);
+  assert.strictEqual(JSON.stringify(FILAS_ED), copia);
+  const b = plano(F.aplicar(FILAS_ED, panel, true));
+  assert.deepStrictEqual(b.map(x => x.plu), ['301', '302'], 'el 400 destildado se quita');
+  assert.strictEqual(new Set(F.aplicar(a, panel).map(x => x.plu)).size, 3, 'reaplicar no duplica');
+});
+
+test('fórmula SIGA: validación de cantidad, autodisparo y payload final de insumos', () => {
+  const { codFormula: F, codModelo: M } = cargar();
+  const panel = F.filasPanel(COMPONENTES);
+  assert.strictEqual(F.validarPanel(panel), null);
+  assert.match(F.validarPanel(panel.map(x => (x.plu === '302' ? { ...x, cantidad: '0' } : x))), /302.*mayor a 0/);
+  assert.strictEqual(F.validarPanel(panel.map(x => (x.plu === '400' ? { ...x, cantidad: 'x' } : x))), null, 'destildada no se valida');
+  assert.strictEqual(F.puedeAuto(false, [], '500', ''), true);
+  assert.strictEqual(F.puedeAuto(true, [], '500', ''), false, 'edición no autodispara');
+  assert.strictEqual(F.puedeAuto(false, FILAS_ED, '500', ''), false, 'con insumos cargados no autodispara');
+  assert.strictEqual(F.puedeAuto(false, [], '5x', ''), false);
+  assert.strictEqual(F.puedeAuto(false, [], '500', '500'), false, 'no repite el mismo PLU');
+  const filas = F.aplicar([], panel, false);
+  const p = M.aPayload({ ...M.aBorrador({}), plu: '500', kgMP: '1', insumos: filas }, { tipo: 'receta', id: 'r1' });
+  assert.deepStrictEqual(plano(p.insumos), [{ plu: '301', cantidad: 1, rol: 'envase' }, { plu: '302', cantidad: 1, rol: 'tapa' }]);
+});
+
+test('fórmula SIGA: api, botón, panel accesible y estados en el fuente', () => {
+  assert.ok(leer('public/js/prod2_api.js').includes('formulaSiga: plu => cod(`/formula-siga/${q(plu)}`)'));
+  const form = leer('public/js/prod2_codigos_form.js');
+  assert.match(form, /Traer fórmula de SIGA/);
+  assert.ok(form.includes("addEventListener('blur'"));
+  const js = leer('public/js/prod2_codigos_formula.js');
+  for (const re of [/Usar seleccionados/, /Quitar los destildados que ya estaban/, /Sin fórmula en SIGA para este producto: cargá los insumos a mano/, /scope="col"/, /Trayendo la fórmula/, /Escape/, /ya cargado/]) assert.match(js, re);
 });

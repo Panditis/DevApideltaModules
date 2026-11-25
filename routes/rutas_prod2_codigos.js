@@ -10,7 +10,10 @@ const { candidatosVariante } = require('../lib/prod2_vinculos');
 const BASE = '/api/precios/prod2/codigos';
 const MODOS = ['reemplazar', 'agregar'];
 
-module.exports = function crearRutasCodigos({ store, costosMP, plusEnSiga, nombresDe, vinculosSiga, ruta, sigaCaido }) {
+// Tipo de componente de la fórmula SIGA (envase/tapa/etiqueta/precinto/otro hoy) → rol v2. Sin rol v2 → 'otro'.
+const ROL_DE_TIPO = { envase: 'envase', tapa: 'tapa', etiqueta: 'etiqueta', bolsa: 'bolsa', sachet: 'bolsa', bobina: 'bolsa' };
+
+module.exports = function crearRutasCodigos({ store, costosMP, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }) {
   const router = express.Router();
 
   const costear = async datos => (await costearCodigos(datos, { costosMP, nombresDe })).lista;
@@ -45,6 +48,28 @@ module.exports = function crearRutasCodigos({ store, costosMP, plusEnSiga, nombr
     try { r = await vinculosSiga(); }
     catch (err) { console.error('[prod2] vínculos pack/bulto SIGA:', err.message); throw new ErrorProd2('SIGA no responde; reintentá en un rato.', 503); }
     return candidatosVariante(min.plu, r.vinculos, new Set(datos.codigos.map(c => c.plu)));
+  }));
+
+  // Fórmula SIGA del PLU para elegir insumos del código. Solo lectura. Va antes de /:plu.
+  router.get(`${BASE}/formula-siga/:plu`, ruta(async req => {
+    const plu = String(req.params.plu);
+    if (!/^\d+$/.test(plu)) throw new ErrorProd2('plu inválido', 400);
+    let f;
+    try { f = await formulaSiga(plu, req); }
+    catch (err) { console.error('[prod2] formula SIGA de código:', err.message); throw sigaCaido(); }
+    const comps = (f.componentes || []).filter(c => String(c.plu) !== plu);
+    const sinNombre = comps.filter(c => !c.nombre).map(c => String(c.plu));
+    const [nombres, datos] = await Promise.all([nombresDe(sinNombre), store.leer()]);
+    const actual = datos.codigos.find(c => c.plu === plu);
+    const ya = new Set(((actual && actual.insumos) || []).map(i => String(i.plu)));
+    const componentes = comps.map(c => {
+      const tipo = ROL_DE_TIPO[c.tipo] || 'otro';
+      const p = String(c.plu);
+      // El precinto es empaque en la Producción vieja: se sugiere como insumo aunque su rol v2 sea 'otro'.
+      const sugeridoInsumo = tipo !== 'otro' || c.tipo === 'precinto';
+      return { plu: p, nombre: c.nombre || nombres.get(p) || null, cantidad: Number(c.cantPorUnidad), tipo, sugeridoInsumo, yaEsInsumo: ya.has(p) };
+    });
+    return { plu, nombre: f.nombre || null, componentes };
   }));
 
   router.get(`${BASE}/:plu`, ruta(async req => {

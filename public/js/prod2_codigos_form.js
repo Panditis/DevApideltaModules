@@ -6,6 +6,7 @@
   const U = P.ui;
   const M = P.codModelo;
   const D = P.dialogo;
+  const F = P.codFormula;
 
   const campo = (id, etiqueta, html, ayuda = '') => `<div><label for="${id}" class="block text-xs font-semibold text-gris mb-1">${etiqueta}</label>${html}${ayuda}</div>`;
 
@@ -22,16 +23,18 @@
     const tipos = [['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo']]
       .map(([v, t]) => `<option value="${v}"${v === b.tipo ? ' selected' : ''}>${t}</option>`).join('');
     return `<div class="grid grid-cols-3 gap-3">
-      ${campo('p2CodPlu', 'PLU', `<input id="p2CodPlu" class="${U.INPUT} w-full" value="${esc(b.plu)}" inputmode="numeric" autocomplete="off"${editando ? ' readonly' : ''}>`)}
+      ${campo('p2CodPlu', 'PLU', `<input id="p2CodPlu" class="${U.INPUT} w-full" value="${esc(b.plu)}" inputmode="numeric" autocomplete="off"${editando ? ' readonly' : ''}>` +
+        `<button type="button" class="${U.BTN_SEC} mt-1 w-full" data-fm-traer>Traer fórmula de SIGA</button>`)}
       ${campo('p2CodTipo', 'Tipo', `<select id="p2CodTipo" class="${U.INPUT} w-full">${tipos}</select>`)}
       ${campo('p2CodKg', etiquetaKg, `<input id="p2CodKg" class="${U.INPUT} w-full" value="${esc(b.kgMP)}" type="number" min="0" step="any" aria-describedby="p2CodKgAyuda">`,
         `<p id="p2CodKgAyuda" class="text-xs text-gris mt-1">${ayudaKg}</p>`)}
     </div>`;
   }
 
-  function html(b, editando, editor, tipoDueno) {
+  function html(b, editando, editor, tipoDueno, panel) {
     return `<form id="p2CodForm" novalidate>
       ${htmlCampos(b, editando, tipoDueno)}
+      ${b.variante ? '' : panel.html()}
       <h4 class="font-disp text-sm font-bold text-ink mt-4 mb-1">Insumos del código</h4>
       ${editor.html()}
       <div id="p2CodError" class="mt-3"></div>
@@ -56,6 +59,19 @@
     const editando = Boolean(o.codigo);
     const base = M.aBorrador(o.codigo || {});
     const editor = P.codInsumos.crearEditor(base.insumos, M.infoInsumos(o.codigo), 'Sin insumos: envases, tapas o etiquetas del código se cargan acá.');
+    const panel = F.crearPanel({
+      plu: () => (document.getElementById('p2CodPlu') || {}).value || '',
+      usar(filasPanel, quitar) {
+        editor.reemplazar(F.aplicar(editor.filas(), filasPanel, quitar), F.infoNombres(filasPanel));
+        D.error('');
+      },
+    });
+    const alClick = ev => {
+      if (ev.target.closest('[data-fm-traer]')) return panel.traer();
+      panel.alClick(ev);
+      editor.alClick(ev);
+    };
+    const alEntrada = ev => { panel.alEntrada(ev); editor.alEntrada(ev); };
     async function enviar() {
       const b = { ...leerCampos(base), insumos: editor.filas() };
       const errores = M.validar(b);
@@ -74,10 +90,16 @@
       }
     }
     D.abrir({
-      titulo: editando ? `Editar código ${o.codigo.plu}` : 'Agregar código', html: html(base, editando, editor, o.dueno.tipo),
+      titulo: editando ? `Editar código ${o.codigo.plu}` : 'Agregar código', html: html(base, editando, editor, o.dueno.tipo, panel),
       foco: editando ? '#p2CodKg, [data-ins-k="plu"]' : '#p2CodPlu', opener: o.opener,
-      alClick: editor.alClick, alEntrada: editor.alEntrada, alEnviar: enviar,
+      alClick, alEntrada, alEnviar: enviar,
     });
+    const cuerpo = document.getElementById('p2CodCuerpo');
+    cuerpo.onkeydown = panel.alTecla;
+    const campoPlu = document.getElementById('p2CodPlu');
+    if (campoPlu && !editando) {
+      campoPlu.addEventListener('blur', () => { if (F.puedeAuto(editando, editor.filas(), campoPlu.value, panel.ultimo())) panel.traer(); });
+    }
   }
 
   P.codForm = { abrir };

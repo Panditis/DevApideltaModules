@@ -713,6 +713,7 @@ app.get('/js/prod2_import_modal.js', (_req, res) => res.sendFile(path.join(__dir
 app.get('/js/prod2_codigos_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_modelo.js')));
 app.get('/js/prod2_codigos_dialogo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_dialogo.js')));
 app.get('/js/prod2_codigos_insumos.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_insumos.js')));
+app.get('/js/prod2_codigos_formula.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_formula.js')));
 app.get('/js/prod2_codigos_form.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_form.js')));
 app.get('/js/prod2_codigos_variantes.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_variantes.js')));
 app.get('/js/prod2_codigos_masivo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_masivo.js')));
