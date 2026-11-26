@@ -103,7 +103,7 @@ body.modo-ticket .hoja { grid-template-columns: max-content; }
       <div class="lista-scroll rounded-lg border border-borde">
         <table class="w-full text-sm">
           <thead class="bg-white text-verde sticky top-0 z-10 shadow-sm">
-            <tr class="bg-verde/5"><th class="text-left p-2">Producto</th><th class="p-2">PLU</th><th class="p-2 text-right col-peso">Precio/kg</th><th class="p-2 text-right col-peso">Peso bolsa</th><th class="p-2 text-right" id="thPrecio">Precio bolsa</th></tr>
+            <tr class="bg-verde/5"><th class="text-left p-2">Producto</th><th class="p-2">PLU</th><th class="p-2 text-right">Stock</th><th class="p-2 text-right col-peso">Precio/kg</th><th class="p-2 text-right col-peso">Peso bolsa</th><th class="p-2 text-right" id="thPrecio">Precio bolsa</th></tr>
           </thead>
           <tbody id="lista"></tbody>
         </table>
@@ -160,6 +160,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const miles = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const pesos = n => '$' + miles(n);
+const cantidad = n => (Number(n) || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
 const fechaCorta = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : '-'; };
 const pesoBolsa = kg => kg >= 1 ? `${String(kg).replace('.', ',')} kg` : `${Math.round(kg * 1000)} g`;
 function leerLS(clave, def) { try { const v = localStorage.getItem(clave); return v == null ? def : JSON.parse(v); } catch { return def; } }
@@ -182,7 +183,7 @@ async function pedirJSON(url) {
   return j;
 }
 
-function mensajeLista(html) { $('lista').innerHTML = `<tr><td colspan="5" class="p-8 text-center text-ink/60">${html}</td></tr>`; }
+function mensajeLista(html) { $('lista').innerHTML = `<tr><td colspan="6" class="p-8 text-center text-ink/60">${html}</td></tr>`; }
 
 async function cargarSucursales() {
   let sucursales;
@@ -238,6 +239,7 @@ function renderLista() {
     <tr class="fila-prod${elegidos.has(p.plu) ? ' ya' : ''}" tabindex="0" data-plu="${esc(p.plu)}">
       <td class="p-2">${elegidos.has(p.plu) ? '✓ ' : ''}${esc(p.nombre)}</td>
       <td class="p-2 text-center tabular-nums">${esc(p.plu)}</td>
+      <td class="p-2 text-right tabular-nums${p.stock > 0 ? '' : ' text-crit'}">${esc(cantidad(p.stock))}</td>
       <td class="p-2 text-right tabular-nums col-peso">${pesos(p.precioKg)}</td>
       <td class="p-2 text-right tabular-nums col-peso">${pesoBolsa(p.multiplicador)}</td>
       <td class="p-2 text-right tabular-nums font-semibold">${pesos(p.precio)}</td>
