@@ -91,6 +91,7 @@ body.modo-ticket .hoja { grid-template-columns: max-content; }
         </div>
         <label class="text-sm text-gris" for="sucursal">Sucursal</label>
         <select id="sucursal" class="px-3 py-2 rounded-lg border border-borde bg-white"></select>
+        <label class="text-sm text-gris flex items-center gap-1 whitespace-nowrap"><input type="checkbox" id="soloStock"> Solo con stock</label>
         <input id="buscar" placeholder="Buscar por nombre o PLU… (Enter agrega el primero)" class="px-3 py-2 rounded-lg border border-borde flex-1" autocomplete="off">
         <button id="btnTodos" class="px-3 py-2 rounded-lg border border-borde text-sm hover:bg-bg">Agregar todos los filtrados</button>
       </div>
@@ -142,6 +143,7 @@ const SUCURSAL_DEFAULT = 5;
 
 const CLAVE_SUCURSAL = 'cartelesPesables.sucursal';
 const CLAVE_TIPO = 'cartelesPesables.tipo';
+const CLAVE_SOLO_STOCK = 'cartelesPesables.soloStock';
 // Pesables guarda en la clave histórica (sin sufijo) para no perder selecciones ya hechas.
 const claveSeleccion = id => `cartelesPesables.seleccion.${id}${tipo === 'almacen' ? '.almacen' : ''}`;
 
@@ -217,8 +219,9 @@ async function cargarProductos(id) {
 // ── Lista y selección ─────────────────────────────────────────────────────────
 function filtrados() {
   const q = $('buscar').value.trim().toLowerCase();
-  if (!q) return productos;
-  return productos.filter(p => p.nombre.toLowerCase().includes(q) || p.plu.toLowerCase().includes(q));
+  const base = $('soloStock').checked ? productos.filter(p => p.stock > 0) : productos;
+  if (!q) return base;
+  return base.filter(p => p.nombre.toLowerCase().includes(q) || p.plu.toLowerCase().includes(q));
 }
 
 function renderLista() {
@@ -226,7 +229,7 @@ function renderLista() {
   const lista = filtrados();
   const elegidos = new Set(seleccion);
   $('conteo').textContent = `${lista.length} de ${productos.length} productos`;
-  if (!lista.length) { mensajeLista('Nada coincide con la búsqueda.'); return; }
+  if (!lista.length) { mensajeLista($('soloStock').checked ? 'Nada coincide con la búsqueda entre los productos con stock.' : 'Nada coincide con la búsqueda.'); return; }
   $('lista').innerHTML = lista.map(p => `
     <tr class="fila-prod${elegidos.has(p.plu) ? ' ya' : ''}" tabindex="0" data-plu="${esc(p.plu)}">
       <td class="p-2">${elegidos.has(p.plu) ? '✓ ' : ''}${esc(p.nombre)}</td>
@@ -337,6 +340,8 @@ function cambiarTipo(nuevo) {
 $('switchTipo').addEventListener('click', e => { const b = e.target.closest('[data-tipo]'); if (b) cambiarTipo(b.dataset.tipo); });
 $('sucursal').addEventListener('change', e => cargarProductos(e.target.value));
 $('buscar').addEventListener('input', renderLista);
+$('soloStock').checked = leerLS(CLAVE_SOLO_STOCK, false) === true;
+$('soloStock').addEventListener('change', e => { guardarLS(CLAVE_SOLO_STOCK, e.target.checked); renderLista(); });
 $('buscar').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   const primero = filtrados()[0];
