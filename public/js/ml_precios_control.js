@@ -131,7 +131,8 @@ function filaHtml(f, hija = false) {
   const idNum = String(f.id).replace(/\D/g, '');
   const meta = [
     idNum ? `<a href="https://articulo.mercadolibre.com.ar/MLA-${idNum}" target="_blank" rel="noopener noreferrer" aria-label="Abrir ${id} en Mercado Libre (pestaña nueva)">${id}</a>` : id,
-    f.activa ? '' : '<span class="chip chip--gris">Inactiva</span>',
+    `<label class="sw"><input type="checkbox" role="switch" data-act="estado" data-id="${id}" aria-label="Publicación ${id} activa"${f.activa ? ' checked' : ''}><span class="sw-pista"></span>${f.activa ? 'Activa' : 'Inactiva'}</label>`,
+    f.estadoCambiado ? `<span class="chip chip--gris">Cambia en el export (en ML: ${f.activaMl ? 'Activa' : 'Inactiva'})</span>` : '',
     ENVIO[f.envio] === 'Envío gratis' ? '<span>Envío gratis</span>' : f.envioPorUmbral ? '<span class="chip chip--gris" title="El precio llega al mínimo de envío gratis obligatorio: se suma el envío.">Envío por umbral</span>' : '',
     f.envioBonificado ? '<span class="chip chip--gris" title="ML bonifica la mitad del costo de envío.">Envío bonificado 50 %</span>' : '',
     num(f.cuotasQty) > 1 ? `<span>${escHtml(f.cuotasQty)} cuotas</span>` : '',
@@ -340,8 +341,27 @@ $('tabla-wrap').addEventListener('input', e => {
   if (e.target.id === 'ed-cuotas') editor.cuotas = e.target.value;
   if (e.target.id === 'ed-codigo' || e.target.id === 'ed-unid') actualizarPreview($('ed-prev'), editor.codigo, editor.unidades, filaEditada(), editor.precioPorKg);
 });
+async function cambiarEstado(input) {
+  const id = input.dataset.id;
+  const f = (datos.filas || []).find(x => String(x.id) === id);
+  if (!f) return;
+  const activa = input.checked;
+  input.disabled = true;
+  try {
+    const r = await api(`/api/ml-precios/estado/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activa }) });
+    f.activa = r.activa; f.estadoCambiado = r.estadoCambiado;
+    renderControl();
+    const nuevo = document.querySelector(`input[data-act="estado"][data-id="${CSS.escape(id)}"]`);
+    if (nuevo) nuevo.focus();
+    avisar(`${id} quedará ${r.activa ? 'Activa' : 'Inactiva'} en el export.`);
+  } catch (err) {
+    input.checked = !activa; input.disabled = false;
+    avisar(`No se pudo cambiar el estado de ${id}: ${err.message}`, 'error');
+  }
+}
 $('tabla-wrap').addEventListener('change', e => {
-  if (!editor || e.target.id !== 'ed-porkg') return;
+  if (e.target.dataset.act === 'estado') { cambiarEstado(e.target); return; }
+  if (!editor ||e.target.id !== 'ed-porkg') return;
   editor.precioPorKg = e.target.checked;
   actualizarPreview($('ed-prev'), editor.codigo, editor.unidades, filaEditada(), editor.precioPorKg);
   if (editor.precioPorKg && num(editor.peso) === null && num(filaEditada().pesoKg) === null) errorEditor('Para el precio por kg hace falta el peso de la publicación.', $('ed-peso'));
@@ -444,9 +464,10 @@ async function exportarPrecios(file) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     const exp = r.headers.get('X-Ml-Exportadas');
     const sin = r.headers.get('X-Ml-Sin-Cambio');
+    const est = Number(r.headers.get('X-Ml-Estados')) || 0;
     avisar(exp === null || sin === null
       ? 'Excel exportado.'
-      : `Exportadas ${fmtInt(exp)} · ${fmtInt(sin)} sin cambio (sin vincular o sin carta)`);
+      : `Exportadas ${fmtInt(exp)} · ${fmtInt(sin)} sin cambio (sin vincular o sin carta)${est > 0 ? ` · ${fmtInt(est)} estado${est === 1 ? '' : 's'} cambiado${est === 1 ? '' : 's'}` : ''}`);
   } catch (err) {
     avisar(`No se pudo exportar: ${err.message}`, 'error');
   } finally {

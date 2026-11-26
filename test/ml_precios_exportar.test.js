@@ -240,3 +240,55 @@ test('bajada real de ML: solo cambia la hoja Publicaciones y solo la columna PRI
   const ws = XLSX.read(r.buffer, { type: 'buffer' }).Sheets.Publicaciones;
   assert.strictEqual(ws[`${[...cols][0]}1`].v, 'PRICE');
 });
+
+// ── STATUS: estado deseado del switch (estadoPorId) ─────────────────────────────────────────────────────────
+// STATUS (C) antes que PRICE (D): la celda insertada tiene que quedar antes del reemplazo de PRICE.
+const HOJA_EST = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+  + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+  + `<row r="1">${is('A1', 'ITEM_ID')}${is('B1', 'VARIATION_ID')}${is('C1', 'STATUS')}${is('D1', 'PRICE')}${is('E1', 'TITLE')}</row>`
+  + '<row r="2"/><row r="3"/><row r="4"/>'
+  + `<row r="5">${is('A5', 'MLA0')}${is('C5', 'Activa')}</row>` // ayuda: no se toca
+  + `<row r="6">${is('A6', 'MLA1')}${is('C6', 'Activa')}<c r="D6" s="7"><v>100</v></c>${is('E6', 'uno')}</row>`
+  + `<row r="7">${is('A7', 'MLA1')}${is('B7', '555')}<c r="C7" s="5"><v>0</v></c><c r="D7" s="7"><v>100</v></c>${is('E7', 'var')}</row>`
+  + `<row r="8">${is('A8', 'MLA2')}${is('E8', 'dos')}</row>` // sin STATUS ni PRICE
+  + `<row r="9">${is('A9', 'MLA3')}${is('C9', 'Inactiva')}<c r="D9" s="7"><v>30</v></c>${is('E9', 'tres')}</row>`
+  + `<row r="10">${is('A10', 'MLA4')}${is('C10', 'Activa')}<c r="D10" s="7"><v>40</v></c>${is('E10', 'cuatro')}</row>`
+  + '</sheetData></worksheet>';
+const CON_STATUS = zip(ENTRADAS.map(([n, t, m]) => [n, n.endsWith('sheet2.xml') ? HOJA_EST : t, m]));
+const hojaDe = buf => entradasZip(buf).get('xl/worksheets/sheet2.xml').datos.toString('utf8');
+
+test('STATUS: cambia a Inactiva/Activa solo en padres con override distinto; variantes, ayuda y celdas iguales intactas', () => {
+  const r = ml.aplicarPreciosEnBajada(CON_STATUS, { MLA2: 99 }, { MLA0: false, MLA1: false, MLA2: false, MLA3: true, MLA4: true, MLA9: false });
+  assert.strictEqual(r.estados, 3);
+  assert.strictEqual(r.exportadas, 1);
+  const hoja = hojaDe(r.buffer);
+  const insertadas = '<c r="C8" s="5" t="inlineStr"><is><t>Inactiva</t></is></c><c r="D8" s="7"><v>99</v></c>';
+  assert.ok(hoja.includes(insertadas + is('E8', 'dos')), 'insertadas en orden de columna antes de TITLE');
+  const reconstruida = hoja
+    .replace(is('C6', 'Inactiva'), is('C6', 'Activa'))
+    .replace(is('C9', 'Activa'), is('C9', 'Inactiva'))
+    .replace(insertadas, '');
+  assert.strictEqual(reconstruida, HOJA_EST);
+  const v = ml.parsearBajada(r.buffer).publicaciones;
+  assert.deepStrictEqual(v.map(p => [p.id, p.activa]), [['MLA1', false], ['MLA2', false], ['MLA3', true], ['MLA4', true]]);
+  assert.strictEqual(v.find(p => p.id === 'MLA2').precio, 99);
+});
+
+test('STATUS: celda faltante antes de un PRICE que se reemplaza → inserción antes del reemplazo', () => {
+  const hoja = HOJA_EST.replace(is('C9', 'Inactiva'), '');
+  const z = zip(ENTRADAS.map(([n, t, m]) => [n, n.endsWith('sheet2.xml') ? hoja : t, m]));
+  const r = ml.aplicarPreciosEnBajada(z, { MLA3: 31 }, { MLA3: true });
+  assert.strictEqual(r.estados, 1);
+  assert.ok(hojaDe(r.buffer).includes(`${is('A9', 'MLA3')}<c r="C9" s="5" t="inlineStr"><is><t>Activa</t></is></c><c r="D9" s="7"><v>31</v></c>`));
+});
+
+test('STATUS: sin override, override igual o archivo sin columna STATUS → no cambia nada', () => {
+  for (const est of [{}, { MLA1: true, MLA3: false }, { MLA1: 'Inactiva', MLA3: 1 }]) {
+    const r = ml.aplicarPreciosEnBajada(CON_STATUS, {}, est);
+    assert.strictEqual(r.estados, 0);
+    assert.strictEqual(r.buffer, CON_STATUS);
+  }
+  const r = ml.aplicarPreciosEnBajada(SINTETICO, {}, { MLA1: false, MLA3: true });
+  assert.strictEqual(r.estados, 0);
+  assert.strictEqual(r.buffer, SINTETICO);
+});

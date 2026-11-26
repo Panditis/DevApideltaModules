@@ -6,7 +6,7 @@ const ml = require('../lib/ml_precios');
 
 // ── Control de precios Mercado Libre (spec 2026-11-10-control-precios-ml) ─────
 // Compara cada publicación de la bajada de ML con el esperado desde la carta de SIGA (lista 0, sucursal 1)
-// y la config propia. SIGA solo lectura; lo único que se escribe son los 3 JSON de data/ (del módulo).
+// y la config propia. SIGA solo lectura; lo único que se escribe son los 4 JSON de data/ (del módulo).
 module.exports = function crearRutasMlPrecios(deps) {
   const { apiRoute, query, leerJSON, guardarJSON, DATA_DIR, LISTA_PRECIOS_VENTA } = deps;
   const router = express.Router();
@@ -14,6 +14,8 @@ module.exports = function crearRutasMlPrecios(deps) {
   const PUBLICACIONES_PATH = path.join(DATA_DIR, 'ml_publicaciones.json');
   const VINCULOS_PATH = path.join(DATA_DIR, 'ml_vinculos.json');
   const CONFIG_PATH = path.join(DATA_DIR, 'ml_config.json');
+  // { MLA…: boolean } estado deseado (true = Activa) solo donde difiere de la bajada; va a STATUS en el export.
+  const ESTADOS_PATH = path.join(DATA_DIR, 'ml_estados.json');
   const SUCURSAL_CARTA = 1; // misma carta que precios-historico y el facturador
   const MAX_ARCHIVO_BYTES = 10 * 1024 * 1024;
   const MAX_FILAS_IMPORTAR = 2000;
@@ -31,6 +33,7 @@ module.exports = function crearRutasMlPrecios(deps) {
     return ml.CONFIG_DEFAULT;
   }
   const leerVinculos = () => leerJSON(VINCULOS_PATH, {});
+  const leerEstados = () => leerJSON(ESTADOS_PATH, {});
   // La publicación y todas las que comparten producto/agrupador con ella en la última bajada: el vínculo se replica en todas.
   function miembrosDe(id) {
     const pubs = leerJSON(PUBLICACIONES_PATH, {}).publicaciones || [];
@@ -63,6 +66,11 @@ module.exports = function crearRutasMlPrecios(deps) {
         const previas = new Set((leerJSON(PUBLICACIONES_PATH, { publicaciones: [] }).publicaciones || []).map(p => p.id));
         const vinculos = leerVinculos();
         guardarJSON(PUBLICACIONES_PATH, { importadoEn: new Date().toISOString(), archivo: req.file.originalname, publicaciones: r.publicaciones });
+        // Overrides que la bajada nueva ya refleja se descartan; los de publicaciones ausentes quedan.
+        const activaMl = new Map(r.publicaciones.map(p => [p.id, p.activa]));
+        const estados = leerEstados();
+        const vigentes = Object.fromEntries(Object.entries(estados).filter(([k, v]) => activaMl.get(k) !== v));
+        if (Object.keys(vigentes).length !== Object.keys(estados).length) guardarJSON(ESTADOS_PATH, vigentes);
         return res.json({
           total: r.total,
           importadas: r.publicaciones.length,
@@ -80,6 +88,7 @@ module.exports = function crearRutasMlPrecios(deps) {
   // Filas del control; null si SIGA falla (ya respondió 502).
   async function filasControl(publicaciones, res) {
     const vinculos = leerVinculos();
+    const estados = leerEstados();
     const cfg = leerConfig();
     const grupos = ml.agruparPublicaciones(publicaciones, vinculos);
     let cartas;
@@ -90,7 +99,7 @@ module.exports = function crearRutasMlPrecios(deps) {
       res.status(502).json({ error: 'No se pudo leer la lista de precios de SIGA. Probá de nuevo en unos minutos.' });
       return null;
     }
-    return publicaciones.map(p => ml.armarFila(p, grupos.get(p.id).vinculo, cartas, cfg, grupos.get(p.id)));
+    return publicaciones.map(p => ml.armarFila(p, grupos.get(p.id).vinculo, cartas, cfg, grupos.get(p.id), Object.hasOwn(estados, p.id) ? estados[p.id] : undefined));
   }
 
   router.get('/api/ml-precios/control', async (_req, res) => {
@@ -100,7 +109,20 @@ module.exports = function crearRutasMlPrecios(deps) {
     return res.json({ importadoEn, kpis: ml.kpis(filas), filas });
   });
 
-  // La bajada que sube el usuario, devuelta con PRICE = esperado del módulo y el resto del archivo intacto.
+  // Switch por publicación: guarda el estado deseado solo si difiere del de la última bajada (si coincide, borra la clave).
+  router.put('/api/ml-precios/estado/:id', (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const { activa } = req.body || {};
+    if (!/^MLA\d+$/.test(id)) return res.status(400).json({ error: 'ID de publicación inválido.' });
+    if (typeof activa !== 'boolean') return res.status(400).json({ error: 'activa debe ser true o false.' });
+    const pub = (leerJSON(PUBLICACIONES_PATH, {}).publicaciones || []).find(p => p.id === id);
+    const { [id]: _previo, ...resto } = leerEstados();
+    const estados = pub && pub.activa === activa ? resto : { ...resto, [id]: activa };
+    guardarJSON(ESTADOS_PATH, estados);
+    return res.json({ id, activa, estadoCambiado: Object.hasOwn(estados, id) });
+  });
+
+  // La bajada que sube el usuario, devuelta con PRICE = esperado del módulo, STATUS = override y el resto intacto.
   router.post('/api/ml-precios/exportar', (req, res) => {
     upload.single('archivo')(req, res, async err => {
       if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'El archivo supera los 10 MB.' : 'No se pudo recibir el archivo.' });
@@ -125,7 +147,7 @@ module.exports = function crearRutasMlPrecios(deps) {
       for (const f of filas) if (typeof f.esperado === 'number' && f.esperado > 0) esperadoPorId[f.id] = f.esperado;
       let r;
       try {
-        r = ml.aplicarPreciosEnBajada(req.file.buffer, esperadoPorId);
+        r = ml.aplicarPreciosEnBajada(req.file.buffer, esperadoPorId, leerEstados());
       } catch (e) {
         if (e instanceof ml.ErrorBajada) return res.status(400).json({ error: e.message });
         console.error('[ml-precios] exportando bajada:', e);
@@ -137,6 +159,7 @@ module.exports = function crearRutasMlPrecios(deps) {
         'Content-Disposition': `attachment; filename="${base}_precios_modulo.xlsx"`,
         'X-Ml-Exportadas': String(r.exportadas),
         'X-Ml-Sin-Cambio': String(r.sinCambio),
+        'X-Ml-Estados': String(r.estados),
       });
       return res.send(r.buffer);
     });

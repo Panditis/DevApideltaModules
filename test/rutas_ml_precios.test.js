@@ -821,3 +821,61 @@ test('exportar con SIGA caído: 502', async () => {
     assert.match((await r.json()).error, /SIGA/);
   });
 });
+
+// ── Switch de estado por publicación (data/ml_estados.json) ─────────────────────────────────────────────────
+test('PUT estado: id raro o activa no boolean → 400 sin escribir', async () => {
+  await conServidor({}, async (base, dir) => {
+    for (const [id, body] of [['MLAx', { activa: true }], ['123', { activa: false }], ['MLA1', { activa: 'true' }], ['MLA1', { activa: 1 }], ['MLA1', {}]]) {
+      const r = await put(`${base}/api/ml-precios/estado/${id}`, body);
+      assert.strictEqual(r.status, 400, `${id} ${JSON.stringify(body)}`);
+      assert.ok((await r.json()).error);
+    }
+    assert.deepStrictEqual(fs.readdirSync(dir), []);
+  });
+});
+
+test('PUT estado: distinto de la bajada guarda solo esa publicación; igual borra la clave; GET control usa el efectivo', async () => {
+  await conServidor({}, async (base, dir) => {
+    const ESTADOS = path.join(dir, 'ml_estados.json');
+    guardarJSON(path.join(dir, 'ml_publicaciones.json'), { publicaciones: [
+      { id: 'MLA1', producto: 'U1', familia: '', titulo: 'a', precio: 1, envio: 'nd', cuotas: 'no', activa: true },
+      { id: 'MLA2', producto: 'U1', familia: '', titulo: 'b', precio: 1, envio: 'nd', cuotas: 'no', activa: true }] });
+    let r = await put(`${base}/api/ml-precios/estado/MLA1`, { activa: false });
+    assert.deepStrictEqual(await r.json(), { id: 'MLA1', activa: false, estadoCambiado: true });
+    assert.deepStrictEqual(leerJSON(ESTADOS), { MLA1: false }); // no se replica a la hermana MLA2
+    const c = await (await fetch(`${base}/api/ml-precios/control`)).json();
+    assert.deepStrictEqual(c.filas.map(f => [f.id, f.activa, f.activaMl, f.estadoCambiado]), [['MLA1', false, true, true], ['MLA2', true, true, false]]);
+    assert.strictEqual(c.kpis.inactivas, 1);
+    r = await put(`${base}/api/ml-precios/estado/MLA1`, { activa: true });
+    assert.deepStrictEqual(await r.json(), { id: 'MLA1', activa: true, estadoCambiado: false });
+    assert.deepStrictEqual(leerJSON(ESTADOS), {});
+    r = await put(`${base}/api/ml-precios/estado/MLA99`, { activa: true }); // fuera de la bajada: se guarda
+    assert.strictEqual((await r.json()).estadoCambiado, true);
+    assert.deepStrictEqual(leerJSON(ESTADOS), { MLA99: true });
+  });
+});
+
+test('importar: limpia de ml_estados.json los overrides que la bajada nueva ya refleja; deja los ausentes', async () => {
+  const ml = require('../lib/ml_precios');
+  const [a, b] = ml.parsearBajada(FIXTURE).publicaciones;
+  await conServidor({}, async (base, dir) => {
+    const ESTADOS = path.join(dir, 'ml_estados.json');
+    guardarJSON(ESTADOS, { [a.id]: a.activa, [b.id]: !b.activa, MLA99: false });
+    await subir(base, FIXTURE);
+    assert.deepStrictEqual(leerJSON(ESTADOS), { [b.id]: !b.activa, MLA99: false });
+  });
+});
+
+test('exportar: STATUS = override de ml_estados.json y header X-Ml-Estados', async () => {
+  const ml = require('../lib/ml_precios');
+  const pubs = ml.parsearBajada(FIXTURE).publicaciones;
+  const activa = pubs.find(p => p.activa), inactiva = pubs.find(p => !p.activa);
+  await conServidor({}, async (base, dir) => {
+    guardarJSON(path.join(dir, 'ml_estados.json'), { [activa.id]: false, [inactiva.id]: true });
+    const r = await exportar(base, FIXTURE);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.headers.get('x-ml-estados'), '2');
+    const vuelta = ml.parsearBajada(Buffer.from(await r.arrayBuffer())).publicaciones;
+    for (const p of pubs) assert.strictEqual(vuelta.find(v => v.id === p.id).activa, p.id === activa.id ? false : p.id === inactiva.id ? true : p.activa, p.id);
+  });
+});
