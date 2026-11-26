@@ -135,7 +135,8 @@ async function calcularDistribucionAlmacen() {
     query(sqlStockDistribucion(plus)),
     query(`SELECT p.IdProducto, p.NombreProducto, r.NombreRubro FROM Productos p LEFT JOIN Rubros r ON r.IdRubro=p.IdRubro WHERE p.IdProducto IN (${inList})`),
     calcularFactLive(),
-    query(`SELECT mp.IdProducto, MIN(m.FechaMovimiento) AS Primera
+    query(`SELECT mp.IdProducto, MIN(m.FechaMovimiento) AS Primera,
+        MAX(CASE WHEN mp.IdTipoMovimiento='COMPRA' THEN m.FechaMovimiento END) AS Ultima
       FROM MovimientosStockProductos mp
       JOIN MovimientosStock m ON m.IdSucursal=mp.IdSucursal AND m.IdTipoMovimiento=mp.IdTipoMovimiento AND m.NumeroMovimiento=mp.NumeroMovimiento
       WHERE mp.IdProducto IN (${inList}) AND mp.IdTipoMovimiento IN (${compraTipos})
@@ -148,6 +149,16 @@ async function calcularDistribucionAlmacen() {
   const esNuevoSet = new Set([...primeraCompraMap.entries()]
     .filter(([, fecha]) => new Date(fecha) >= umbralNuevo)
     .map(([plu]) => plu));
+  // Recompra: última COMPRA (sin NC) dentro de recompra.dias en un producto de clase baja (C/F) →
+  // el motor lo empuja con la presencia de recompra.claseObjetivo.
+  const recompraCfg = distCfg.recompra || {};
+  const recompraClases = new Set(recompraCfg.clases || ['C', 'F']);
+  const umbralRecompra = new Date(Date.now() - (recompraCfg.dias || 20) * 24 * 60 * 60 * 1000);
+  const ultimaCompraMap = new Map(primeraCompraRows.filter(r => r.Ultima).map(r => [String(r.IdProducto), r.Ultima]));
+  const recompraSet = new Set([...ultimaCompraMap.entries()]
+    .filter(([plu, fecha]) => new Date(fecha) >= umbralRecompra && recompraClases.has(abcPorPlu[plu]))
+    .map(([plu]) => plu));
+  const recompraClase = recompraCfg.claseObjetivo || 'A';
   const nombreMap = new Map(nombres.map(r => [String(r.IdProducto), r.NombreProducto]));
   const rubroMapA = new Map(nombres.map(r => [String(r.IdProducto), r.NombreRubro || '']));
   const idCentralA = distCfg.idCentral || 1;   // sucursal central (SoyLaCentral=1), configurable
@@ -170,7 +181,7 @@ async function calcularDistribucionAlmacen() {
       if (fact.factByKey[fk] && fact.factByKey[fk].has(Number(plu))) set.add(ALM_FACT_KEY_INTERNO[ek]);
     if (set.size) factGatePorPlu.set(plu, set);
   }
-  const filas = calcularAlmacen(productos, a8020, listas, { corregirBugs: true, empujePresencia, empujePresenciaFactorS, presenciaPorClase, abcPorPlu, muPorPlu, sinEmpujeCaroLento, importancia: importanciaCfg, umbralMicroEnvio, pesosRacionado: distCfg.pesosRacionado, esNuevoSet, pisosNuevo, factGatePorPlu, cajaPorPlu });
+  const filas = calcularAlmacen(productos, a8020, listas, { corregirBugs: true, empujePresencia, empujePresenciaFactorS, presenciaPorClase, abcPorPlu, muPorPlu, sinEmpujeCaroLento, importancia: importanciaCfg, umbralMicroEnvio, pesosRacionado: distCfg.pesosRacionado, esNuevoSet, pisosNuevo, recompraSet, recompraClase, factGatePorPlu, cajaPorPlu });
   // Fact en vivo: lo ya facturado a la sucursal desde su última recepción no se reenvía (enviar→0).
   for (const f of filas) {
     f.factSucs = [];
@@ -219,9 +230,11 @@ async function calcularDistribucionAlmacen() {
     const esNuevo = esNuevoSet.has(String(f.plu));
     const impNorm = esNuevo ? (pisoImportancia + f.impNorm) : f.impNorm;
     const primera = primeraCompraMap.get(String(f.plu));
+    const ultima = ultimaCompraMap.get(String(f.plu));
     return { plu: f.plu, nombre: nombreMap.get(String(f.plu)) || '', rubro: rubroMapA.get(String(f.plu)) || '', central: f.central,
       enviar: f.enviar, enviarOverride: f.enviarOverride || {}, enviarTexto: f.enviarTexto, enviarMicro: f.enviarMicro, ideal: f.ideal, factSucs: f.factSucs, pideTotal: f.pideTotal, importancia: f.importancia, impSuc: f.impSuc, impNorm, meses: f.meses, stkSuc, minSuc, sSuc,
       esNuevo, primeraCompra: primera ? new Date(primera).toISOString().slice(0, 10) : null,
+      esRecompra: recompraSet.has(String(f.plu)), ultimaCompra: ultima ? new Date(ultima).toISOString().slice(0, 10) : null,
       presentacion: presentaciones[String(f.plu)] || null };
   });
 }

@@ -101,3 +101,34 @@ test('sin stock en central no hay empuje ni piso', () => {
   assert.strictEqual(f.sLevels.riv, 9);
   assert.strictEqual(f.sLevels.chaca, 4);
 });
+
+// ── Recompra: C/F con compra reciente se empuja como clase A (config real A:8 B:4 C:3) ──────────
+const OPTS_RECOMPRA = { ...OPTS_BASE, presenciaPorClase: { A: 8, B: 4, C: 3 } };
+
+test('recompra: un C recomprado se empuja con la presencia de A (min 8 / S 16)', () => {
+  const f = fila1770({ ...OPTS_RECOMPRA, abcPorPlu: { 1770: 'C' }, recompraSet: new Set(['1770']) });
+  assert.strictEqual(f.mins.chaca, 8);
+  assert.strictEqual(f.sLevels.chaca, 16);
+  assert.strictEqual(f.mins.sanpedro, 8);
+  assert.strictEqual(f.sLevels.sanpedro, 16);
+});
+
+test('recompra: un C sin recompra queda con la presencia de C (3)', () => {
+  const f = fila1770({ ...OPTS_RECOMPRA, abcPorPlu: { 1770: 'C' }, recompraSet: new Set() });
+  assert.strictEqual(f.mins.chaca, 3);
+  assert.strictEqual(f.sLevels.chaca, 4);   // A8020 ya tenia S 4 >= presencia → sin empuje
+});
+
+test('recompra: un F recomprado si se empuja', () => {
+  const f = calcularFilaAlmacen(1770, STOCKS_VACIOS, { ...A8020_1770, claseF: true }, {},
+    LISTAS_VACIAS, new Set(), 1000, { ...OPTS_RECOMPRA, abcPorPlu: { 1770: 'F' }, recompraSet: new Set(['1770']) });
+  assert.strictEqual(f.mins.chaca, 8);
+  assert.strictEqual(f.sLevels.chaca, 16);
+});
+
+test('recompra: un F sin recompra no se empuja', () => {
+  const f = calcularFilaAlmacen(1770, STOCKS_VACIOS, { ...A8020_1770, claseF: true }, {},
+    LISTAS_VACIAS, new Set(), 1000, { ...OPTS_RECOMPRA, abcPorPlu: { 1770: 'F' }, recompraSet: new Set() });
+  assert.strictEqual(f.mins.chaca, 2);
+  assert.strictEqual(f.sLevels.chaca, 4);
+});
