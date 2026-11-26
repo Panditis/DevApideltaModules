@@ -193,7 +193,8 @@ const RAIZ = { ivaVentaPct: 21, toleranciaPct: 3, modoGastos: 'costo', costoHora
 
 test('configEsquemaDe: Reventa/Producción leen la raíz y dicen si Fraccionado ya tiene la suya', () => {
   const r = C.configEsquemaDe(RAIZ);
-  assert.deepStrictEqual([r.ivaVentaPct, r.costoHora, r.fraccionadoMigrado, 'maquinas' in r], [21, 8000, false, false]);
+  // la raíz costoHora ya no se lee: MO y energía salen de costeo.compartidos
+  assert.deepStrictEqual([r.ivaVentaPct, r.compartidos, 'costoHora' in r, r.fraccionadoMigrado, 'maquinas' in r], [21, { costoHora: null, valorEnergiaKwh: null }, false, false, false]);
   assert.deepStrictEqual(C.configEsquemaDe(RAIZ, 'produccion'), r);
   assert.strictEqual(C.configEsquemaDe({ ...RAIZ, fraccionado: {} }, 'almacen').fraccionadoMigrado, true);
 });
@@ -207,8 +208,8 @@ test('configEsquemaDe fraccionado: sin migrar → la raíz (como antes) + defaul
     extrasMinorista: [{ id: 'ib', concepto: 'IIBB', pct: 5 }], margenes: { minorista: TABLA }, redondeo: { minorista: 0 },
     maquinas: [{ id: 'm1', nombre: 'Envasadora', costoHora: 900 }], facilidades: { medio: 1.3 }, tramosTiempo: [{ hastaG: 1000, minKg: 0 }], subrubros: { 7: { minKg: 2, facilidad: 'facil' } } };
   const f = C.configEsquemaDe({ ...RAIZ, fraccionado: fracc }, 'fraccionado');
-  assert.deepStrictEqual([f.fraccionadoMigrado, f.migrado, f.ivaVentaPct, f.costoHora, f.modoGastos, f.redondeo.minorista, f.redondeo.packIva],
-    [true, true, 10.5, 5000, 'precio', 0, 50]);
+  assert.deepStrictEqual([f.fraccionadoMigrado, f.migrado, f.ivaVentaPct, 'costoHora' in f, f.modoGastos, f.redondeo.minorista, f.redondeo.packIva],
+    [true, true, 10.5, false, 'precio', 0, 50]);
   assert.deepStrictEqual(f.gastosVenta, [{ id: 'fl', concepto: 'Flete', pct: 2, tipos: SOLO_FRACC }]);
   assert.deepStrictEqual(f.extrasMinorista, [{ id: 'ib', concepto: 'IIBB', pct: 5, tipos: SOLO_FRACC }]);
   assert.deepStrictEqual(f.maquinas, fracc.maquinas);
@@ -241,7 +242,7 @@ test('migrarConfigFraccionado: copia la raíz (gastos/extras tildados para Fracc
   assert.deepStrictEqual(f.gastosVenta, [{ id: 'op', concepto: 'Op', pct: 7 }]);
   assert.deepStrictEqual(f.extrasMinorista, [{ id: 'ib', concepto: 'IIBB', pct: 5 }]);
   assert.deepStrictEqual(f.margenes, { minorista: TABLA, pack: TABLA, bulto: TABLA, ajustesPeso: { tramosG: [100], puntos: [5] } });
-  assert.deepStrictEqual([f.ivaVentaPct, f.toleranciaPct, f.modoGastos, f.costoHora, f.redondeo.minorista], [21, 3, 'costo', 8000, 10]);
+  assert.deepStrictEqual([f.ivaVentaPct, f.toleranciaPct, f.modoGastos, 'costoHora' in f, f.redondeo.minorista], [21, 3, 'costo', false, 10]);
   // forma que crea scripts/migrar_config_fraccionado.js (sale de normalizarCosteoFraccionado): la nueva, sin escalas
   assert.deepStrictEqual([f.maquinas, f.tramosTiempo, f.subrubros, f.envasePorPeso, f.costoBobinaKg, f.porGranel, 'escalas' in f], [[], [], {}, {}, null, {}, false]);
   f.margenes.minorista.minPct = 1; // copia profunda: no toca la raíz

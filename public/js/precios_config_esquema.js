@@ -67,11 +67,6 @@ function htmlFilaItemEsq(it = {}, vis = TIPOS_K) {
     ${TIPOS_K.map(t => `<td class="py-1 text-center${ocultaSi(vis, t)}"><input type="checkbox" class="accent-verde" data-tipo="${t}"${it.tipos && it.tipos[t] ? ' checked' : ''} aria-label="${TIPOS_ESQ[t]}"></td>`).join('')}
     <td class="py-1 pl-2"><button type="button" class="esq-quitar text-gris hover:text-crit" data-edita aria-label="Quitar">✕</button></td></tr>`;
 }
-// Valor de la energía de Fraccionado ($/kWh, spec 2026-11-03): campo propio de la tarjeta Gastos variables, no un ítem (no cuenta en el total %).
-// Vacío = sin cargar (se manda null).
-const NOTA_ENERGIA_ESQ = 'No es un porcentaje: se usa con el consumo de cada máquina';
-const htmlValorEnergiaEsq = valor => `<div class="cfg-campo mt-3 pt-3 border-t border-borde"><label for="esqValorEnergia">Valor de la energía ($/kWh) <span class="cfg-nota">${NOTA_ENERGIA_ESQ}</span></label>
-    ${campoU(`<input id="esqValorEnergia" type="number" step="any" min="0" max="100000" value="${esc(valor ?? '')}" placeholder="ej. 120">`, '$/kWh', { w: 'w-32' })}</div>`;
 function htmlItemsEsq(lista, titulo, ayuda, items, vis, extra = '') {
   return `<div class="cfg-card min-w-0" data-lista="${lista}" data-vis="${vis.join(',')}">
     <h3 class="cfg-h">${esc(titulo)}</h3><p class="cfg-ayuda">${esc(ayuda)}</p>
@@ -110,14 +105,14 @@ function pintarCostosEsq(panel, cfg) {
         <button type="button" class="seg-opt" data-modo="precio" data-edita aria-pressed="${cfg.modoGastos === 'precio'}">Sobre precio · costo ÷ (1 − %)</button>
       </div></div>
     <div class="cfg-grid">
-      ${htmlItemsEsq('gastosVenta', 'Gastos variables', 'Sobre el costo de mercadería, antes del margen de cada canal.', cfg.gastosVenta, vis, esFraccCfg() ? htmlValorEnergiaEsq(cfg.valorEnergiaKwh) : '')}
+      ${htmlItemsEsq('gastosVenta', 'Gastos variables', 'Sobre el costo de mercadería, antes del margen de cada canal.', cfg.gastosVenta, vis, '')}
       ${htmlItemsEsq('extrasMinorista', 'Costos extras minoristas', 'Markup sobre el neto minorista, antes del IVA (ej. IIBB, débitos y créditos).', cfg.extrasMinorista, vis)}
     </div>
     <div class="cfg-pie mt-4"><span class="esq-msg text-sm" role="status" aria-live="polite"></span>
       <button type="button" class="esq-guardar cfg-btn">Guardar costos</button></div>
   </div>
-  ${htmlCostoHoraEsq(cfg)}`;
-  conectarCostoHoraEsq(panel);
+  ${htmlCompartidosEsq(cfg.compartidos)}`;
+  conectarCompartidosEsq(panel);
   const bloque = panel.querySelector('[data-guardable]');
   bloque.querySelectorAll('[data-lista]').forEach(pintarTotalesEsq);
   bloque.addEventListener('input', e => { const c = e.target.closest('[data-lista]'); if (c) pintarTotalesEsq(c); });
@@ -134,28 +129,41 @@ function pintarCostosEsq(panel, cfg) {
     guardarBloqueEsq(bloque, urlEsq('/costos'), {
       modoGastos: bloque.querySelector('[data-modo][aria-pressed="true"]').dataset.modo,
       gastosVenta: lista('gastosVenta'), extrasMinorista: lista('extrasMinorista'),
-      ...(esFraccCfg() ? { valorEnergiaKwh: numOrNull(bloque.querySelector('#esqValorEnergia').value) } : {}), // sólo Fraccionado
     }, cargarCostosEsq);
   };
 }
 
-// ── Costo hora de mano de obra (minutos × costo hora ÷ 60), del tipo del switch. Guardado aparte (PUT …/costo-hora). ──
-function htmlCostoHoraEsq(cfg) {
-  const ayuda = esFraccCfg()
-    ? 'Fraccionado: los minutos de cada presentación × este costo ÷ 60 se suman a su costo. Vacío = sin mano de obra.'
-    : 'Producción: los minutos por unidad de cada presentación y PLU envasado × este costo ÷ 60 se suman a su costo real (mercadería + insumos + mano de obra). Vacío = sin mano de obra.';
-  return `<div class="cfg-grid cfg-grid-angosta mt-4"><div class="cfg-card min-w-0" data-guardable data-nombre="Costo hora" id="esqCostoHoraCard">
-    <h3 class="cfg-h">Costo hora de mano de obra</h3>
-    <p class="cfg-ayuda">${esc(ayuda)}</p>
-    <div class="cfg-campo"><label for="esqCostoHora">Costo hora <span class="cfg-nota">$ por hora de trabajo</span></label>
-      ${campoU(`<input id="esqCostoHora" type="number" step="any" min="0" value="${esc(cfg.costoHora ?? '')}" placeholder="ej. 8268">`, '$/h', { w: 'w-32' })}</div>
-    <div class="cfg-pie"><span class="esq-msg text-sm" role="status" aria-live="polite"></span><button type="button" class="esq-guardar-hora cfg-btn">Guardar</button></div>
+// ── Costos compartidos: MO ($/h) y energía ($/kWh), un solo valor para Reventa, Producción v2 y Fraccionado. PUT …/compartidos
+// (las dos claves; vacío = sin cargar). Guardado aparte de los gastos: no repinta, no pisa lo que haya sin guardar arriba. ──
+const MAX_COSTO_HORA_ESQ = 1e7;
+const MAX_ENERGIA_ESQ = 100000;
+function htmlCompartidosEsq(comp) {
+  const c = comp || {};
+  return `<div class="cfg-grid cfg-grid-angosta mt-4"><div class="cfg-card min-w-0" data-guardable data-nombre="Costos compartidos" id="esqCompartidosCard">
+    <h3 class="cfg-h">Costos compartidos</h3>
+    <p class="cfg-ayuda">Valen igual para Reventa, Producción y Fraccionado: cambiarlos acá los cambia en todos. Vacío = sin cargar (esa parte no suma).</p>
+    <div class="cfg-campo"><label for="esqCostoHora">Mano de obra <span class="cfg-nota">$ por hora de trabajo</span></label>
+      ${campoU(`<input id="esqCostoHora" type="number" step="any" min="0" max="${MAX_COSTO_HORA_ESQ}" value="${esc(c.costoHora ?? '')}" placeholder="ej. 9000">`, '$/h', { w: 'w-32' })}</div>
+    <div class="cfg-campo"><label for="esqValorEnergia">Energía <span class="cfg-nota">$ por kWh; se usa con el consumo de cada máquina</span></label>
+      ${campoU(`<input id="esqValorEnergia" type="number" step="any" min="0" max="${MAX_ENERGIA_ESQ}" value="${esc(c.valorEnergiaKwh ?? '')}" placeholder="ej. 200">`, '$/kWh', { w: 'w-32' })}</div>
+    <div class="cfg-pie"><span class="esq-msg text-sm" role="status" aria-live="polite"></span><button type="button" class="esq-guardar-compartidos cfg-btn">Guardar</button></div>
   </div></div>`;
 }
-function conectarCostoHoraEsq(panel) {
-  const card = panel.querySelector('#esqCostoHoraCard');
-  card.querySelector('.esq-guardar-hora').onclick = () => guardarBloqueEsq(card, urlEsq('/costo-hora'),
-    { costoHora: numOrNull(card.querySelector('#esqCostoHora').value) }, () => msgEsq(card.querySelector('.esq-msg'), 'Guardado', 'text-ok')); // sin repintar: no pisa los gastos sin guardar
+// null si los dos valores están vacíos o dentro de rango; si no, el mensaje (NaN = texto roto).
+function errorCompartidosEsq({ costoHora, valorEnergiaKwh }) {
+  const mal = (v, max) => v != null && !(v >= 0 && v <= max);
+  if (mal(costoHora, MAX_COSTO_HORA_ESQ)) return `Mano de obra: un número de 0 a ${MAX_COSTO_HORA_ESQ} $/h (vacío = sin cargar)`;
+  if (mal(valorEnergiaKwh, MAX_ENERGIA_ESQ)) return `Energía: un número de 0 a ${MAX_ENERGIA_ESQ} $/kWh (vacío = sin cargar)`;
+  return null;
+}
+function conectarCompartidosEsq(panel) {
+  const card = panel.querySelector('#esqCompartidosCard');
+  card.querySelector('.esq-guardar-compartidos').onclick = () => {
+    const body = { costoHora: numOrNull(card.querySelector('#esqCostoHora').value), valorEnergiaKwh: numOrNull(card.querySelector('#esqValorEnergia').value) };
+    const err = errorCompartidosEsq(body);
+    if (err) return msgEsq(card.querySelector('.esq-msg'), err, 'text-crit');
+    guardarBloqueEsq(card, urlEsq('/compartidos'), body, () => msgEsq(card.querySelector('.esq-msg'), 'Guardado', 'text-ok'));
+  };
 }
 
 // ── Precio: IVA de venta, tolerancia y redondeo por lista ──
@@ -584,7 +592,7 @@ function pintarMargenesEsq(panel, cfg) {
 }
 
 // Helpers de la tabla manual de Fraccionado para test (puros, y los que leen una tarjeta).
-if (typeof module === 'object' && module.exports) module.exports = { escalaDefEsq, validarEscalaEsq, escalaQuiebresEsq, leerEscalaEsq, htmlEscalaEsq, htmlMargenesEsq, htmlValorEnergiaEsq, htmlTablaMargenEsq, htmlFilaMargenEsq, htmlFilasMargenEsq, filasDeTablaEsq,
+if (typeof module === 'object' && module.exports) module.exports = { escalaDefEsq, validarEscalaEsq, escalaQuiebresEsq, leerEscalaEsq, htmlEscalaEsq, htmlMargenesEsq, htmlCompartidosEsq, errorCompartidosEsq, htmlTablaMargenEsq, htmlFilaMargenEsq, htmlFilasMargenEsq, filasDeTablaEsq,
   filasConNuevaEsq, filasSinEsq, ordenarFilasEsq, textoManualesEsq, esManualEsq, leerFilasEsq, leerGeneradorEsq, leerTablaEsq,
   canalesMargenEsq, pctDeTextoEsq, mayoristaEfectivoEsq, validarMayoristaEsq, leerMayoristaEsq, htmlMayoristaEsq };
 

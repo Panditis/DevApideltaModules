@@ -27,6 +27,7 @@
       ingredientes: (r.ingredientes || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), unidad: i.unidad || 'kg' })),
       insumos: (r.insumos || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), rol: i.rol || 'envase' })),
       costosIndirectos: U.conceptos.aLista(r.costosIndirectos),
+      ...U.tiempos.aBorrador(r),
       importacion: r.importacion ?? null,
     };
   }
@@ -40,11 +41,12 @@
       ingredientes: b.ingredientes.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), unidad: i.unidad })),
       insumos: b.insumos.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), rol: i.rol })),
       costosIndirectos: U.conceptos.aPayload(b.costosIndirectos),
+      ...U.tiempos.aPayload(b),
       importacion: b.importacion,
     };
   }
 
-  const validar = b => U.conceptos.validar(b.costosIndirectos, 'Costos indirectos');
+  const validar = b => [...U.conceptos.validar(b.costosIndirectos, 'Costos indirectos'), ...U.tiempos.validar(b)];
 
   // Un input del formulario → borrador nuevo (data-campo | data-fila + data-i + data-k).
   function aplicarCambio(b, el) {
@@ -116,7 +118,8 @@
   }
 
   function htmlCostos(b) {
-    return `${U.conceptos.html(b, { campo: 'costosIndirectos', id: 'p2-ci-t', titulo: 'Costos indirectos ($/kg)', ayuda: 'En $ por kg producido; se suman al costo de ingredientes e insumos.' })}
+    return `${U.tiempos.html(b, { id: 'p2-tm-t', base: 'p2-tm', lote: 'por lote' })}
+      ${U.conceptos.html(b, { campo: 'costosIndirectos', id: 'p2-ci-t', titulo: 'Costos indirectos ($/kg)', ayuda: 'En $ por kg producido; se suman al costo de ingredientes e insumos.' })}
       <h3 class="font-disp text-sm font-bold text-ink mt-5 mb-2">Desglose</h3>
       <div data-calc="desglose"></div>
       <p class="text-xs text-gris mt-2">Con PLU nuevos, el costo se valúa al guardar.</p>`;
@@ -164,7 +167,9 @@
     root.addEventListener('input', ev => {
       if (ev.target.matches('[data-campo],[data-fila]')) acc.editar(b => aplicarCambio(b, ev.target));
     });
-    U.conceptos.enlazar(root, { editar: acc.editar, estructura: (fn, foco) => acc.estructura(fn, null, foco) });
+    const accCc = { editar: acc.editar, estructura: (fn, foco) => acc.estructura(fn, null, foco) };
+    U.conceptos.enlazar(root, accCc);
+    U.tiempos.enlazar(root, accCc);
     root.addEventListener('click', ev => {
       const el = ev.target.closest('[data-accion],[data-tab]');
       if (!el) return;

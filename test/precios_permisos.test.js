@@ -12,7 +12,7 @@ const RUTAS_CONFIG_ESPERADAS = [
   'put /api/precios/config/esquema/costos',
   'put /api/precios/config/esquema/precio',
   'put /api/precios/config/esquema/margenes',
-  'put /api/precios/config/esquema/costo-hora',
+  'put /api/precios/config/esquema/compartidos',
   'post /api/precios/config/esquema/rango',
   'put /api/precios/config/esquema/margen-producto/:plu',
   'put /api/precios/costos-extra/:plu',

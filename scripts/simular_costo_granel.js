@@ -14,7 +14,8 @@ const sql = require('mssql/msnodesqlv8');
 const cfgEsq = require('../lib/precios_config_esquema');
 const L = require('../lib/precios_listado_esquema');
 const { crearConsultasPrecios } = require('../lib/precios_consultas');
-const { normalizarCosteoFraccionado, plusInsumos } = require('../lib/precios_fraccionado_costo');
+const { plusInsumos } = require('../lib/precios_fraccionado_costo');
+const { fraccionadoConCompartidos } = require('../lib/precios_costos_compartidos');
 const { formulasPesables } = require('../lib/formulas_pesables');
 
 const FORMULA_ACTIVA_SQL = `pc.IdFormula = COALESCE(
@@ -76,7 +77,7 @@ async function main(argv) {
     // Como leerCosteoVigente pero sin guardar la poda (no se escribe data/).
     const vigentes = await consultas.preciosVigentesAlmacen();
     const { costeo } = L.podarDecisiones(leerJSON(path.join(DATA, 'costeo.json'), {}), vigentes);
-    const costeoF = cfgEsq.fraccionadoMigrado(costeo) ? normalizarCosteoFraccionado(costeo.fraccionado) : null;
+    const costeoF = cfgEsq.fraccionadoMigrado(costeo) ? fraccionadoConCompartidos(costeo) : null;
     const formulas = await formulasPesables({ query, FORMULA_ACTIVA_SQL, respaldo: (leerJSON(path.join(DATA, 'pesables_listas.json'), {}) || {}).formulas });
     const pb = costeo.packBulto || {};
     const [{ vinculos }, { graneles, presentaciones, costos }] = await Promise.all([consultas.vinculosPackBulto(pb.vinculosManuales || {}),

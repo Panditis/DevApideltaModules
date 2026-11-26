@@ -8,6 +8,7 @@ const { formulasPesables } = require('../lib/formulas_pesables');
 const FC = require('../lib/precios_fraccionado_costo');
 const CF = require('../lib/precios_config_fraccionado');
 const HIST = require('../lib/precios_fraccionado_historial');
+const { compartidosDe } = require('../lib/precios_costos_compartidos');
 
 // ── Precios · costeo de Fraccionado (spec 2026-10-21-precios-fraccionado-costeo-design §9; 2026-10-23-…-peso-subrubro §4) ──
 // Todo bajo /api/precios/config/ (permiso precios-config por RUTAS_CONFIG): máquinas, ajuste ± min/kg por tramo de peso,
@@ -25,19 +26,23 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
     respaldo: (leerJSON(path.join(DATA_DIR, 'pesables_listas.json'), {}) || {}).formulas });
   const cuerpo = req => (req.body && typeof req.body === 'object' ? req.body : {});
   const pluDe = req => String(req.params.plu || '').trim();
-  // Códigos de Producción v2 (sólo lectura, sync: guardarFracc no espera entre leer y escribir) → usos de máquinas.
-  const codigosProd2 = deps.codigosProd2 || (() => (leerJSON(path.join(DATA_DIR, 'produccion_v2.json'), {}) || {}).codigos || []);
+  // Producción v2 (sólo lectura, sync: guardarFracc no espera entre leer y escribir) → usos de máquinas: códigos con
+  // fraccionado 'maquina' y recetas/familias con horas de máquina.
+  const prod2 = () => leerJSON(path.join(DATA_DIR, 'produccion_v2.json'), {}) || {};
+  const codigosProd2 = deps.codigosProd2 || (() => prod2().codigos || []);
+  const duenosProd2 = deps.duenosProd2 || (() => { const d = prod2(); return { recetas: d.recetas || [], familias: d.familias || [] }; });
   const plusProd2 = deps.plusProd2 || require('../lib/prod2_plus').plusProd2; // PLUs de Producción v2: fuera del universo
 
   // Lo que pinta Configuración (sin SIGA): máquinas con cuántos graneles las usan, tramos de tiempo, min/kg por subrubro, min/kg
   // y máquina (y envase) por granel, envase por peso (crudo: { [pesoG]: { bolsaPlu?, bobinaG? } }), $/kg de bobina y el ajuste por peso del margen.
   // activoGranel: estado en el listado fijado a mano (costeo.activoGranel, top-level; ausente = automático).
-  function vista(f, activoGranel) {
+  // compartidos = { costoHora, valorEnergiaKwh } de la raíz (lib/precios_costos_compartidos), los mismos de Reventa.
+  function vista(f, costeo) {
     const cf = FC.normalizarCosteoFraccionado(f);
-    const usos = CF.usosMaquinas(cf, codigosProd2());
+    const usos = CF.usosMaquinas(cf, codigosProd2(), duenosProd2());
     const margenes = (f && f.margenes) || {};
-    return { costoHora: cf.costoHora, tramosTiempo: cf.tramosTiempo, subrubros: cf.subrubros, porGranel: cf.porGranel, envasePorPeso: cf.envasePorPeso,
-      costoBobinaKg: cf.costoBobinaKg, valorEnergiaKwh: cf.valorEnergiaKwh, activoGranel: activoGranel || {},
+    return { compartidos: compartidosDe(costeo), tramosTiempo: cf.tramosTiempo, subrubros: cf.subrubros, porGranel: cf.porGranel, envasePorPeso: cf.envasePorPeso,
+      costoBobinaKg: cf.costoBobinaKg, activoGranel: costeo.activoGranel || {},
       mayorista: cf.mayorista || { pesoMinG: null, porPlu: {} },
       maquinas: cf.maquinas.map(m => ({ ...m, usos: usos[m.id] || { graneles: 0 } })), ajustesPeso: margenes.ajustesPeso || null };
   }
@@ -54,13 +59,13 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
     } catch (err) { return { error: err.message }; }
     const fraccionado = CF.fraccionadoConCambios(costeo.fraccionado, cambios);
     guardarJSON(COSTEO_PATH, { ...costeo, fraccionado, ...(activoGranel === undefined ? {} : { activoGranel }) });
-    return { migrado: true, ...vista(fraccionado, activoGranel) };
+    return { migrado: true, ...vista(fraccionado, { ...costeo, activoGranel }) };
   });
 
   // Liviano (sin SIGA): el modal del granel lo usa para el select de máquinas.
   router.get(BASE, apiRoute(async () => {
     const costeo = leerCosteo();
-    return { migrado: cfgEsq.fraccionadoMigrado(costeo), ...vista(costeo.fraccionado, costeo.activoGranel) };
+    return { migrado: cfgEsq.fraccionadoMigrado(costeo), ...vista(costeo.fraccionado, costeo) };
   }));
 
   // Panel completo: lo de arriba + los productos (graneles con sus presentaciones y su peso) de cada subrubro de SIGA, los pesos
@@ -73,7 +78,7 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
     const { graneles, presentaciones, costos } = await consultas.universoFraccionado(formulas, FC.plusInsumos(cf));
     const v2 = plusProd2();
     const grupos = agruparPorGranel({ graneles, presentaciones: v2.size ? presentaciones.filter(p => !v2.has(String(p.plu))) : presentaciones, formulas, costos });
-    return { migrado: cfgEsq.fraccionadoMigrado(costeo), ...vista(costeo.fraccionado, costeo.activoGranel), ...CF.productosPorSubrubro(grupos),
+    return { migrado: cfgEsq.fraccionadoMigrado(costeo), ...vista(costeo.fraccionado, costeo), ...CF.productosPorSubrubro(grupos),
       envasePorPeso: CF.envaseConCosto(cf.envasePorPeso, crearCostoDe(costos, costeo)) };
   }));
 
@@ -92,7 +97,7 @@ module.exports = function crearRutasPreciosFraccionado(deps) {
       tramos: FC.normalizarCosteoFraccionado(leerCosteo().fraccionado).tramosTiempo });
   }));
 
-  router.put(`${BASE}/maquinas`, guardarFracc((req, cf) => CF.validarMaquinas(cuerpo(req), cf, codigosProd2())));
+  router.put(`${BASE}/maquinas`, guardarFracc((req, cf) => CF.validarMaquinas(cuerpo(req), cf, codigosProd2(), duenosProd2())));
   router.put(`${BASE}/tramos-tiempo`, guardarFracc(req => CF.validarTramosTiempo(cuerpo(req))));
   // ponytail: no se valida que el PLU sea un granel del listado (sería pedir SIGA); una entrada de un PLU que no está no costea nada.
   // body { subrubros?, graneles?, activos? }: activos es el estado en el listado (costeo.activoGranel).

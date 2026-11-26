@@ -96,6 +96,7 @@
     setEst({ seleccion: id, cargandoDetalle: true, mensaje: null });
     pintarLista();
     pintarEditor();
+    await U.tiempos.cargar(); // máquinas y costos compartidos para el selector y el costo en vivo
     try { return mostrar(await api.leer(id), mensajeInicial); } catch (err) {
       const deLista = est.recetas.find(r => r.id === id);
       if (err.status === 404 || !deLista) return cerrarEditor({ tipo: 'error', texto: api.mensaje(err) });
@@ -111,6 +112,7 @@
 
   async function nueva() {
     if (!(await confirmarDescarte())) return;
+    await U.tiempos.cargar();
     const borrador = editor.aBorrador({});
     setEst({ seleccion: NUEVA, borrador, base: firma(borrador), costos: new Map(), tab: 'receta', mensaje: null, cargandoDetalle: false });
     pintarLista();

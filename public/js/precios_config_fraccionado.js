@@ -106,9 +106,9 @@ function cuentaProductosFr(s) {
   return `${n} producto${n === 1 ? '' : 's'} · ${m} presentaci${m === 1 ? 'ón' : 'ones'}`;
 }
 // Consumo eléctrico de las máquinas (spec 2026-11-03): kWh por hora de trabajo, 0 a CONSUMO_MAX_FR (espejo de lib/precios_config_fraccionado.js).
-// Se multiplica por el valor de la energía de Costos; con consumo y sin valor el costo sale sin energía y se avisa.
+// Se multiplica por el valor de la energía de Costos compartidos; con consumo y sin valor el costo sale sin energía y se avisa.
 const CONSUMO_MAX_FR = 1000;
-const TXT_SIN_ENERGIA_FR = 'Hay máquinas con consumo y falta el valor de la energía ($/kWh): el costo no incluye la energía. Cargalo en Costos (Gastos variables) con el switch en Fraccionado.';
+const TXT_SIN_ENERGIA_FR = 'Hay máquinas con consumo y falta el valor de la energía ($/kWh): el costo no incluye la energía. Cargalo en Costos compartidos (Configuración › Costos).';
 // '' si no hay nada que avisar; maquinas = [{ consumoKwhHora? }], valor = valorEnergiaKwh (null/undefined = sin cargar; 0 es un valor).
 const avisoEnergiaFr = (maquinas, valor) => ((maquinas || []).some(m => m.consumoKwhHora > 0) && valor == null ? TXT_SIN_ENERGIA_FR : '');
 // null si todos los consumos están vacíos o entre 0 y CONSUMO_MAX_FR; si no, el mensaje de la primera fila mala (NaN = texto roto).
@@ -116,9 +116,11 @@ function errorConsumoFr(maquinas) {
   const i = maquinas.findIndex(m => 'consumoKwhHora' in m && !(m.consumoKwhHora >= 0 && m.consumoKwhHora <= CONSUMO_MAX_FR));
   return i < 0 ? null : `${maquinas[i].nombre || `Máquina ${i + 1}`}: el consumo es un número de 0 a ${CONSUMO_MAX_FR} kWh por hora de trabajo (vacío = sin consumo)`;
 }
-// "Usada en" de una máquina (usos = { graneles, codigos }): una máquina en uso no se borra.
+// "Usada en" de una máquina (usos = { graneles, codigos, recetas?: [nombres], familias?: [nombres] }): una máquina en uso no se borra.
+const nombresUsosFr = (xs, s, p) => (xs && xs.length ? `${xs.length === 1 ? s : p} ${xs.join(', ')}` : '');
 const textoUsosFr = u => {
-  const partes = [u && u.graneles && `${u.graneles} granel${u.graneles === 1 ? '' : 'es'}`, u && u.codigos && `${u.codigos} código${u.codigos === 1 ? '' : 's'} Prod. v2`].filter(Boolean);
+  const partes = [u && u.graneles && `${u.graneles} granel${u.graneles === 1 ? '' : 'es'}`, u && u.codigos && `${u.codigos} código${u.codigos === 1 ? '' : 's'} Prod. v2`,
+    nombresUsosFr(u && u.recetas, 'la receta', 'las recetas'), nombresUsosFr(u && u.familias, 'la familia', 'las familias')].filter(Boolean);
   return partes.length ? `en uso por ${partes.join(' · ')}` : 'sin uso';
 };
 // Buscador de productos: todas las palabras del texto buscado están en el texto del producto, sin mayúsculas ni tildes.
@@ -210,7 +212,7 @@ function quitarFilaFr(e, card) {
 
 const pieFr = txt => `<div class="cfg-pie"><span class="esq-msg text-sm" role="status" aria-live="polite"></span><button type="button" class="fr-guardar cfg-btn">${txt}</button></div>`;
 const CABECERA_FR = `<p class="cfg-cab"><b>Costeo de Fraccionado</b> — mano de obra, máquina y envase de cada presentación, sumados al $/kg del granel.
-    Minutos por unidad = (min/kg + ajuste del tramo) × kg de la presentación; el costo hora de mano de obra está en Costos.</p>
+    Minutos por unidad = (min/kg + ajuste del tramo) × kg de la presentación; el costo hora de mano de obra está en Costos compartidos (Configuración › Costos).</p>
   <p class="cfg-cab">Orden de uso sugerido: primero la tabla de tramos, después los min/kg de los subrubros y, sólo para un producto puntual, pisar su min/kg
     desde el listado (el del producto reemplaza al del subrubro; el ajuste del tramo se suma igual).</p>`;
 function pintarCosteoFracc(panel) {
@@ -318,7 +320,7 @@ function conectarTramosFr(card) {
 }
 
 // ── Máquinas ──
-const enUsoFr = u => !!u && (u.graneles > 0 || u.codigos > 0);
+const enUsoFr = u => !!u && (u.graneles > 0 || u.codigos > 0 || (u.recetas || []).length > 0 || (u.familias || []).length > 0);
 const htmlQuitarMaqFr = usos => `<button type="button" class="fr-quitar btn-quitar disabled:opacity-30" data-edita aria-label="Quitar máquina"${enUsoFr(usos) ? ' disabled title="En uso: asigná otra máquina a esos productos antes de borrarla"' : ''}>✕</button>`;
 const htmlFilaMaqFr = (m = {}) => `<tr data-id="${esc(m.id || '')}">
   <td class="py-1 pr-3"><input class="num-in w-full text-left" data-k="nombre" maxlength="60" value="${esc(m.nombre || '')}" aria-label="Nombre de la máquina"></td>
@@ -327,10 +329,10 @@ const htmlFilaMaqFr = (m = {}) => `<tr data-id="${esc(m.id || '')}">
   <td class="fr-usos py-1 pr-3 text-xs text-gris">${esc(textoUsosFr(m.usos))}</td>
   <td class="fr-q py-1">${htmlQuitarMaqFr(m.usos)}</td></tr>`;
 const htmlMaquinasFr = () => `<div class="cfg-card fr-card fr-ancla min-w-0" data-guardable data-nombre="Máquinas" id="frMaquinas"><div class="fr-cuerpo">
-    <h3 class="cfg-h">Máquinas</h3><p class="cfg-ayuda">Costo por hora de cada máquina (sin IVA) y, si querés, su consumo eléctrico en kWh por hora de trabajo: se multiplica por el valor de la energía de Costos (Gastos variables). Cada producto elige la suya (o ninguna) desde su modal; por unidad suma minutos × costo hora ÷ 60, con los mismos minutos que la mano de obra. Una máquina en uso no se puede borrar.</p>
+    <h3 class="cfg-h">Máquinas</h3><p class="cfg-ayuda">Costo por hora de cada máquina (sin IVA) y, si querés, su consumo eléctrico en kWh por hora de trabajo: se multiplica por el valor de la energía de Costos compartidos. Cada producto elige la suya (o ninguna) desde su modal; por unidad suma minutos × costo hora ÷ 60, con los mismos minutos que la mano de obra. Una máquina en uso no se puede borrar.</p>
     <table class="cfg-tabla w-full"><thead><tr><th scope="col" class="text-left">Nombre</th><th scope="col" class="text-left">Costo hora</th><th scope="col" class="text-left">Consumo</th><th scope="col" class="text-left">Usada en</th><th scope="col"><span class="sr-only">Quitar</span></th></tr></thead>
       <tbody>${cfFr.maquinas.map(m => htmlFilaMaqFr(m)).join('')}</tbody></table>
-    <p class="fr-aviso-energia text-sm text-warn font-semibold mt-2" role="status" aria-live="polite">${esc(avisoEnergiaFr(cfFr.maquinas, cfFr.valorEnergiaKwh))}</p>
+    <p class="fr-aviso-energia text-sm text-warn font-semibold mt-2" role="status" aria-live="polite">${esc(avisoEnergiaFr(cfFr.maquinas, (cfFr.compartidos || {}).valorEnergiaKwh))}</p>
     <p class="fr-vacio">Todavía no hay máquinas: agregá una para poder asignarla a los productos.</p>
     <button type="button" class="fr-agregar cfg-btn2 mt-2" data-edita>+ Agregar máquina</button></div>${pieFr('Guardar máquinas')}</div>`;
 const leerMaquinasFr = card => [...card.querySelectorAll('tbody tr')].map(tr => ({ ...(tr.dataset.id ? { id: tr.dataset.id } : {}),
@@ -340,7 +342,7 @@ const leerMaquinasFr = card => [...card.querySelectorAll('tbody tr')].map(tr => 
 const consumoDeFr = i => (i.validity && i.validity.badInput ? { consumoKwhHora: NaN } : numOrNull(i.value) == null ? {} : { consumoKwhHora: numOrNull(i.value) });
 // Leyenda de la tarjeta (con lo tipeado) y el valor de energía que trajo el GET: se pinta sola al cambiar un consumo y al volver del guardado.
 function pintarAvisoEnergiaFr(card) {
-  card.querySelector('.fr-aviso-energia').textContent = avisoEnergiaFr(leerMaquinasFr(card), cfFr.valorEnergiaKwh);
+  card.querySelector('.fr-aviso-energia').textContent = avisoEnergiaFr(leerMaquinasFr(card), (cfFr.compartidos || {}).valorEnergiaKwh);
 }
 function conectarMaquinasFr(card) {
   card.querySelector('.fr-agregar').onclick = () => card.querySelector('tbody').insertAdjacentHTML('beforeend', htmlFilaMaqFr());

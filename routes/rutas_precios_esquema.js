@@ -5,7 +5,8 @@ const cfgEsq = require('../lib/precios_config_esquema');
 const { rangoDesdeCostos } = require('../lib/precios_esquema');
 const L = require('../lib/precios_listado_esquema');
 const { crearConsultasPrecios } = require('../lib/precios_consultas');
-const { normalizarCosteoFraccionado, plusInsumos } = require('../lib/precios_fraccionado_costo');
+const { plusInsumos } = require('../lib/precios_fraccionado_costo');
+const { fraccionadoConCompartidos, validarCompartidos } = require('../lib/precios_costos_compartidos');
 const { formulasPesables } = require('../lib/formulas_pesables');
 
 // ── Precios · esquema por canal (spec 2026-10-07-precios-esquema-canales-design) ────────────────────────────
@@ -56,8 +57,15 @@ module.exports = function crearRutasPreciosEsquema(deps) {
   }));
   router.put('/api/precios/config/esquema/costos', guardarCon((req, tipo) => cfgEsq.validarCostos(cuerpo(req), tipo)));
   router.put('/api/precios/config/esquema/precio', guardarCon(req => cfgEsq.validarPrecio(cuerpo(req))));
-  // Costo hora de mano de obra ($/h): Producción (raíz) y Fraccionado (su bloque); minutos × costo hora ÷ 60.
-  router.put('/api/precios/config/esquema/costo-hora', guardarCon(req => cfgEsq.validarCostoHora(cuerpo(req))));
+  // Costos compartidos { costoHora $/h, valorEnergiaKwh $/kWh }: uno solo para todos los tipos, en la raíz (costeo.compartidos)
+  // aunque venga ?tipo=fraccionado (sólo elige la vista que se devuelve).
+  router.put('/api/precios/config/esquema/compartidos', apiRoute(async (req) => {
+    let tipo, compartidos;
+    try { tipo = tipoDe(req); compartidos = validarCompartidos(cuerpo(req)); } catch (err) { return { error: err.message }; }
+    const nuevo = { ...leerCosteo(), compartidos };
+    guardarJSON(COSTEO_PATH, nuevo);
+    return cfgEsq.configEsquemaDe(nuevo, tipo);
+  }));
   // Las 3 tablas por canal reemplazan a margenes del tipo; el ajuste por peso guardado queda (lo edita Costeo Fraccionado:
   // PUT .../fraccionado/ajustes-peso) y el del body se ignora.
   router.put('/api/precios/config/esquema/margenes', guardarCon((req, tipo, costeo) =>
@@ -88,7 +96,7 @@ module.exports = function crearRutasPreciosEsquema(deps) {
     }
     if (tipo === 'fraccionado') {
       // costeo.fraccionado (Configuración › Costeo Fraccionado): sin migrar → null y el listado queda como antes.
-      const costeoF = cfgEsq.fraccionadoMigrado(costeo) ? normalizarCosteoFraccionado(costeo.fraccionado) : null;
+      const costeoF = cfgEsq.fraccionadoMigrado(costeo) ? fraccionadoConCompartidos(costeo) : null;
       const formulas = await formulasVigentes();
       const [ctx, { graneles, presentaciones, costos }] = await Promise.all([contexto(costeo, tipo),
         consultas.universoFraccionado(formulas, costeoF ? plusInsumos(costeoF) : [])]);

@@ -227,16 +227,21 @@ test('decisión: DELETE /decisiones/mias borra sólo las del usuario de la sesi�
 });
 
 // ── Insumos y mano de obra de Producción (2026-10-13) ──
-test('config esquema: PUT costo-hora valida antes de escribir; el GET lo devuelve (sin cargar → null)', async () => {
-  const a = appCon(MIGRADO);
+test('config esquema: PUT compartidos valida antes de escribir; guarda en la raíz con o sin ?tipo; el GET lo devuelve (sin cargar → null)', async () => {
+  const a = appCon({ ...MIGRADO, fraccionado: {} });
+  const url = (t = '') => `/api/precios/config/esquema/compartidos${t}`;
   try {
-    assert.strictEqual((await a.pedir('GET', '/api/precios/config/esquema')).costoHora, null);
-    assert.match((await a.pedir('PUT', '/api/precios/config/esquema/costo-hora', { costoHora: -5 })).error, /costoHora/);
-    assert.match((await a.pedir('PUT', '/api/precios/config/esquema/costo-hora', { costoHora: '8268' })).error, /costoHora/);
-    assert.ok(!('costoHora' in a.leer()));
-    assert.strictEqual((await a.pedir('PUT', '/api/precios/config/esquema/costo-hora', { costoHora: 8268 })).costoHora, 8268);
-    assert.strictEqual(a.leer().costoHora, 8268);
+    assert.deepStrictEqual((await a.pedir('GET', '/api/precios/config/esquema')).compartidos, { costoHora: null, valorEnergiaKwh: null });
+    assert.match((await a.pedir('PUT', url(), { costoHora: -5, valorEnergiaKwh: 1 })).error, /costoHora/);
+    assert.match((await a.pedir('PUT', url(), { costoHora: '8268', valorEnergiaKwh: 1 })).error, /costoHora/);
+    assert.match((await a.pedir('PUT', url(), { costoHora: 9000 })).error, /valorEnergiaKwh: falta/);
+    assert.ok(!('compartidos' in a.leer()));
+    const v = await a.pedir('PUT', url('?tipo=fraccionado'), { costoHora: 9000, valorEnergiaKwh: '' });
+    assert.deepStrictEqual(v.compartidos, { costoHora: 9000, valorEnergiaKwh: null });
+    assert.deepStrictEqual(a.leer().compartidos, { costoHora: 9000, valorEnergiaKwh: null });
+    assert.ok(!('compartidos' in a.leer().fraccionado)); // uno solo, en la raíz
     assert.strictEqual(a.leer().toleranciaPct, 3); // no pisa lo demás
+    assert.deepStrictEqual((await a.pedir('GET', '/api/precios/config/esquema?tipo=fraccionado')).compartidos, { costoHora: 9000, valorEnergiaKwh: null });
   } finally { a.cerrar(); }
 });
 
@@ -407,7 +412,7 @@ test('config por tipo: GET ?tipo=fraccionado lee su bloque (o la raíz sin migra
   } finally { a.cerrar(); }
 });
 
-test('config por tipo: PUT ?tipo=fraccionado guarda en costeo.fraccionado y no toca la raíz (precio, costos, márgenes, costo hora)', async () => {
+test('config por tipo: PUT ?tipo=fraccionado guarda en costeo.fraccionado y no toca la raíz (precio, costos, márgenes)', async () => {
   const a = appCon(CON_FRACC);
   const url = r => `/api/precios/config/esquema/${r}?tipo=fraccionado`;
   try {
@@ -416,14 +421,13 @@ test('config por tipo: PUT ?tipo=fraccionado guarda en costeo.fraccionado y no t
     const c = await a.pedir('PUT', url('costos'), { modoGastos: 'precio', gastosVenta: [{ concepto: 'Flete', pct: 2, tipos }], extrasMinorista: [] });
     assert.deepStrictEqual(c.gastosVenta, [{ id: 'flete', concepto: 'Flete', pct: 2, tipos }]); // la vista con tilde sólo Fraccionado
     await a.pedir('PUT', url('margenes'), { minorista: T_FRACC, pack: T_FRACC, bulto: T_FRACC, ajustesPeso: { tramosG: [300], puntos: [9] } });
-    await a.pedir('PUT', url('costo-hora'), { costoHora: 5000 });
     const d = a.leer();
-    assert.deepStrictEqual([d.fraccionado.ivaVentaPct, d.fraccionado.modoGastos, d.fraccionado.costoHora], [10.5, 'precio', 5000]);
+    assert.deepStrictEqual([d.fraccionado.ivaVentaPct, d.fraccionado.modoGastos], [10.5, 'precio']);
     assert.deepStrictEqual(d.fraccionado.gastosVenta, [{ id: 'flete', concepto: 'Flete', pct: 2 }]); // guardado sin tildes
     assert.deepStrictEqual(d.fraccionado.margenes.minorista, T_FRACC);
     assert.strictEqual(d.fraccionado.margenes.ajustesPeso, undefined); // el del body se ignora (lo edita Costeo Fraccionado)
     assert.deepStrictEqual(d.fraccionado.maquinas, []); // lo propio se conserva
-    for (const k of ['ivaVentaPct', 'modoGastos', 'gastosVenta', 'margenes', 'costoHora']) assert.deepStrictEqual(d[k], CON_FRACC[k], k);
+    for (const k of ['ivaVentaPct', 'modoGastos', 'gastosVenta', 'margenes']) assert.deepStrictEqual(d[k], CON_FRACC[k], k);
     const g = await a.pedir('GET', '/api/precios/config/esquema');
     assert.deepStrictEqual([g.fraccionadoMigrado, g.margenes], [true, CON_FRACC.margenes]);
   } finally { a.cerrar(); }
@@ -467,9 +471,9 @@ test('listado Fraccionado: la presentación suma los insumos de su peso + la MO 
   // Harina (300, 330,58) como insumo de 51 "Almendra 500G"; 2 min/kg × 0,5 kg = 1 min × 6000/60 = 100 de MO → 430,58 por unidad ÷ 0,5 kg = 861,16
   const conSub = async sql => (sql.includes('SubRubros')
     ? [{ IdProducto: '50', NombreProducto: 'Almendra granel', IdSubRubro: 7, NombreSubRubro: 'Frutos secos' }] : sigaFalso(sql));
-  const fraccionado = { ...CON_FRACC.fraccionado, costoHora: 6000, subrubros: { 7: { minKg: 2 } },
+  const fraccionado = { ...CON_FRACC.fraccionado, subrubros: { 7: { minKg: 2 } },
     envasePorPeso: { 500: { bolsaPlu: '300' } } };
-  const a = appCon({ ...CON_FRACC, fraccionado }, { query: conSub, archivos: ARCHIVOS_FALSOS });
+  const a = appCon({ ...CON_FRACC, fraccionado, compartidos: { costoHora: 6000 } }, { query: conSub, archivos: ARCHIVOS_FALSOS });
   try {
     const det = await a.pedir('GET', '/api/precios/esquema/detalle/50?tipo=fraccionado');
     assert.strictEqual(det.presentaciones[0].costos.sistema, 10861.16);
@@ -594,10 +598,10 @@ test('detalle Fraccionado: min/kg propio del granel + ajuste del tramo + máquin
   // MO 3 × 6000/60 = 300; máquina 3 × 1200/60 = 60; insumo 330,58 → 690,58 por unidad ÷ 0,5 kg = 1381,16 $/kg extra.
   const conSub = async sql => (sql.includes('SubRubros')
     ? [{ IdProducto: '50', NombreProducto: 'Almendra granel', IdSubRubro: 7, NombreSubRubro: 'Frutos secos' }] : sigaFalso(sql));
-  const fraccionado = { ...CON_FRACC.fraccionado, costoHora: 6000, subrubros: { 7: { minKg: 2 } },
+  const fraccionado = { ...CON_FRACC.fraccionado, subrubros: { 7: { minKg: 2 } },
     maquinas: [{ id: 'sel', nombre: 'Selladora', costoHora: 1200 }], porGranel: { 50: { minKg: 4, maquinaId: 'sel' } },
     tramosTiempo: [{ hastaG: 500, minKg: 2 }, { hastaG: 1000, minKg: 0 }], envasePorPeso: { 500: { bolsaPlu: '300' } } };
-  const a = appCon({ ...CON_FRACC, fraccionado }, { query: conSub, archivos: ARCHIVOS_FALSOS });
+  const a = appCon({ ...CON_FRACC, fraccionado, compartidos: { costoHora: 6000 } }, { query: conSub, archivos: ARCHIVOS_FALSOS });
   try {
     // Act
     const det = await a.pedir('GET', '/api/precios/esquema/detalle/50?tipo=fraccionado');

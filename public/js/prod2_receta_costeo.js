@@ -1,5 +1,5 @@
 // Producción v2 · costeo de una receta en el cliente: la misma fórmula que lib/prod2_costeo.js
-//   costo/kg = (ingredientes + insumos del lote) ÷ (rinde × (1 − merma/100))
+//   costo/kg = (ingredientes + insumos del lote + MO y máquinas del lote) ÷ (rinde × (1 − merma/100)) + indirectos
 // con los costos unitarios que devolvió el último GET /recetas/:id (no consulta SIGA: un PLU nuevo se
 // valora al guardar). Usa esc() y fmtMoney() de precios_comun.js.
 (() => {
@@ -12,7 +12,7 @@
     const n = Number(s);
     return s !== '' && Number.isFinite(n) ? n : null;
   };
-  const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  const r2 = n => Math.round(n * 100) / 100;
   const money = n => (n == null ? '—' : `$ ${fmtMoney(n)}`);
 
   // GET /recetas/:id → Map plu → { costoUnit, fuente, nombre } (nombre: nombres[plu] o fuentes[plu].nombre; null → "—").
@@ -47,9 +47,12 @@
     const kgNetos = rinde == null ? 0 : rinde * (1 - (num(b.mermaPct) || 0) / 100);
     const materiaKg = faltantes.length || !(kgNetos > 0) ? null : subtotalLote / kgNetos;
     const indirectosKg = P.ui.conceptos.subtotal(b.costosIndirectos);
+    const tiempos = P.ui.tiempos.calcular(b, kgNetos); // MO y máquinas (horas por lote ÷ kg netos)
+    const sinCosto = materiaKg == null || tiempos.sinCatalogo;
     return {
-      ing, ins, subtotalLote, kgNetos, indirectosKg,
-      materiaKg: materiaKg == null ? null : r2(materiaKg), costoKg: materiaKg == null ? null : r2(materiaKg + indirectosKg), faltantes,
+      ing, ins, subtotalLote, kgNetos, indirectosKg, tiempos,
+      materiaKg: materiaKg == null ? null : r2(materiaKg), faltantes,
+      costoKg: sinCosto ? null : r2(subtotalLote / kgNetos + tiempos.crudoKg + indirectosKg), // un solo redondeo, como el back
     };
   }
 
@@ -79,10 +82,11 @@
     return `<table class="text-sm"><caption class="sr-only">Desglose del costo por kg</caption>
       <tbody>
       ${fila('Ingredientes e insumos por kg neto', money(calc.materiaKg))}
+      ${P.ui.tiempos.filasDesglose(calc.tiempos, fila)}
       ${fila('+ Costos indirectos', money(calc.indirectosKg))}
       <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo por kg</th>
       <td class="text-right font-bold tabular-nums pt-2 pl-4 text-verde">${money(calc.costoKg)}</td></tr></tbody></table>
-      <p class="text-xs text-gris mt-2">Kg netos por lote (rinde − merma): ${calc.kgNetos > 0 ? fmtMoney(calc.kgNetos) : '—'}. Lote: ${money(calc.subtotalLote)}.</p>`;
+      <p class="text-xs text-gris mt-2">Kg netos por lote (rinde − merma): ${calc.kgNetos > 0 ? fmtMoney(calc.kgNetos) : '—'}. Lote: ${money(calc.subtotalLote)}.</p>${P.ui.tiempos.htmlAvisos(calc.tiempos.avisos)}`;
   }
 
   function vista(clave, calc) {

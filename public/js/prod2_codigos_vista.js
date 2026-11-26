@@ -41,11 +41,11 @@
   // ── costo de fraccionado (calculado por el backend con el costeo de Fraccionado; solo lectura) ──
   const AVISOS_FR = {
     maquinaInexistente: 'La máquina marcada ya no existe en el costeo de Fraccionado: no suma costo.',
-    valorEnergia: 'Falta el valor del kWh en Fraccionado: se calculó sin energía.',
+    valorEnergia: 'Falta el valor del kWh en Costos compartidos: se calculó sin energía.',
     sinBobina: 'Este peso no tiene bobina configurada en Fraccionado: no suma bolsa.',
     sinCostoBobina: 'La bobina no tiene costo cargado en Fraccionado: no suma bolsa.',
     sinBolsa: 'Este peso no tiene bolsa ni bobina configurada en Fraccionado: no suma bolsa.',
-    costoHora: 'Falta el costo por hora de mano de obra en Fraccionado: no suma mano de obra.',
+    costoHora: 'Falta el costo por hora de mano de obra en Costos compartidos: no suma mano de obra.',
   };
   const ROL_FR = { maquina: 'Máquina', energia: 'Energía', mo: 'Mano de obra', insumo: 'Insumo' };
   const avisoFr = a => (a.startsWith('sinCosto:') ? `El insumo ${a.slice(9)} no tiene costo: no suma.` : AVISOS_FR[a] || a);

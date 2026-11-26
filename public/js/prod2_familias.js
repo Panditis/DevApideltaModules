@@ -93,6 +93,7 @@
     setEst({ seleccion: id, cargandoDetalle: true, mensaje: null });
     pintarLista();
     pintarEditor();
+    await U.tiempos.cargar(); // máquinas y costos compartidos para el selector y el costo en vivo
     try { return mostrar(await api.familias.leer(id), mensajeInicial); } catch (err) {
       const deLista = est.familias.find(f => f.id === id);
       if (err.status === 404 || !deLista) return cerrarEditor({ tipo: 'error', texto: api.mensajeFamilia(err) });
@@ -107,6 +108,7 @@
 
   async function nueva() {
     if (!(await confirmarDescarte())) return;
+    await U.tiempos.cargar();
     const borrador = M.aBorrador({});
     setEst({ ...SIN_ESTADO, seleccion: NUEVA, borrador, base: firma(borrador), tab: 'familia', mensaje: null });
     pintarLista();

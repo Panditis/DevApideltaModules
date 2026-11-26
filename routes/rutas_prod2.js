@@ -6,7 +6,7 @@
 const express = require('express');
 const { crearStore, ErrorProd2 } = require('../lib/prod2_store');
 const { validarReceta, validarReglasReceta } = require('../lib/prod2_modelo');
-const { costoReceta, plusDeReceta, armarFuentes, conceptosDe } = require('../lib/prod2_costeo');
+const { costoReceta, plusDeReceta, armarFuentes, conceptosDe, catalogoEquipos } = require('../lib/prod2_costeo');
 const crearRutasCodigos = require('./rutas_prod2_codigos');
 const crearRutasFamilias = require('./rutas_prod2_familias');
 const crearRutasGeneral = require('./rutas_prod2_general');
@@ -17,8 +17,8 @@ const BASE = '/api/precios/prod2/recetas';
 const conIndirectos = r => ({ ...r, costosIndirectos: conceptosDe(r.costosIndirectos) });
 // IVA de venta global de la config del esquema (data/costeo.json, solo lectura).
 const ivaDelEsquema = () => require('../lib/precios_config_esquema').configEsquemaDe(require('../lib/prod2_costos_mp').leerCosteoArchivo()).ivaVentaPct;
-// costeo.fraccionado vigente (data/costeo.json, solo lectura), normalizado: máquinas, envase por peso, costo hora.
-const fraccionadoDelCosteo = () => require('../lib/precios_fraccionado_costo').normalizarCosteoFraccionado(require('../lib/prod2_costos_mp').leerCosteoArchivo().fraccionado);
+// costeo.fraccionado vigente (data/costeo.json, solo lectura), normalizado: máquinas, envase por peso y MO/energía de costeo.compartidos.
+const fraccionadoDelCosteo = () => require('../lib/precios_costos_compartidos').fraccionadoConCompartidos(require('../lib/prod2_costos_mp').leerCosteoArchivo());
 const sigaCaido = () => new ErrorProd2('SIGA no responde; no se guardó nada. Reintentá en un rato.', 503);
 
 // PLUs que existen en SIGA (consulta parametrizada). Tira si SIGA no responde.
@@ -129,7 +129,7 @@ module.exports = function crearRutasProd2(deps = {}) {
     let existentes;
     try { existentes = await plusEnSiga([...previa.ingredientes, ...previa.insumos].map(i => i.plu)); }
     catch (err) { console.error('[prod2] validando PLUs en SIGA:', err.message); throw sigaCaido(); }
-    const receta = validarReceta(entrada, { plusValidos: existentes });
+    const receta = validarReceta(entrada, { plusValidos: existentes, maquinas: costeoFraccionado().maquinas });
     validarReglasReceta(receta, plusV2());
     return receta;
   }
@@ -137,8 +137,9 @@ module.exports = function crearRutasProd2(deps = {}) {
   async function conCosteo(receta) {
     const plus = plusDeReceta(receta);
     const [costos, nombres] = await Promise.all([costosMP(plus), nombresDe(plus)]);
-    const costeo = costoReceta(receta, p => (costos.get(p) || {}).costo);
-    return { ...receta, costeo, ...armarFuentes(plus, costos, nombres) };
+    const cf = costeoFraccionado();
+    const costeo = costoReceta(receta, p => (costos.get(p) || {}).costo, cf);
+    return { ...receta, costeo, catalogoEquipos: catalogoEquipos(cf), ...armarFuentes(plus, costos, nombres) };
   }
 
   async function formulaDe(plu, req) {
@@ -150,7 +151,11 @@ module.exports = function crearRutasProd2(deps = {}) {
     return { f, copia };
   }
 
-  router.get(BASE, ruta(async () => (await store.leer()).recetas.map(conIndirectos)));
+  // catalogoEquipos en cada receta del listado (como en familias): una receta nueva no pide el detalle.
+  router.get(BASE, ruta(async () => {
+    const catalogo = catalogoEquipos(costeoFraccionado());
+    return (await store.leer()).recetas.map(r => ({ ...conIndirectos(r), catalogoEquipos: catalogo }));
+  }));
   router.get(`${BASE}/:id`, ruta(async req => conCosteo(await recetaDe(req.params.id))));
 
   router.post(BASE, ruta(async req => {
@@ -197,7 +202,7 @@ module.exports = function crearRutasProd2(deps = {}) {
   }));
 
   router.use(crearRutasCodigos({ store, costosMP, costeoFraccionado, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }));
-  router.use(crearRutasFamilias({ store, costosMP, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }));
+  router.use(crearRutasFamilias({ store, costosMP, costeoFraccionado, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }));
   router.use(crearRutasGeneral({ store, costosMP, costeoFraccionado, nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }));
   return router;
 };

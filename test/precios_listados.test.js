@@ -276,7 +276,7 @@ test('textoAvisosCosto: los avisos del costeo de ahora (sinPeso, sinMinutos, cos
   assert.deepStrictEqual(textoAvisosCosto(['sinPeso', 'sinMinutos', 'costoHora', 'sinBolsa', 'sinBobina', 'raro']), [
     'presentación sin peso en el nombre (sólo mercadería)',
     'sin min/kg (ni del subrubro ni del producto): sin mano de obra ni máquina',
-    'sin costo hora de Fraccionado',
+    'sin costo hora en Costos compartidos',
     'sin bolsa cargada para su peso: el costo no incluye envase',
     'sin peso de bolsa cargado para su peso: el costo no incluye envase',
     'raro']);

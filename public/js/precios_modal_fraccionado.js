@@ -68,7 +68,7 @@ function formulaMinutosMd(c, minutos, kg) {
 // Línea de MO sin importe: sin min/kg (ni del producto ni del subrubro) o, con min/kg, minutos 0 (min/kg + ajuste del tramo ≤ 0).
 const SIN_MINUTOS_MD = 'sin minutos (cargá el min/kg del subrubro en Configuración › Costeo Fraccionado o el propio del producto acá)';
 const CERO_MINUTOS_MD = 'sin minutos: el min/kg más el ajuste del tramo de peso da 0';
-const SIN_VALOR_ENERGIA_MD = 'la máquina tiene consumo y falta el valor de la energía (cargalo en Costos, Gastos variables, con el switch en Fraccionado)';
+const SIN_VALOR_ENERGIA_MD = 'la máquina tiene consumo y falta el valor de la energía (cargalo en Costos compartidos, Configuración › Costos)';
 const motivoSinMinutosMd = avisos => ((avisos || []).includes('sinMinutos') ? SIN_MINUTOS_MD : CERO_MINUTOS_MD);
 // "2 min/kg (+3 por tramo) · del subrubro": min/kg con que se costeó la presentación, su ajuste de tramo y de dónde sale (c = costeoPresentacion).
 const ORIGEN_MIN_KG_MD = { granel: 'propio del producto', subrubro: 'del subrubro' };

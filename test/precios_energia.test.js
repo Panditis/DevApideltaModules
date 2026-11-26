@@ -12,6 +12,7 @@ const cheerio = require('cheerio');
 const FC = require('../lib/precios_fraccionado_costo');
 const CF = require('../lib/precios_config_fraccionado');
 const cfgEsq = require('../lib/precios_config_esquema');
+const CC = require('../lib/precios_costos_compartidos');
 
 // ── Motor ──
 // 2 min/kg × 0,5 kg = 1 min (sin tramos), MO 6000 $/h, máquina 3000 $/h con 2,5 kWh/h.
@@ -55,12 +56,19 @@ test('normalizarCosteoFraccionado: valorEnergiaKwh negativo o texto → null; 0 
   assert.deepStrictEqual([-1, 'x', null, 0, 120.5].map(v => FC.normalizarCosteoFraccionado({ valorEnergiaKwh: v }).valorEnergiaKwh), [null, null, null, 0, 120.5]);
 });
 
-test('limpiarCosteo y fraccionadoConCambios no pierden valorEnergiaKwh; propiasFraccionado lo expone', () => {
-  const costeo = { fraccionado: { costoHora: 1, valorEnergiaKwh: 120, maquinas: [] } };
+// Desde spec prod2_mo_maquinas el valor de la energía vive en costeo.compartidos (uno solo para todos los tipos).
+test('compartidos: limpiarCosteo no lo pierde; la vista lo expone en compartidos (no en la raíz) y fraccionadoConCompartidos pisa el de Fraccionado', () => {
+  const costeo = { compartidos: { costoHora: 9000, valorEnergiaKwh: 120 }, fraccionado: { costoHora: 1, valorEnergiaKwh: 5, maquinas: [] } };
   const l = cfgEsq.limpiarCosteo(costeo);
-  assert.strictEqual((l ? l.datos : costeo).fraccionado.valorEnergiaKwh, 120);
-  assert.strictEqual(cfgEsq.configEsquemaDe(costeo, 'fraccionado').valorEnergiaKwh, 120);
-  assert.strictEqual(cfgEsq.configEsquemaDe({ fraccionado: {} }, 'fraccionado').valorEnergiaKwh, null);
+  assert.deepStrictEqual((l ? l.datos : costeo).compartidos, { costoHora: 9000, valorEnergiaKwh: 120 });
+  for (const tipo of ['almacen', 'fraccionado']) {
+    const v = cfgEsq.configEsquemaDe(costeo, tipo);
+    assert.deepStrictEqual([v.compartidos.valorEnergiaKwh, 'valorEnergiaKwh' in v, 'costoHora' in v], [120, false, false], tipo);
+  }
+  assert.strictEqual(cfgEsq.configEsquemaDe({ fraccionado: {} }, 'fraccionado').compartidos.valorEnergiaKwh, null);
+  const cf = CC.fraccionadoConCompartidos(costeo);
+  assert.deepStrictEqual([cf.costoHora, cf.valorEnergiaKwh], [9000, 120]);
+  assert.strictEqual(CC.fraccionadoConCompartidos({ fraccionado: { valorEnergiaKwh: 5 } }).valorEnergiaKwh, 5); // sin migrar: respaldo en el de Fraccionado (H2)
 });
 
 // ── Validadores ──
@@ -78,15 +86,18 @@ test('validarMaquinas: copia consumoKwhHora 0..1000; vacío/null/ausente no lo g
 
 const MSG_VALOR = 'valorEnergiaKwh: número de 0 a 100000 ($ por kWh)';
 const COSTOS = { modoGastos: 'costo', gastosVenta: [], extrasMinorista: [] };
-test('validarCostos: valorEnergiaKwh sólo en Fraccionado; ausente no aparece; ""/null → null; rangos', () => {
-  const f = v => cfgEsq.validarCostos({ ...COSTOS, valorEnergiaKwh: v }, 'fraccionado');
+test('validarCostos ignora valorEnergiaKwh en todos los tipos; validarCompartidos: ""/null → null, rangos y claves obligatorias', () => {
+  for (const tipo of ['fraccionado', 'almacen', undefined]) {
+    for (const x of [120, -5, 'abc']) assert.ok(!('valorEnergiaKwh' in cfgEsq.validarCostos({ ...COSTOS, valorEnergiaKwh: x }, tipo)), `${tipo} ${x}`);
+  }
+  const f = v => CC.validarCompartidos({ costoHora: 9000, valorEnergiaKwh: v });
   assert.deepStrictEqual([0, 120.5, 100000].map(x => f(x).valorEnergiaKwh), [0, 120.5, 100000]);
   assert.deepStrictEqual(['', null].map(x => f(x).valorEnergiaKwh), [null, null]);
-  assert.ok(!('valorEnergiaKwh' in cfgEsq.validarCostos(COSTOS, 'fraccionado')));
-  for (const x of [-1, 100001, 'abc', NaN]) assert.throws(() => f(x), { message: MSG_VALOR }, String(x));
-  // Reventa (sin tipo) lo ignora, aun inválido.
-  assert.ok(!('valorEnergiaKwh' in cfgEsq.validarCostos({ ...COSTOS, valorEnergiaKwh: 120 })));
-  assert.ok(!('valorEnergiaKwh' in cfgEsq.validarCostos({ ...COSTOS, valorEnergiaKwh: -5 }, 'almacen')));
+  for (const x of [-1, 100001, 'abc', NaN, Infinity]) assert.throws(() => f(x), { message: MSG_VALOR }, String(x));
+  assert.throws(() => CC.validarCompartidos({ costoHora: 1 }), /valorEnergiaKwh: falta/);
+  assert.throws(() => CC.validarCompartidos({ valorEnergiaKwh: 1 }), /costoHora: falta/);
+  assert.throws(() => CC.validarCompartidos({ costoHora: 1e7 + 1, valorEnergiaKwh: 1 }), /costoHora: número de 0 a 10000000/);
+  assert.deepStrictEqual(CC.validarCompartidos({ costoHora: 0, valorEnergiaKwh: 0 }), { costoHora: 0, valorEnergiaKwh: 0 });
 });
 
 // ── Rutas HTTP (routers reales) ──
@@ -125,39 +136,43 @@ function appCon(costeo) {
 }
 const BASE_F = '/api/precios/config/esquema/fraccionado';
 const URL_COSTOS = '/api/precios/config/esquema/costos';
+const URL_COMP = '/api/precios/config/esquema/compartidos';
 const MIGRADO = cfgEsq.migrarConfigFraccionado(cfgEsq.migrarEsquemaCanales({ gastosVenta: [{ id: 'flete', concepto: 'Flete', pct: 1, listas: ['sucursal'] }] }).costeo).costeo;
-const conMaquina = (consumo, extra = {}) => ({ ...MIGRADO, fraccionado: { ...MIGRADO.fraccionado, costoHora: 6000, ...extra,
+// MO 6000 en compartidos (forma migrada); extra = claves de la raíz (p. ej. compartidos con energía).
+const conMaquina = (consumo, extra = {}) => ({ ...MIGRADO, compartidos: { costoHora: 6000, valorEnergiaKwh: null }, ...extra, fraccionado: { ...MIGRADO.fraccionado,
   maquinas: [{ id: 'env', nombre: 'Envasadora', costoHora: 3000, ...(consumo == null ? {} : { consumoKwhHora: consumo }) }],
   porGranel: { 50: { minKg: 2, maquinaId: 'env' } } } });
 
-test('HTTP: PUT costos?tipo=fraccionado guarda el valor; GET esquema, GET fraccionado y GET fraccionado/costeo lo devuelven con consumoKwhHora', async () => {
+test('HTTP: PUT costos?tipo=fraccionado ignora la energía; PUT compartidos la guarda y GET esquema, fraccionado y fraccionado/costeo la devuelven', async () => {
   const a = appCon(conMaquina(2.5));
   try {
     const gv = a.leer().fraccionado.gastosVenta;
     const j = await a.pedir('PUT', `${URL_COSTOS}?tipo=fraccionado`, { modoGastos: 'costo', gastosVenta: gv, extrasMinorista: [], valorEnergiaKwh: 120.5 });
-    assert.strictEqual(j.valorEnergiaKwh, 120.5);
-    assert.deepStrictEqual([a.leer().fraccionado.valorEnergiaKwh, a.leer().fraccionado.gastosVenta], [120.5, gv]);
-    assert.strictEqual((await a.pedir('GET', '/api/precios/config/esquema?tipo=fraccionado')).valorEnergiaKwh, 120.5);
+    assert.deepStrictEqual([j.compartidos.valorEnergiaKwh, 'valorEnergiaKwh' in a.leer().fraccionado, a.leer().compartidos.valorEnergiaKwh], [null, false, null]);
+    const c = await a.pedir('PUT', `${URL_COMP}?tipo=fraccionado`, { costoHora: 6000, valorEnergiaKwh: 120.5 });
+    assert.deepStrictEqual([c.compartidos, a.leer().compartidos, a.leer().fraccionado.gastosVenta], [{ costoHora: 6000, valorEnergiaKwh: 120.5 }, { costoHora: 6000, valorEnergiaKwh: 120.5 }, gv]);
+    for (const t of ['', '?tipo=fraccionado']) assert.strictEqual((await a.pedir('GET', `/api/precios/config/esquema${t}`)).compartidos.valorEnergiaKwh, 120.5, t);
     for (const ruta of [BASE_F, `${BASE_F}/costeo`]) {
       const g = await a.pedir('GET', ruta);
-      assert.deepStrictEqual([g.valorEnergiaKwh, g.maquinas[0].consumoKwhHora], [120.5, 2.5], ruta);
+      assert.deepStrictEqual([g.compartidos, 'valorEnergiaKwh' in g, g.maquinas[0].consumoKwhHora], [{ costoHora: 6000, valorEnergiaKwh: 120.5 }, false, 2.5], ruta);
     }
   } finally { a.cerrar(); }
 });
 
-test('HTTP: PUT costos sin la clave no toca el valor; vacío lo pone en null; inválido no escribe; sin ?tipo no lo guarda', async () => {
-  const a = appCon(conMaquina(2.5, { valorEnergiaKwh: 100 }));
+test('HTTP: PUT compartidos inválido o incompleto no escribe; vacío lo pone en null; sin ?tipo guarda en la misma raíz', async () => {
+  const a = appCon(conMaquina(2.5, { compartidos: { costoHora: 6000, valorEnergiaKwh: 100 } }));
   try {
-    await a.pedir('PUT', `${URL_COSTOS}?tipo=fraccionado`, COSTOS);
-    assert.strictEqual(a.leer().fraccionado.valorEnergiaKwh, 100);
+    await a.pedir('PUT', `${URL_COSTOS}?tipo=fraccionado`, { ...COSTOS, gastosVenta: a.leer().fraccionado.gastosVenta });
+    assert.strictEqual(a.leer().compartidos.valorEnergiaKwh, 100);
     const n = a.escrituras();
-    assert.strictEqual((await a.pedir('PUT', `${URL_COSTOS}?tipo=fraccionado`, { ...COSTOS, valorEnergiaKwh: -1 })).error, MSG_VALOR);
-    assert.deepStrictEqual([a.escrituras(), a.leer().fraccionado.valorEnergiaKwh], [n, 100]);
-    await a.pedir('PUT', URL_COSTOS, { ...COSTOS, valorEnergiaKwh: 999 });
-    const c = a.leer();
-    assert.deepStrictEqual(['valorEnergiaKwh' in c, c.fraccionado.valorEnergiaKwh], [false, 100]);
-    await a.pedir('PUT', `${URL_COSTOS}?tipo=fraccionado`, { ...COSTOS, valorEnergiaKwh: '' });
-    assert.strictEqual(a.leer().fraccionado.valorEnergiaKwh, null);
+    assert.strictEqual((await a.pedir('PUT', URL_COMP, { costoHora: 6000, valorEnergiaKwh: -1 })).error, MSG_VALOR);
+    assert.match((await a.pedir('PUT', URL_COMP, { costoHora: 6000 })).error, /valorEnergiaKwh: falta/);
+    assert.ok((await a.pedir('PUT', `${URL_COMP}?tipo=produccion`, { costoHora: 6000, valorEnergiaKwh: 1 })).error);
+    assert.deepStrictEqual([a.escrituras(), a.leer().compartidos.valorEnergiaKwh], [n, 100]);
+    await a.pedir('PUT', URL_COMP, { costoHora: 6000, valorEnergiaKwh: 999 });
+    assert.deepStrictEqual([a.leer().compartidos.valorEnergiaKwh, 'valorEnergiaKwh' in a.leer().fraccionado], [999, false]);
+    await a.pedir('PUT', `${URL_COMP}?tipo=fraccionado`, { costoHora: 6000, valorEnergiaKwh: '' });
+    assert.strictEqual(a.leer().compartidos.valorEnergiaKwh, null);
   } finally { a.cerrar(); }
 });
 
@@ -184,7 +199,7 @@ test('HTTP: listado y detalle de Fraccionado suben con la energía (y avisan sin
     const p0 = await pres();
     assert.ok(p0.avisosCosto.includes('valorEnergia'), JSON.stringify(p0.avisosCosto));
     const antes = { lista: p0.sugeridos.sistema.minorista.precio, fracc: await detalle('fraccionado', '50'), reventa: await detalle('almacen', '1') };
-    await a.pedir('PUT', `${URL_COSTOS}?tipo=fraccionado`, { ...COSTOS, gastosVenta: a.leer().fraccionado.gastosVenta, valorEnergiaKwh: 100000 });
+    await a.pedir('PUT', URL_COMP, { costoHora: 6000, valorEnergiaKwh: 100000 });
     const p1 = await pres();
     assert.ok(!p1.avisosCosto.includes('valorEnergia'));
     assert.ok(p1.sugeridos.sistema.minorista.precio > antes.lista, `${p1.sugeridos.sistema.minorista.precio} > ${antes.lista}`);
@@ -211,7 +226,7 @@ function cargarFr(cfg) {
 const MAQS = [{ id: 'env', nombre: 'Envasadora', costoHora: 5000, consumoKwhHora: 2.5, usos: { graneles: 1 } }, { id: 'sel', nombre: 'Selladora', costoHora: 1000, usos: { graneles: 0 } }];
 
 test('UI máquinas: columna Consumo (kWh/h, max 1000) con el valor guardado; leyenda sólo con consumo y sin valor', () => {
-  const html = v => $de(vm.runInContext('htmlMaquinasFr()', Object.assign(cargarFr({ maquinas: MAQS, valorEnergiaKwh: v }))));
+  const html = v => $de(vm.runInContext('htmlMaquinasFr()', cargarFr({ maquinas: MAQS, compartidos: { costoHora: 9000, valorEnergiaKwh: v } })));
   const $ = html(null);
   assert.deepStrictEqual($.find('thead th').toArray().map(th => $.find(th).text()), ['Nombre', 'Costo hora', 'Consumo', 'Usada en', 'Quitar']);
   const ins = $.find('#frMaquinas [data-k="consumoKwhHora"]');
@@ -239,39 +254,56 @@ function cargarEsq(tipo) {
     document: { getElementById: () => ({ addEventListener() {}, classList: { toggle() {} } }), querySelectorAll: () => [] } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/precios_config_esquema.js'), 'utf8'), ctx);
   const enviados = [];
-  Object.assign(ctx, { conectarCostoHoraEsq() {}, pintarTotalesEsq() {}, leerItemsEsq: () => [], htmlCostoHoraEsq: () => '',
-    guardarBloqueEsq: (_b, url, body) => enviados.push({ url, body }) });
-  vm.runInContext('conectarCostoHoraEsq = globalThis.conectarCostoHoraEsq; pintarTotalesEsq = globalThis.pintarTotalesEsq; leerItemsEsq = globalThis.leerItemsEsq; htmlCostoHoraEsq = globalThis.htmlCostoHoraEsq; guardarBloqueEsq = globalThis.guardarBloqueEsq;', ctx);
+  Object.assign(ctx, { pintarTotalesEsq() {}, leerItemsEsq: () => [],
+    guardarBloqueEsq: (_b, url, body, listo) => { enviados.push({ url, body }); if (url.includes('/compartidos')) listo(); } }); // el de /costos recarga por GET: no se llama
+  vm.runInContext('pintarTotalesEsq = globalThis.pintarTotalesEsq; leerItemsEsq = globalThis.leerItemsEsq; guardarBloqueEsq = globalThis.guardarBloqueEsq;', ctx);
   return { ctx, enviados };
 }
-function pintarCostos(tipo, valorTipeado) {
+// Panel falso: el bloque de Costos y la card de compartidos con lo tipeado (hora, energia).
+function pintarCostos(tipo, { hora = '9000', energia = '130' } = {}) {
   const { ctx, enviados } = cargarEsq(tipo);
+  const msg = {}; // .esq-msg de la card (msgEsq le pone className y textContent)
   const guardar = {};
+  const guardarComp = {};
   const bloque = { querySelectorAll: () => [], addEventListener() {},
-    querySelector: s => (s === '.esq-guardar' ? guardar : s === '#esqValorEnergia' ? { value: valorTipeado } : s.startsWith('[data-modo]') ? { dataset: { modo: 'costo' } } : {}) };
-  const panel = { innerHTML: '', querySelector: () => bloque };
-  ctx.pintarCostosEsq(panel, { modoGastos: 'costo', gastosVenta: [], extrasMinorista: [], valorEnergiaKwh: 120.5 });
-  guardar.onclick();
-  return { $: $de(panel.innerHTML), enviados };
+    querySelector: s => (s === '.esq-guardar' ? guardar : s.startsWith('[data-modo]') ? { dataset: { modo: 'costo' } } : {}) };
+  const card = { querySelector: s => ({ '.esq-guardar-compartidos': guardarComp, '#esqCostoHora': { value: hora }, '#esqValorEnergia': { value: energia }, '.esq-msg': msg }[s] || {}) };
+  const panel = { innerHTML: '', querySelector: s => (s === '#esqCompartidosCard' ? card : bloque) };
+  ctx.pintarCostosEsq(panel, { modoGastos: 'costo', gastosVenta: [], extrasMinorista: [], compartidos: { costoHora: 9000, valorEnergiaKwh: 120.5 } });
+  return { $: $de(panel.innerHTML), enviados, msg, guardar, guardarComp };
 }
 
-test('UI costos: "Valor de la energía" sólo con el switch en Fraccionado, dentro de Gastos variables; Guardar costos lo manda (vacío → null)', () => {
-  const f = pintarCostos('fraccionado', '130');
-  const campo = f.$.find('[data-lista="gastosVenta"] #esqValorEnergia');
-  assert.deepStrictEqual([campo.length, campo.attr('value'), f.$.find('[data-lista="extrasMinorista"] #esqValorEnergia').length], [1, '120.5', 0]);
-  assert.match(f.$.find('[data-lista="gastosVenta"]').text(), /Valor de la energía \(\$\/kWh\)/);
-  assert.deepStrictEqual([f.enviados[0].url, f.enviados[0].body.valorEnergiaKwh], ['/api/precios/config/esquema/costos?tipo=fraccionado', 130]);
-  assert.strictEqual(pintarCostos('fraccionado', '').enviados[0].body.valorEnergiaKwh, null);
-  const r = pintarCostos('almacen', '130');
-  assert.strictEqual(r.$.find('#esqValorEnergia').length, 0);
-  assert.deepStrictEqual([r.enviados[0].url, 'valorEnergiaKwh' in r.enviados[0].body], ['/api/precios/config/esquema/costos', false]);
+test('UI costos: card "Costos compartidos" igual en Reventa y Fraccionado; Guardar costos ya no manda energía; Guardar compartidos manda las dos (vacío → null)', () => {
+  for (const tipo of ['fraccionado', 'almacen']) {
+    const f = pintarCostos(tipo);
+    const card = f.$.find('#esqCompartidosCard');
+    assert.deepStrictEqual([card.length, card.find('#esqCostoHora').attr('value'), card.find('#esqValorEnergia').attr('value')], [1, '9000', '120.5'], tipo);
+    assert.strictEqual(f.$.find('[data-lista="gastosVenta"] #esqValorEnergia').length, 0, tipo);
+    f.guardar.onclick();
+    assert.ok(!('valorEnergiaKwh' in f.enviados[0].body), tipo);
+    f.guardarComp.onclick();
+    const q = tipo === 'fraccionado' ? '?tipo=fraccionado' : '';
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(f.enviados[1])), { url: `/api/precios/config/esquema/compartidos${q}`, body: { costoHora: 9000, valorEnergiaKwh: 130 } }, tipo);
+    assert.deepStrictEqual([f.msg.textContent, /text-ok/.test(f.msg.className)], ['Guardado', true]);
+  }
+  const vacio = pintarCostos('almacen', { hora: '', energia: '' });
+  vacio.guardarComp.onclick();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(vacio.enviados[0].body)), { costoHora: null, valorEnergiaKwh: null });
+  const malo = pintarCostos('almacen', { energia: '100001' });
+  malo.guardarComp.onclick();
+  assert.deepStrictEqual([malo.enviados.length, /^Energía: /.test(malo.msg.textContent), /text-crit/.test(malo.msg.className)], [0, true, true]);
 });
 
-test('UI costos: htmlValorEnergiaEsq escapa y deja vacío sin valor', () => {
-  const { htmlValorEnergiaEsq } = cargarEsq('fraccionado').ctx.module.exports;
-  assert.strictEqual($de(htmlValorEnergiaEsq(null)).find('#esqValorEnergia').attr('value'), '');
-  assert.strictEqual($de(htmlValorEnergiaEsq(0)).find('#esqValorEnergia').attr('value'), '0');
-  assert.doesNotMatch(htmlValorEnergiaEsq('"><b>'), /"><b>/);
+test('UI costos: htmlCompartidosEsq escapa y deja vacío sin valor; errorCompartidosEsq valida rangos', () => {
+  const { htmlCompartidosEsq, errorCompartidosEsq } = cargarEsq('fraccionado').ctx.module.exports;
+  assert.deepStrictEqual(['#esqCostoHora', '#esqValorEnergia'].map(s => $de(htmlCompartidosEsq(null)).find(s).attr('value')), ['', '']);
+  assert.strictEqual($de(htmlCompartidosEsq({ costoHora: 0, valorEnergiaKwh: 0 })).find('#esqValorEnergia').attr('value'), '0');
+  assert.doesNotMatch(htmlCompartidosEsq({ costoHora: '"><b>', valorEnergiaKwh: '"><i>' }), /"><[bi]>/);
+  assert.strictEqual(errorCompartidosEsq({ costoHora: null, valorEnergiaKwh: null }), null);
+  assert.strictEqual(errorCompartidosEsq({ costoHora: 1e7, valorEnergiaKwh: 100000 }), null);
+  assert.match(errorCompartidosEsq({ costoHora: -1, valorEnergiaKwh: 1 }), /^Mano de obra: /);
+  assert.match(errorCompartidosEsq({ costoHora: NaN, valorEnergiaKwh: 1 }), /^Mano de obra: /);
+  assert.match(errorCompartidosEsq({ costoHora: 1, valorEnergiaKwh: 100001 }), /^Energía: /);
 });
 
 // ── Modal y listado ──

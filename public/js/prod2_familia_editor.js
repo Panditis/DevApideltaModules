@@ -32,8 +32,9 @@
     return `<table class="text-sm"><caption class="sr-only">Desglose del costo real por kg</caption>
       <tbody>
       ${fila('Costo base de la materia prima', base)}
+      ${P.ui.tiempos.filasDesglose(c.tiempos, fila)}
       ${fila('+ Costos de envasado', money(c.envasadoKg))}
-      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>${tot(c.costoKg)}</tr></tbody></table>`;
+      <tr><th scope="row" class="text-left font-bold pt-2 pr-4">= Costo real por kg</th>${tot(c.costoKg)}</tr></tbody></table>${P.ui.tiempos.htmlAvisos(c.tiempos.avisos)}`;
   }
 
   const VISTAS = { resumen: htmlResumen, base: htmlBase, desglose: htmlDesglose };
@@ -65,6 +66,7 @@
       <div class="max-w-[16rem]">${campo('p2f-manual', 'Costo base manual ($/kg, opcional)', b.costoBaseManual, 'data-fcampo="costoBaseManual" type="number" min="0" step="any" aria-describedby="p2f-base"')}</div>
       <div id="p2f-base" data-fcalc="base"></div>
     </section>
+    ${U.tiempos.html(b, { id: 'p2f-tm-t', base: 'p2f-tm', lote: 'cada 100 kg' })}
     ${U.conceptos.html(b, { campo: 'costosEnvasado', id: 'p2f-t-env', titulo: 'Costos de envasado ($/kg)', ayuda: 'En $ por kg; se suman al costo base de la familia.' })}
     <section aria-labelledby="p2f-t-res" class="mt-5 p-4 rounded-xl bg-verde/10">
       <h3 id="p2f-t-res" class="font-disp text-sm font-bold text-ink mb-2">Costo real por kg</h3>
@@ -113,6 +115,7 @@
   // acc = { editar(fn), estructura(fn, foco), pestana(id), guardar, eliminar, descartar }
   function enlazar(root, acc) {
     U.conceptos.enlazar(root, acc);
+    U.tiempos.enlazar(root, acc);
     root.addEventListener('input', ev => {
       if (ev.target.matches('[data-fcampo]')) acc.editar(b => M.aplicarCambio(b, ev.target));
     });

@@ -326,7 +326,7 @@ test('familia: borrador inmutable, ida y vuelta y payload (manual vacío = null)
   assert.deepStrictEqual(plano(b.costosEnvasado), []);
   assert.strictEqual(M.aplicarCambio(b, { dataset: { fcampo: 'nombre' }, value: 'X' }).nombre, 'X');
   const p = plano(M.aPayload({ ...b, nombre: ' Frutos ', pluBase: ' 900 ' }));
-  assert.deepStrictEqual(p, { nombre: 'Frutos', pluBase: '900', costoBaseManual: null, costosEnvasado: [], actualizado: 'F1' });
+  assert.deepStrictEqual(p, { nombre: 'Frutos', pluBase: '900', costoBaseManual: null, costosEnvasado: [], manoObraHoras: null, tiemposMaquina: [], actualizado: 'F1' });
   assert.strictEqual(M.aPayload({ ...b, costoBaseManual: '0' }).costoBaseManual, 0);
   assert.ok(!('actualizado' in M.aPayload(M.aBorrador({ nombre: 'n', pluBase: '1' }))));
 });
@@ -344,14 +344,15 @@ test('familia: validaciones de cliente (nombre, PLU numérico, costos >= 0)', ()
   assert.strictEqual(M.validar({ ...ok, nombre: '', pluBase: 'x', costoBaseManual: '-1' }).length, 3);
 });
 
+const sinTiempos = ({ tiempos, ...r }) => r; // MO y máquinas se prueban aparte
 test('familia: costo local = costo base; manual pisa a las fuentes; sin base = faltante', () => {
   const { famModelo: M } = cargar();
   const b = M.aBorrador(FAMILIA);
   const fuente = M.fuenteBase(FAMILIA, b.pluBase);
   assert.deepStrictEqual(plano(fuente), { costo: 1000, fuente: 'fraccionado' });
-  assert.deepStrictEqual(plano(M.calcular(b, fuente)), { costoBaseKg: 1000, envasadoKg: 0, fuenteBase: 'fraccionado', costoKg: 1000, faltantes: [] }); // igual que test/prod2_familias
+  assert.deepStrictEqual(plano(sinTiempos(M.calcular(b, fuente))), { costoBaseKg: 1000, envasadoKg: 0, fuenteBase: 'fraccionado', costoKg: 1000, faltantes: [] }); // igual que test/prod2_familias
   const manual = M.calcular({ ...b, costoBaseManual: '800' }, fuente);
-  assert.deepStrictEqual(plano(manual), { costoBaseKg: 800, envasadoKg: 0, fuenteBase: 'manual', costoKg: 800, faltantes: [] });
+  assert.deepStrictEqual(plano(sinTiempos(manual)), { costoBaseKg: 800, envasadoKg: 0, fuenteBase: 'manual', costoKg: 800, faltantes: [] });
   const sin = M.calcular(b, null);
   assert.strictEqual(sin.costoKg, null);
   assert.deepStrictEqual(plano(sin.faltantes), ['900']);

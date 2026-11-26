@@ -3,8 +3,8 @@
 // Se corre A MANO, una vez por instalación, DESPUÉS de migrar_esquema_canales.js y con el server ya en la versión nueva
 // (la vieja volvería a escribir claves muertas):
 //   node scripts/limpiar_esquema_canales.js [carpeta data]
-// Saca de costeo.json lo que el código ya no lee (lista exacta: lib/precios_config_esquema CLAVES_MUERTAS_COSTEO; conserva
-// costoHora). Idempotente. (recetas_produccion.json se fue con Producción v1.) Backup <archivo>.bak-limpieza-esquema
+// Saca de costeo.json lo que el código ya no lee (lista exacta: lib/precios_config_esquema CLAVES_MUERTAS_COSTEO; la raíz
+// costoHora la saca migrar_costos_compartidos.js). Idempotente. (recetas_produccion.json se fue con Producción v1.) Backup <archivo>.bak-limpieza-esquema
 // (si ya existe no se pisa: es el original). Escritura atómica (tmp + rename). Conviene correrlo sin nadie editando.
 const fs = require('fs');
 const path = require('path');

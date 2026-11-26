@@ -6,7 +6,7 @@
   const num = v => P.costeo.num(v);
   const s = v => (v == null ? '' : String(v));
   const vacio = v => s(v).trim() === '';
-  const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  const r2 = n => Math.round(n * 100) / 100;
   const esPlu = v => /^\d+$/.test(s(v).trim());
   const esCosto = v => vacio(v) || (num(v) != null && num(v) >= 0);
 
@@ -19,6 +19,7 @@
       pluBase: s(f.pluBase),
       costoBaseManual: s(f.costoBaseManual),
       costosEnvasado: P.ui.conceptos.aLista(f.costosEnvasado),
+      ...P.ui.tiempos.aBorrador(f),
     };
   }
 
@@ -28,7 +29,7 @@
     if (!b.nombre.trim()) errores.push('La familia necesita un nombre.');
     if (!esPlu(b.pluBase)) errores.push('El PLU base debe ser un número (solo dígitos).');
     if (!esCosto(b.costoBaseManual)) errores.push('El costo base manual debe ser un número mayor o igual a 0.');
-    return [...errores, ...P.ui.conceptos.validar(b.costosEnvasado, 'Costos de envasado')];
+    return [...errores, ...P.ui.conceptos.validar(b.costosEnvasado, 'Costos de envasado'), ...P.ui.tiempos.validar(b)];
   }
 
   // Borrador → cuerpo de POST (sin `actualizado`) o PUT (con `actualizado`, obligatorio en el backend).
@@ -38,6 +39,7 @@
       pluBase: b.pluBase.trim(),
       costoBaseManual: vacio(b.costoBaseManual) ? null : num(b.costoBaseManual),
       costosEnvasado: P.ui.conceptos.aPayload(b.costosEnvasado),
+      ...P.ui.tiempos.aPayload(b),
       ...(b.actualizado ? { actualizado: b.actualizado } : {}),
     };
   }
@@ -66,8 +68,10 @@
     const base = manual != null && manual >= 0 ? { costo: manual, fuente: 'manual' } : fuente;
     const costoBaseKg = base ? base.costo : null;
     const envasadoKg = P.ui.conceptos.subtotal(b.costosEnvasado);
+    const tiempos = P.ui.tiempos.calcular(b, P.ui.tiempos.KG_FAMILIA); // horas cada 100 kg
     return {
-      costoBaseKg, envasadoKg, fuenteBase: base ? base.fuente : null, costoKg: costoBaseKg == null ? null : r2(costoBaseKg + envasadoKg),
+      costoBaseKg, envasadoKg, tiempos, fuenteBase: base ? base.fuente : null,
+      costoKg: costoBaseKg == null || tiempos.sinCatalogo ? null : r2(costoBaseKg + tiempos.crudoKg + envasadoKg),
       faltantes: costoBaseKg == null ? [b.pluBase.trim() || 'sin PLU'] : [],
     };
   }

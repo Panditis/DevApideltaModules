@@ -39,7 +39,7 @@ test('script: el fraccionado creado tiene la forma nueva de normalizarCosteoFrac
   main(ruta);
   const { fraccionado } = JSON.parse(fs.readFileSync(ruta, 'utf8'));
   // Assert
-  const { costoHora: _h, ...forma } = normalizarCosteoFraccionado({});
+  const { costoHora: _h, valorEnergiaKwh: _e, ...forma } = normalizarCosteoFraccionado({}); // MO y energía van en costeo.compartidos
   for (const [k, v] of Object.entries(forma)) assert.deepStrictEqual(fraccionado[k], v, k);
   assert.deepStrictEqual(fraccionado.tramosTiempo, []);
   for (const vieja of ['escalas', 'factorFacilidad', 'facilidades']) assert.ok(!(vieja in fraccionado), vieja);

@@ -10,12 +10,14 @@ const { costoFamilia, costoCodigo } = require('../lib/prod2_costeo');
 const crearRutasProd2 = require('../routes/rutas_prod2');
 const { crearStore } = require('../lib/prod2_store');
 
+// Sin horas de MO ni máquinas (spec prod2_mo_maquinas): la familia no suma esos conceptos.
+const SIN_TIEMPOS = { manoObra: null, tiemposMaquina: [], manoObraKg: 0, maquinasKg: 0, avisos: [] };
 const FAM = () => ({ nombre: ' Miel ', pluBase: 900, costosEnvasado: { maquinaria: 50, luz: '100' } });
 
 test('validarFamilia normaliza sin mutar; conceptos fijos viejos de costosEnvasado → []', () => {
   const e = FAM();
   assert.deepStrictEqual(validarFamilia(e), {
-    nombre: 'Miel', pluBase: '900', costoBaseManual: null, costosEnvasado: [],
+    nombre: 'Miel', pluBase: '900', costoBaseManual: null, costosEnvasado: [], manoObraHoras: null, tiemposMaquina: [],
   });
   assert.strictEqual(e.pluBase, 900);
   assert.strictEqual(validarFamilia({ ...e, costoBaseManual: '0' }).costoBaseManual, 0);
@@ -47,9 +49,9 @@ test('costoFamilia: costoKg = base (fuente o manual) + costosEnvasado $/kg', () 
   const ENV = [{ concepto: 'Luz', importe: 100 }, { concepto: 'Gas', importe: 50 }];
   const fam = { ...validarFamilia(FAM()), costosEnvasado: ENV };
   const de = { 900: { costo: 1000, fuente: 'fraccionado' } };
-  assert.deepStrictEqual(costoFamilia(fam, p => de[p]), { costoBaseKg: 1000, fuenteBase: 'fraccionado', envasadoKg: 150, costoKg: 1150, faltantes: [] });
-  assert.deepStrictEqual(costoFamilia({ ...fam, costoBaseManual: 800 }, () => null), { costoBaseKg: 800, fuenteBase: 'manual', envasadoKg: 150, costoKg: 950, faltantes: [] });
-  assert.deepStrictEqual(costoFamilia(fam, () => null), { costoBaseKg: null, fuenteBase: null, envasadoKg: 150, costoKg: null, faltantes: ['900'] });
+  assert.deepStrictEqual(costoFamilia(fam, p => de[p]), { costoBaseKg: 1000, fuenteBase: 'fraccionado', envasadoKg: 150, ...SIN_TIEMPOS, costoKg: 1150, faltantes: [] });
+  assert.deepStrictEqual(costoFamilia({ ...fam, costoBaseManual: 800 }, () => null), { costoBaseKg: 800, fuenteBase: 'manual', envasadoKg: 150, ...SIN_TIEMPOS, costoKg: 950, faltantes: [] });
+  assert.deepStrictEqual(costoFamilia(fam, () => null), { costoBaseKg: null, fuenteBase: null, envasadoKg: 150, ...SIN_TIEMPOS, costoKg: null, faltantes: ['900'] });
   assert.strictEqual(costoFamilia({ ...fam, costoBaseManual: 0 }, () => null).costoKg, 150);
   const c = costoCodigo({ kgMP: 0.5, insumos: [{ plu: '301', cantidad: 1 }] }, { costoKgReceta: 1150, costoDe: () => 120 });
   assert.equal(c.costo, 695);

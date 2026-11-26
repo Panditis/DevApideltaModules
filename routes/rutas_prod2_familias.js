@@ -5,11 +5,12 @@
 const express = require('express');
 const { ErrorProd2 } = require('../lib/prod2_store');
 const { validarFamilia } = require('../lib/prod2_modelo');
-const { costoFamilia, armarFuentes, conceptosDe } = require('../lib/prod2_costeo');
+const { costoFamilia, armarFuentes, conceptosDe, catalogoEquipos } = require('../lib/prod2_costeo');
 
 const BASE = '/api/precios/prod2/familias';
 
-module.exports = function crearRutasFamilias({ store, costosMP, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }) {
+// costeoFraccionado() = costeo.fraccionado con compartidos (máquinas, MO y energía) para validar y costear las horas.
+module.exports = function crearRutasFamilias({ store, costosMP, costeoFraccionado = () => ({ maquinas: [] }), plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }) {
   const router = express.Router();
 
   async function familiaDe(id) {
@@ -25,16 +26,19 @@ module.exports = function crearRutasFamilias({ store, costosMP, plusEnSiga, plus
     try { existentes = await plusEnSiga([previa.pluBase]); }
     catch (err) { console.error('[prod2] validando PLU base en SIGA:', err.message); throw sigaCaido(); }
     const codigos = (await store.leer()).codigos.map(c => c.plu);
-    return validarFamilia(entrada, { plusValidos: existentes, plusV2: new Set([...plusV2(), ...codigos]) });
+    return validarFamilia(entrada, { plusValidos: existentes, plusV2: new Set([...plusV2(), ...codigos]), maquinas: costeoFraccionado().maquinas });
   }
 
   async function conCosteo(lista, conFuentes) {
     const plus = [...new Set(lista.map(f => f.pluBase))];
     const [costos, nombres] = await Promise.all([costosMP(plus), conFuentes ? nombresDe(plus) : new Map()]);
+    const cf = costeoFraccionado();
+    const catalogo = catalogoEquipos(cf); // en cada familia: el listado es un array y el front ya lo consume así
     return lista.map(f => ({
       ...f,
       costosEnvasado: conceptosDe(f.costosEnvasado), // forma vieja por canal → su lista minorista
-      costeo: costoFamilia(f, p => costos.get(p)),
+      costeo: costoFamilia(f, p => costos.get(p), cf),
+      catalogoEquipos: catalogo,
       ...(conFuentes ? armarFuentes([f.pluBase], costos, nombres) : {}),
     }));
   }
