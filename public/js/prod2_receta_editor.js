@@ -93,7 +93,13 @@
     const cab = cols.map(([h, der]) => `<th scope="col" class="${U.TH}${der ? ' text-right' : ''}">${h || '<span class="sr-only">Acciones</span>'}</th>`).join('');
     const cuerpo = filas.length ? filas.map((f, i) => filaHtml(tipo, f, i)).join('')
       : `<tr><td colspan="8" class="px-2 py-4 text-sm text-gris">${vacio}</td></tr>`;
-    return `<table class="w-full text-sm"><caption class="sr-only">${titulo}</caption><thead><tr>${cab}</tr></thead><tbody>${cuerpo}</tbody></table>`;
+    const total = tipo === 'ing' && filas.length ? `<tfoot><tr>
+      <th scope="row" colspan="2" class="${U.TD} text-left font-bold text-ink">Total</th>
+      <td class="${U.TD} font-bold tabular-nums whitespace-nowrap"><span data-calc="ing-total-cant"></span></td>
+      <td class="${U.TD}"></td><td class="${U.TD}"></td>
+      <td class="${U.TD} text-right font-bold tabular-nums whitespace-nowrap"><span data-calc="ing-total-imp"></span></td>
+      <td class="${U.TD}" colspan="2"></td></tr></tfoot>` : '';
+    return `<table class="w-full text-sm"><caption class="sr-only">${titulo}</caption><thead><tr>${cab}</tr></thead><tbody>${cuerpo}</tbody>${total}</table>`;
   }
 
   function htmlReceta(b) {

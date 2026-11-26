@@ -37,6 +37,12 @@
     };
   }
 
+  // Suma de cantidades de ingredientes por unidad (no mezcla kg con unid) + suma de importes (null si falta alguno).
+  function totalesIng(items, lineas) {
+    const sum = u => r2(items.filter(i => i.unidad === u).reduce((s, i) => s + (num(i.cantidad) || 0), 0));
+    return { kg: sum('kg'), unid: sum('unid'), importe: lineas.some(l => l.importe == null) ? null : r2(lineas.reduce((s, l) => s + l.importe, 0)) };
+  }
+
   function calcular(b, costos) {
     const ing = b.ingredientes.map(i => linea(i, costos, 'ing'));
     const ins = b.insumos.map(i => linea(i, costos, 'ins'));
@@ -50,7 +56,7 @@
     const tiempos = P.ui.tiempos.calcular(b, kgNetos); // MO y máquinas (horas por lote ÷ kg netos)
     const sinCosto = materiaKg == null || tiempos.sinCatalogo;
     return {
-      ing, ins, subtotalLote, kgNetos, indirectosKg, tiempos,
+      ing, ins, totalIng: totalesIng(b.ingredientes, ing), subtotalLote, kgNetos, indirectosKg, tiempos,
       materiaKg: materiaKg == null ? null : r2(materiaKg), faltantes,
       costoKg: sinCosto ? null : r2(subtotalLote / kgNetos + tiempos.crudoKg + indirectosKg), // un solo redondeo, como el back
     };
@@ -89,7 +95,16 @@
       <p class="text-xs text-gris mt-2">Kg netos por lote (rinde − merma): ${calc.kgNetos > 0 ? fmtMoney(calc.kgNetos) : '—'}. Lote: ${money(calc.subtotalLote)}.</p>${P.ui.tiempos.htmlAvisos(calc.tiempos.avisos)}`;
   }
 
+  function textoTotalCant(t) {
+    const partes = [];
+    if (t.kg > 0 || t.unid === 0) partes.push(`${fmtMoney(t.kg)} kg`);
+    if (t.unid > 0) partes.push(`${fmtMoney(t.unid)} unid`);
+    return partes.join(' + ');
+  }
+
   function vista(clave, calc) {
+    if (clave === 'ing-total-cant') return textoTotalCant(calc.totalIng);
+    if (clave === 'ing-total-imp') return money(calc.totalIng.importe);
     if (clave === 'resumen') return htmlResumen(calc);
     if (clave === 'desglose') return htmlDesglose(calc);
     const [tipo, campo, i] = clave.split('-');
@@ -105,5 +120,5 @@
     return calc;
   }
 
-  P.costeo = { calcular, pintar, costosDeReceta, num, FUENTE };
+  P.costeo = { calcular, totalesIng, textoTotalCant, pintar, costosDeReceta, num, FUENTE };
 })();

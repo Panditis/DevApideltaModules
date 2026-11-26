@@ -782,3 +782,18 @@ test('variantes: la vista tiene botón con aria-expanded/aria-controls, contador
   assert.match(ctl, /abiertos: est\.abiertos\.filter/, 'el estado sobrevive a las recargas');
   assert.match(ctl, /onCreada: texto => \{ setEst\(\{ abiertos/, 'agregar variante deja el minorista expandido');
 });
+
+test('total de ingredientes: kg y unid separados, importe y tfoot solo con filas', () => {
+  const P = cargar();
+  const b = P.editor.aBorrador(RECETA);
+  const costos = P.costeo.costosDeReceta(RECETA);
+  const ings = [{ plu: '100', cantidad: '2', unidad: 'kg' }, { plu: '100', cantidad: '3,5', unidad: 'kg' }];
+  const solo = P.costeo.calcular({ ...b, ingredientes: ings }, costos).totalIng;
+  assert.deepStrictEqual(plano(solo), { kg: 5.5, unid: 0, importe: 55 });
+  assert.strictEqual(P.costeo.textoTotalCant(solo), '5.5 kg');
+  const mezcla = P.costeo.calcular({ ...b, ingredientes: [...ings, { plu: '100', cantidad: '4', unidad: 'unid' }] }, costos).totalIng;
+  assert.strictEqual(P.costeo.textoTotalCant(mezcla), '5.5 kg + 4 unid');
+  const est = { borrador: b, costos, tab: 'receta', mensaje: null, guardando: false };
+  assert.strictEqual((P.editor.html(est).match(/<tfoot>/g) || []).length, 1); // insumos sin total
+  assert.ok(!P.editor.html({ ...est, borrador: { ...b, ingredientes: [] } }).includes('<tfoot>'));
+});
