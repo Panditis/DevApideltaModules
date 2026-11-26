@@ -3,6 +3,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const sql = require('mssql/msnodesqlv8');
+const { esSucursalReal } = require('../lib/sucursales_no_reales');
 
 // ── Rutas de Stock (Siga) ──────────────────────────────────────────────────────
 // Consultas de stock (terminados/granel/plus), catálogo de sucursales activas,
@@ -62,8 +63,11 @@ router.get('/api/stock/terminados', apiRoute(async () => { const c = JSON.parse(
 router.get('/api/stock/granel',     apiRoute(async () => { const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config.json'), 'utf8')); return query(sqlStockGranel(c.rubrosGranel.join(','))); }));
 router.get('/api/stock/plus',       apiRoute(async req => { const ids = String(req.query.ids||'').split(',').map(s=>s.trim()).filter(Boolean); if (!ids.length) return []; return query(sqlStockPorPlu(ids)); }));
 
-router.get('/api/sucursales', apiRoute(async () =>
-  (await sucursalesSiga()).filter(s => s.activa).map(sucursalPublica)));
+// ?soloReales=1 saca además las ficticias (6/8/11), que SIGA marca activas.
+router.get('/api/sucursales', apiRoute(async req =>
+  (await sucursalesSiga())
+    .filter(s => s.activa && (req.query.soloReales !== '1' || esSucursalReal(s.id)))
+    .map(sucursalPublica)));
 
 // Diagnóstico de solo lectura: qué tipos de movimiento usa SiGA y con qué frecuencia.
 // Sirve para elegir el IdTipoMovimiento correcto antes de habilitarlo para escritura
