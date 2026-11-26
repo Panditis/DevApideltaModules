@@ -187,7 +187,7 @@ function mensajeLista(html) { $('lista').innerHTML = `<tr><td colspan="6" class=
 
 async function cargarSucursales() {
   let sucursales;
-  try { sucursales = await pedirJSON('/api/sucursales?soloReales=1'); }
+  try { sucursales = await pedirJSON('/api/sucursales'); }
   catch (e) { mensajeLista(`No pude leer las sucursales: ${esc(e.message)}`); return; }
   if (!Array.isArray(sucursales) || !sucursales.length) { mensajeLista('No hay sucursales activas.'); return; }
   $('sucursal').innerHTML = sucursales.map(s => `<option value="${esc(s.id)}">${esc(s.nombre)}</option>`).join('');

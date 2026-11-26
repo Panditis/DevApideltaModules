@@ -15,6 +15,7 @@ const session  = require('express-session');
 const multer   = require('multer');
 const XLSX     = require('xlsx');
 const auth     = require('./lib/auth');
+const { esSucursalReal } = require('./lib/sucursales_no_reales');
 const compras = require('./lib/compras');
 const preciosProv = require('./lib/precios_proveedores');
 const preciosFacturador = require('./lib/precios_facturador');
@@ -1372,7 +1373,8 @@ async function sucursalesSiga() {
     FROM Sucursales ORDER BY SoyLaCentral DESC, IdSucursal`);
   return rows.map(s => ({
     id: Number(s.IdSucursal), nombre: s.Nombre, central: !!s.SoyLaCentral,
-    activa: s.Activa == null ? true : !!s.Activa
+    // Las ficticias (6/8/11) SIGA las marca activas: acá se apagan para todos los selectores.
+    activa: (s.Activa == null ? true : !!s.Activa) && esSucursalReal(s.IdSucursal)
   }));
 }
 
