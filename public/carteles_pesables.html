@@ -84,16 +84,20 @@ body.modo-ticket .hoja { grid-template-columns: max-content; }
   <div class="grid grid-cols-[3fr_2fr] gap-4 mb-4 no-print">
     <!-- Productos de la sucursal -->
     <section class="bg-card rounded-xl border border-borde shadow-fluent p-4">
-      <div class="flex gap-2 items-center mb-3">
-        <div id="switchTipo" class="inline-flex rounded-lg border border-borde overflow-hidden text-sm" role="group" aria-label="Tipo de cartel">
-          <button data-tipo="pesables" class="px-3 py-2">Pesables</button>
-          <button data-tipo="almacen" class="px-3 py-2 border-l border-borde">Almacén</button>
+      <div class="flex flex-wrap gap-x-3 gap-y-2 items-center mb-3">
+        <div id="switchTipo" class="inline-flex shrink-0 rounded-lg border border-borde overflow-hidden text-sm" role="group" aria-label="Tipo de cartel">
+          <button data-tipo="pesables" class="px-3 py-2 whitespace-nowrap">Pesables</button>
+          <button data-tipo="almacen" class="px-3 py-2 whitespace-nowrap border-l border-borde">Almacén</button>
         </div>
-        <label class="text-sm text-gris" for="sucursal">Sucursal</label>
-        <select id="sucursal" class="px-3 py-2 rounded-lg border border-borde bg-white"></select>
-        <label class="text-sm text-gris flex items-center gap-1 whitespace-nowrap"><input type="checkbox" id="soloStock"> Solo con stock</label>
-        <input id="buscar" placeholder="Buscar por nombre o PLU… (Enter agrega el primero)" class="px-3 py-2 rounded-lg border border-borde flex-1" autocomplete="off">
-        <button id="btnTodos" class="px-3 py-2 rounded-lg border border-borde text-sm hover:bg-bg">Agregar todos los filtrados</button>
+        <div class="flex items-center gap-2 min-w-0">
+          <label class="text-sm text-gris" for="sucursal">Sucursal</label>
+          <select id="sucursal" class="px-3 py-2 rounded-lg border border-borde bg-white min-w-0"></select>
+        </div>
+        <label class="shrink-0 inline-flex items-center gap-2 text-sm text-gris whitespace-nowrap cursor-pointer select-none"><input type="checkbox" id="soloStock" class="w-4 h-4 accent-verde"> Solo con stock</label>
+        <div class="flex gap-2 items-center basis-full">
+          <input id="buscar" placeholder="Buscar por nombre o PLU… (Enter agrega el primero)" aria-label="Buscar por nombre o PLU" class="px-3 py-2 rounded-lg border border-borde flex-1 min-w-0" autocomplete="off">
+          <button id="btnTodos" class="shrink-0 px-3 py-2 rounded-lg border border-borde text-sm whitespace-nowrap hover:bg-bg">Agregar todos los filtrados</button>
+        </div>
       </div>
       <div class="text-xs text-gris mb-2" id="conteo"></div>
       <div class="lista-scroll rounded-lg border border-borde">
