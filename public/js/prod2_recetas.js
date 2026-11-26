@@ -64,7 +64,7 @@
   // Repinta solo costos y el chip de cambios: no toca los inputs (no pierde el foco al tipear).
   function refrescarCalculos() {
     const raiz = el('p2Detalle');
-    costeo.pintar(raiz, est.borrador, est.costos);
+    costeo.pintar(raiz, est.borrador, est.costos, est.recetas);
     const chip = el('p2-sucio');
     if (chip) chip.classList.toggle('hidden', !sucio());
   }
@@ -76,7 +76,11 @@
     setEst({ borrador: fn(est.borrador) });
     pintarEditor();
     if (foco) enfocar(foco);
-    else if (lista) enfocar(`[data-fila="${lista === 'ingredientes' ? 'ing' : 'ins'}"][data-i="${est.borrador[lista].length - 1}"][data-k="plu"]`);
+    else if (lista) {
+      const filas = est.borrador[lista];
+      const k = costeo.esSub(filas[filas.length - 1]) ? 'recetaId' : 'plu';
+      enfocar(`[data-fila="${lista === 'ingredientes' ? 'ing' : 'ins'}"][data-i="${filas.length - 1}"][data-k="${k}"]`);
+    }
   }
   function cambiarPestana(tab) { setEst({ tab }); pintarEditor(); enfocar(`#p2-tab-${tab}`); }
 
@@ -170,9 +174,13 @@
   // ── importar de SIGA ───────────────────────────────────────────────────────────────────────────
   function volcarCopia({ pluOrigen, copia, nombres = {} }) {
     const importacion = { pluOrigen, fecha: new Date().toISOString(), copia };
-    const b = editor.aBorrador({ ...est.borrador, ingredientes: copia, importacion });
+    const subs = est.borrador.ingredientes.filter(costeo.esSub); // las subrecetas se conservan
+    const b = editor.aBorrador({ ...est.borrador, ingredientes: [...copia, ...subs], importacion });
     // Producto del editor sin esperar al guardado: mismo mapa plu → { costoUnit, fuente, nombre } que arma costosDeReceta.
-    const costos = new Map(copia.map(i => [String(i.plu), { costoUnit: null, fuente: null, nombre: nombres[i.plu] || null }]));
+    const costos = new Map([
+      ...copia.map(i => [String(i.plu), { costoUnit: null, fuente: null, nombre: nombres[i.plu] || null }]),
+      ...[...est.costos].filter(([k]) => k.startsWith('receta:')),
+    ]);
     setEst({ borrador: b, costos, mensaje: { tipo: 'info', texto: `Se copiaron ${copia.length} ingredientes de SIGA (PLU ${pluOrigen}). Completá nombre y rinde y guardá la receta.` } });
     pintarEditor();
   }

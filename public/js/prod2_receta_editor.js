@@ -11,6 +11,7 @@
   const FILA_NUEVA = {
     ingredientes: () => ({ plu: '', cantidad: '', unidad: 'kg' }),
     insumos: () => ({ plu: '', cantidad: '1', rol: 'envase' }),
+    receta: () => ({ recetaId: '', cantidad: '', unidad: 'kg' }), // subreceta como ingrediente (kg)
   };
   const LISTA_DE = { ing: 'ingredientes', ins: 'insumos' };
 
@@ -24,7 +25,9 @@
       nombre: s(r.nombre),
       rindeKg: s(r.rindeKg),
       mermaPct: s(r.mermaPct ?? 0),
-      ingredientes: (r.ingredientes || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), unidad: i.unidad || 'kg' })),
+      ingredientes: (r.ingredientes || []).map(i => (C.esSub(i)
+        ? { recetaId: s(i.recetaId), cantidad: s(i.cantidad), unidad: 'kg' }
+        : { plu: s(i.plu), cantidad: s(i.cantidad), unidad: i.unidad || 'kg' })),
       insumos: (r.insumos || []).map(i => ({ plu: s(i.plu), cantidad: s(i.cantidad), rol: i.rol || 'envase' })),
       costosIndirectos: U.conceptos.aLista(r.costosIndirectos),
       ...U.tiempos.aBorrador(r),
@@ -38,7 +41,9 @@
       nombre: b.nombre.trim(),
       rindeKg: C.num(b.rindeKg),
       mermaPct: C.num(b.mermaPct) ?? 0,
-      ingredientes: b.ingredientes.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), unidad: i.unidad })),
+      ingredientes: b.ingredientes.map(i => (C.esSub(i)
+        ? { recetaId: i.recetaId.trim(), cantidad: C.num(i.cantidad) }
+        : { plu: i.plu.trim(), cantidad: C.num(i.cantidad), unidad: i.unidad })),
       insumos: b.insumos.map(i => ({ plu: i.plu.trim(), cantidad: C.num(i.cantidad), rol: i.rol })),
       costosIndirectos: U.conceptos.aPayload(b.costosIndirectos),
       ...U.tiempos.aPayload(b),
@@ -57,7 +62,7 @@
     return { ...b, [lista]: b[lista].map((f, i) => (i === Number(d.i) ? { ...f, [d.k]: el.value } : f)) };
   }
 
-  const agregarFila = (b, lista) => ({ ...b, [lista]: [...b[lista], FILA_NUEVA[lista]()] });
+  const agregarFila = (b, lista, fila = lista) => ({ ...b, [lista]: [...b[lista], FILA_NUEVA[fila]()] });
   const quitarFila = (b, lista, i) => ({ ...b, [lista]: b[lista].filter((_, n) => n !== i) });
 
   // ── HTML ───────────────────────────────────────────────────────────────────────────────────────
@@ -70,7 +75,32 @@
     return lista.map(o => `<option value="${o}"${o === actual ? ' selected' : ''}>${o}</option>`).join('');
   }
 
-  function filaHtml(tipo, f, i) {
+  // Select de subreceta: recetas del listado sin la actual, sin las ya elegidas en otras filas, por nombre.
+  function selectReceta(f, i, b, recetas) {
+    const otras = new Set(b.ingredientes.filter((x, n) => n !== i && C.esSub(x)).map(x => x.recetaId));
+    const lista = recetas.filter(r => r.id !== b.id && (r.id === f.recetaId || !otras.has(r.id)))
+      .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+    const huerfana = f.recetaId && !lista.some(r => r.id === f.recetaId) ? [{ id: f.recetaId, nombre: `Receta ${f.recetaId}` }] : [];
+    const ops = [{ id: '', nombre: 'Elegí una receta' }, ...huerfana, ...lista]
+      .map(r => `<option value="${esc(r.id)}"${r.id === f.recetaId ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
+    return `<select class="${U.INPUT} w-full" data-fila="ing" data-i="${i}" data-k="recetaId" aria-label="Receta del ingrediente ${i + 1}">${ops}</select>`;
+  }
+
+  function filaSubHtml(f, i, b, recetas) {
+    const td = (html, cls = '') => `<td class="${U.TD} ${cls}">${html}</td>`;
+    return `<tr>
+      <td class="${U.TD}" colspan="2"><div class="flex items-center gap-2"><span class="${U.CHIP} bg-verde/10 text-verde shrink-0">Receta</span>${selectReceta(f, i, b, recetas)}</div></td>
+      ${td(celdaIn('ing', i, 'cantidad', f.cantidad, `Cantidad (kg) del ingrediente ${i + 1}`, 'type="number" min="0" step="any"'), 'w-28')}
+      ${td('kg', 'w-28')}
+      ${td(`<span data-calc="ing-cu-${i}"></span>`, 'text-right tabular-nums whitespace-nowrap')}
+      ${td(`<span data-calc="ing-imp-${i}"></span>`, 'text-right tabular-nums whitespace-nowrap')}
+      ${td(`<span data-calc="ing-fu-${i}"></span>`)}
+      ${td(`<button type="button" class="${U.BTN_QUITAR}" data-accion="quitar" data-lista="ingredientes" data-i="${i}" aria-label="Quitar ingrediente ${i + 1}">✕</button>`, 'w-10 text-right')}
+    </tr>`;
+  }
+
+  function filaHtml(tipo, f, i, b, recetas) {
+    if (C.esSub(f)) return filaSubHtml(f, i, b, recetas);
     const ing = tipo === 'ing';
     const n = i + 1;
     const lbl = ing ? `ingrediente ${n}` : `insumo ${n}`;
@@ -88,10 +118,10 @@
     </tr>`;
   }
 
-  function tablaFilas({ tipo, titulo, vacio, cabRol, filas }) {
+  function tablaFilas({ tipo, titulo, vacio, cabRol, filas, b, recetas }) {
     const cols = [['PLU'], ['Producto'], ['Cantidad'], [cabRol], ['Costo unit.', true], ['Importe', true], ['Fuente'], ['']].filter(Boolean);
     const cab = cols.map(([h, der]) => `<th scope="col" class="${U.TH}${der ? ' text-right' : ''}">${h || '<span class="sr-only">Acciones</span>'}</th>`).join('');
-    const cuerpo = filas.length ? filas.map((f, i) => filaHtml(tipo, f, i)).join('')
+    const cuerpo = filas.length ? filas.map((f, i) => filaHtml(tipo, f, i, b, recetas)).join('')
       : `<tr><td colspan="8" class="px-2 py-4 text-sm text-gris">${vacio}</td></tr>`;
     const total = tipo === 'ing' && filas.length ? `<tfoot><tr>
       <th scope="row" colspan="2" class="${U.TD} text-left font-bold text-ink">Total</th>
@@ -102,13 +132,13 @@
     return `<table class="w-full text-sm"><caption class="sr-only">${titulo}</caption><thead><tr>${cab}</tr></thead><tbody>${cuerpo}</tbody>${total}</table>`;
   }
 
-  function htmlReceta(b) {
+  function htmlReceta(b, { recetas = [] } = {}) {
     const ingredientes = tablaFilas({
-      tipo: 'ing', titulo: 'Ingredientes de la receta', cabRol: 'Unidad', filas: b.ingredientes,
+      tipo: 'ing', titulo: 'Ingredientes de la receta', cabRol: 'Unidad', filas: b.ingredientes, b, recetas,
       vacio: 'Sin ingredientes: agregá al menos uno o importá la fórmula desde SIGA.',
     });
     const insumos = tablaFilas({
-      tipo: 'ins', titulo: 'Insumos propios de la receta', cabRol: 'Rol', filas: b.insumos,
+      tipo: 'ins', titulo: 'Insumos propios de la receta', cabRol: 'Rol', filas: b.insumos, b, recetas,
       vacio: 'Sin insumos. Envases, tapas, bolsas y etiquetas se cargan a mano acá.',
     });
     const seccion = (id, titulo, tabla, accion) => `<section aria-labelledby="${id}" class="mt-5">
@@ -119,7 +149,7 @@
       ${campo('p2-rinde', 'Rinde (kg por lote)', b.rindeKg, 'data-campo="rindeKg" type="number" min="0" step="any"')}
       ${campo('p2-merma', 'Merma (%)', b.mermaPct, 'data-campo="mermaPct" type="number" min="0" max="99.99" step="any"')}
     </div>
-    ${seccion('p2-t-ing', 'Ingredientes', ingredientes, `${btn('Importar fórmula de SIGA', 'importar')}${btn('Agregar ingrediente', 'agregar', 'ingredientes')}`)}
+    ${seccion('p2-t-ing', 'Ingredientes', ingredientes, `${btn('Importar fórmula de SIGA', 'importar')}${btn('Agregar ingrediente', 'agregar', 'ingredientes')}${btn('Agregar receta', 'agregar-receta', 'ingredientes')}`)}
     ${seccion('p2-t-ins', 'Insumos de la receta', insumos, btn('Agregar insumo', 'agregar', 'insumos'))}`;
   }
 
@@ -128,7 +158,7 @@
       ${U.conceptos.html(b, { campo: 'costosIndirectos', id: 'p2-ci-t', titulo: 'Costos indirectos ($/kg)', ayuda: 'En $ por kg producido; se suman al costo de ingredientes e insumos.' })}
       <h3 class="font-disp text-sm font-bold text-ink mt-5 mb-2">Desglose</h3>
       <div data-calc="desglose"></div>
-      <p class="text-xs text-gris mt-2">Con PLU nuevos, el costo se valúa al guardar.</p>`;
+      <p class="text-xs text-gris mt-2">Con PLU o recetas nuevos, el costo se valúa al guardar.</p>`;
   }
 
   // Los códigos los pinta y maneja prod2_codigos.js dentro de #p2Codigos (ver P.codigos.montar en prod2_recetas.js).
@@ -165,12 +195,16 @@
   function html(e) {
     const msg = e.mensaje ? `<div class="mt-3">${U.aviso(e.mensaje.tipo, e.mensaje.texto)}</div>` : '';
     return `${htmlCabecera(e)}${msg}${htmlTabs(e.tab)}
-      <div id="p2-panel-edit" role="tabpanel" aria-labelledby="p2-tab-${e.tab}" class="pt-4">${HTML_PESTANA[e.tab](e.borrador)}</div>`;
+      <div id="p2-panel-edit" role="tabpanel" aria-labelledby="p2-tab-${e.tab}" class="pt-4">${HTML_PESTANA[e.tab](e.borrador, e)}</div>`;
   }
 
   // ── eventos (delegados en el contenedor; acc = acciones del controlador) ───────────────────────
   function enlazar(root, acc) {
     root.addEventListener('input', ev => {
+      const t = ev.target;
+      if (t.matches('[data-k="recetaId"]')) { // al elegir receta se repinta: las otras filas ya no la ofrecen
+        return acc.estructura(b => aplicarCambio(b, t), null, `[data-fila="ing"][data-i="${t.dataset.i}"][data-k="recetaId"]`);
+      }
       if (ev.target.matches('[data-campo],[data-fila]')) acc.editar(b => aplicarCambio(b, ev.target));
     });
     const accCc = { editar: acc.editar, estructura: (fn, foco) => acc.estructura(fn, null, foco) };
@@ -183,6 +217,7 @@
       const lista = el.dataset.lista;
       const hacer = {
         agregar: () => acc.estructura(b => agregarFila(b, lista), lista),
+        'agregar-receta': () => acc.estructura(b => agregarFila(b, lista, 'receta'), lista),
         quitar: () => acc.estructura(b => quitarFila(b, lista, Number(el.dataset.i))),
         guardar: acc.guardar, eliminar: acc.eliminar, descartar: acc.descartar, importar: () => acc.importar(el),
       }[el.dataset.accion];

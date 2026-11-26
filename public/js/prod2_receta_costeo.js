@@ -13,6 +13,9 @@
     return s !== '' && Number.isFinite(n) ? n : null;
   };
   const r2 = n => Math.round(n * 100) / 100;
+  // Fila de subreceta: { recetaId, cantidad, unidad:'kg' } (sin plu). Su costo viene de la línea rol:'receta' del GET.
+  const esSub = i => i != null && 'recetaId' in i;
+  const claveSub = id => `receta:${id}`;
   const money = n => (n == null ? '—' : `$ ${fmtMoney(n)}`);
 
   // GET /recetas/:id → Map plu → { costoUnit, fuente, nombre } (nombre: nombres[plu] o fuentes[plu].nombre; null → "—").
@@ -21,18 +24,20 @@
     const fuentes = (receta && receta.fuentes) || {};
     const nombres = (receta && receta.nombres) || {}; // plu → nombre|null (null también si SIGA no respondió)
     return new Map(lineas.map(l => {
+      if (l.rol === 'receta') return [claveSub(l.recetaId), { costoUnit: l.costoUnit, fuente: null, nombre: l.nombre || null }];
       const f = fuentes[l.plu] || {};
       return [String(l.plu), { costoUnit: l.costoUnit, fuente: f.fuente || null, nombre: nombres[l.plu] || f.nombre || null }];
     }));
   }
 
   function linea(item, costos, tipo) {
-    const plu = String(item.plu ?? '').trim();
-    const c = costos.get(plu);
+    const sub = esSub(item);
+    const plu = sub ? '' : String(item.plu ?? '').trim();
+    const c = costos.get(sub ? claveSub(item.recetaId) : plu);
     const cant = num(item.cantidad);
     const costoUnit = c && c.costoUnit != null ? c.costoUnit : null;
     return {
-      tipo, plu, conocido: Boolean(c), costoUnit, fuente: c ? c.fuente : null, nombre: c ? c.nombre : null,
+      tipo, plu, sub, recetaId: sub ? String(item.recetaId) : null, conocido: Boolean(c), costoUnit, fuente: c ? c.fuente : null, nombre: c ? c.nombre : null,
       importe: costoUnit == null || cant == null ? null : r2(cant * costoUnit),
     };
   }
@@ -43,21 +48,24 @@
     return { kg: sum('kg'), unid: sum('unid'), importe: lineas.some(l => l.importe == null) ? null : r2(lineas.reduce((s, l) => s + l.importe, 0)) };
   }
 
-  function calcular(b, costos) {
+  function calcular(b, costos, recetas = []) {
     const ing = b.ingredientes.map(i => linea(i, costos, 'ing'));
     const ins = b.insumos.map(i => linea(i, costos, 'ins'));
     const todas = [...ing, ...ins];
-    const faltantes = todas.filter(l => l.importe == null).map(l => l.plu || 'sin PLU');
+    const sinImporte = todas.filter(l => l.importe == null);
+    const faltantes = sinImporte.filter(l => !l.sub).map(l => l.plu || 'sin PLU');
+    const nomReceta = l => l.nombre || (recetas.find(r => r.id === l.recetaId) || {}).nombre || 'sin elegir';
+    const faltantesReceta = sinImporte.filter(l => l.sub).map(nomReceta);
     const subtotalLote = r2(todas.reduce((s, l) => s + (l.importe || 0), 0));
     const rinde = num(b.rindeKg);
     const kgNetos = rinde == null ? 0 : rinde * (1 - (num(b.mermaPct) || 0) / 100);
-    const materiaKg = faltantes.length || !(kgNetos > 0) ? null : subtotalLote / kgNetos;
+    const materiaKg = sinImporte.length || !(kgNetos > 0) ? null : subtotalLote / kgNetos;
     const indirectosKg = P.ui.conceptos.subtotal(b.costosIndirectos);
     const tiempos = P.ui.tiempos.calcular(b, kgNetos); // MO y máquinas (horas por lote ÷ kg netos)
     const sinCosto = materiaKg == null || tiempos.sinCatalogo;
     return {
       ing, ins, totalIng: totalesIng(b.ingredientes, ing), subtotalLote, kgNetos, indirectosKg, tiempos,
-      materiaKg: materiaKg == null ? null : r2(materiaKg), faltantes,
+      materiaKg: materiaKg == null ? null : r2(materiaKg), faltantes, faltantesReceta,
       costoKg: sinCosto ? null : r2(subtotalLote / kgNetos + tiempos.crudoKg + indirectosKg), // un solo redondeo, como el back
     };
   }
@@ -65,7 +73,7 @@
   // ── vistas (HTML de las celdas que se repintan al tipear) ──────────────────────────────────────
   function chipFuente(l) {
     if (!l.conocido) return '<span class="text-xs text-gris">Se valúa al guardar</span>';
-    const fuente = l.fuente ? `<span class="${CHIP} bg-verde/10 text-verde">${esc(FUENTE[l.fuente] || l.fuente)}</span>` : '';
+    const fuente = l.sub ? `<span class="${CHIP} bg-verde/10 text-verde">Receta</span>` : l.fuente ? `<span class="${CHIP} bg-verde/10 text-verde">${esc(FUENTE[l.fuente] || l.fuente)}</span>` : '';
     const falta = l.costoUnit == null ? `<span class="${CHIP} bg-crit/10 text-crit">Sin costo</span>` : '';
     return `${fuente} ${falta}`.trim();
   }
@@ -78,8 +86,9 @@
   };
 
   function htmlResumen(calc) {
-    const falta = calc.faltantes.length
-      ? `<span class="block text-xs text-crit max-w-[16rem]">Falta costo de: ${esc(calc.faltantes.join(', '))}</span>` : '';
+    const aviso = t => `<span class="block text-xs text-crit max-w-[16rem]">${esc(t)}</span>`;
+    const falta = (calc.faltantes.length ? aviso(`Falta costo de: ${calc.faltantes.join(', ')}`) : '')
+      + calc.faltantesReceta.map(n => aviso(`La receta ${n} no tiene costo`)).join('');
     return P.ui.htmlResumen(calc.costoKg, falta);
   }
 
@@ -113,12 +122,12 @@
   }
 
   // Repinta todos los [data-calc] de root con el cálculo actual del borrador.
-  function pintar(root, borrador, costos) {
-    const calc = calcular(borrador, costos);
+  function pintar(root, borrador, costos, recetas) {
+    const calc = calcular(borrador, costos, recetas);
     root.querySelectorAll('[data-calc]').forEach(el => { el.innerHTML = vista(el.dataset.calc, calc); });
     P.ui.conceptos.pintarSub(root, borrador, ['costosIndirectos']);
     return calc;
   }
 
-  P.costeo = { calcular, totalesIng, textoTotalCant, pintar, costosDeReceta, num, FUENTE };
+  P.costeo = { esSub, calcular, totalesIng, textoTotalCant, pintar, costosDeReceta, num, FUENTE };
 })();

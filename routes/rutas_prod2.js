@@ -6,7 +6,7 @@
 const express = require('express');
 const { crearStore, ErrorProd2 } = require('../lib/prod2_store');
 const { validarReceta, validarReglasReceta } = require('../lib/prod2_modelo');
-const { costoReceta, plusDeReceta, armarFuentes, conceptosDe, catalogoEquipos } = require('../lib/prod2_costeo');
+const { costeadorRecetas, esSubreceta, plusDeReceta, armarFuentes, conceptosDe, catalogoEquipos } = require('../lib/prod2_costeo');
 const crearRutasCodigos = require('./rutas_prod2_codigos');
 const crearRutasFamilias = require('./rutas_prod2_familias');
 const crearRutasGeneral = require('./rutas_prod2_general');
@@ -80,7 +80,9 @@ const ingredientesDeFormula = f => (f.componentes || [])
   .filter(c => !c.tipo || c.tipo === 'otro')
   .map(c => ({ plu: String(c.plu), cantidad: Number(c.cantPorUnidad), unidad: 'kg' }));
 
-function diffIngredientes(actuales, nuevos) {
+// Solo filas PLU: las subrecetas no vienen de SIGA (aplicar-importacion las conserva).
+function diffIngredientes(todos, nuevos) {
+  const actuales = todos.filter(i => !esSubreceta(i));
   const antes = new Map(actuales.map(i => [String(i.plu), i]));
   const despues = new Map(nuevos.map(i => [String(i.plu), i]));
   return {
@@ -124,21 +126,27 @@ module.exports = function crearRutasProd2(deps = {}) {
   }
 
   // Formato primero (sin SIGA), después existencia en SIGA y reglas v2. SIGA caído → 503 antes de escribir.
+  // Subrecetas: existencia, autorreferencia y ciclos contra todas las recetas guardadas.
   async function normalizar(entrada) {
-    const previa = validarReceta(entrada);
+    const { recetas } = await store.leer();
+    const previa = validarReceta(entrada, { recetas });
     let existentes;
-    try { existentes = await plusEnSiga([...previa.ingredientes, ...previa.insumos].map(i => i.plu)); }
+    try { existentes = await plusEnSiga([...previa.ingredientes, ...previa.insumos].filter(i => !esSubreceta(i)).map(i => i.plu)); }
     catch (err) { console.error('[prod2] validando PLUs en SIGA:', err.message); throw sigaCaido(); }
-    const receta = validarReceta(entrada, { plusValidos: existentes, maquinas: costeoFraccionado().maquinas });
+    const receta = validarReceta(entrada, { plusValidos: existentes, maquinas: costeoFraccionado().maquinas, recetas });
     validarReglasReceta(receta, plusV2());
     return receta;
   }
 
+  // Costea con las subrecetas en vivo: costosMP pide también los PLU anidados; fuentes/nombres solo los propios.
   async function conCosteo(receta) {
+    const { recetas } = await store.leer();
+    const todas = recetas.map(r => (r.id === receta.id ? receta : r));
     const plus = plusDeReceta(receta);
-    const [costos, nombres] = await Promise.all([costosMP(plus), nombresDe(plus)]);
+    const plusTodos = [...new Set(plusDeReceta(receta, new Map(todas.map(r => [r.id, r]))))];
+    const [costos, nombres] = await Promise.all([costosMP(plusTodos), nombresDe(plus)]);
     const cf = costeoFraccionado();
-    const costeo = costoReceta(receta, p => (costos.get(p) || {}).costo, cf);
+    const costeo = costeadorRecetas(todas, p => (costos.get(p) || {}).costo, cf)(receta.id);
     return { ...receta, costeo, catalogoEquipos: catalogoEquipos(cf), ...armarFuentes(plus, costos, nombres) };
   }
 
@@ -175,6 +183,8 @@ module.exports = function crearRutasProd2(deps = {}) {
     const datos = await store.leer();
     const usan = datos.codigos.filter(c => c.dueno && c.dueno.tipo === 'receta' && c.dueno.id === req.params.id).map(c => c.plu);
     if (usan.length) throw new ErrorProd2(`La usan los códigos ${usan.join(', ')}; sacalos antes de borrarla`, 409);
+    const padres = datos.recetas.filter(r => (r.ingredientes || []).some(i => esSubreceta(i) && i.recetaId === req.params.id)).map(r => `"${r.nombre}"`);
+    if (padres.length) throw new ErrorProd2(`La usan como componente las recetas ${padres.join(', ')}; sacala de ahí antes de borrarla`, 409);
     await store.eliminar('recetas', req.params.id, req.query.actualizado);
     return { ok: true };
   }));
@@ -197,7 +207,8 @@ module.exports = function crearRutasProd2(deps = {}) {
     const actual = await recetaDe(req.params.id);
     const { copia } = await formulaDe(pluOrigen, req);
     const importacion = { pluOrigen, fecha: new Date().toISOString(), copia };
-    const receta = await normalizar({ ...actual, ingredientes: copia, importacion, actualizado: req.body.expectedActualizado });
+    const ingredientes = [...copia, ...actual.ingredientes.filter(esSubreceta)]; // la fórmula SIGA pisa los PLU, no las subrecetas
+    const receta = await normalizar({ ...actual, ingredientes, importacion, actualizado: req.body.expectedActualizado });
     return store.guardar('recetas', receta);
   }));
 

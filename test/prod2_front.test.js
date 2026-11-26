@@ -797,3 +797,57 @@ test('total de ingredientes: kg y unid separados, importe y tfoot solo con filas
   assert.strictEqual((P.editor.html(est).match(/<tfoot>/g) || []).length, 1); // insumos sin total
   assert.ok(!P.editor.html({ ...est, borrador: { ...b, ingredientes: [] } }).includes('<tfoot>'));
 });
+
+// ── subrecetas como ingrediente ──────────────────────────────────────────────────────────────────
+const CON_SUB = {
+  ...RECETA, insumos: [],
+  ingredientes: [{ plu: '100', cantidad: 5, unidad: 'kg' }, { recetaId: 'r2', cantidad: 2, unidad: 'kg' }],
+  costeo: { lineas: [{ plu: '100', costoUnit: 10 }, { rol: 'receta', recetaId: 'r2', nombre: 'Salsa', cantidad: 2, unidad: 'kg', costoUnit: 4, importe: 8 }] },
+};
+
+test('subreceta: borrador desde GET y payload con recetaId (sin plu)', () => {
+  const P = cargar();
+  const b = P.editor.aBorrador(CON_SUB);
+  assert.deepStrictEqual(plano(b.ingredientes[1]), { recetaId: 'r2', cantidad: '2', unidad: 'kg' });
+  const p = P.editor.aPayload(P.editor.agregarFila(b, 'ingredientes', 'receta'));
+  assert.deepStrictEqual(plano(p.ingredientes[1]), { recetaId: 'r2', cantidad: 2 });
+  assert.deepStrictEqual(plano(p.ingredientes[2]), { recetaId: '', cantidad: null });
+  assert.strictEqual(p.ingredientes[0].plu, '100');
+});
+
+test('subreceta: total en kg, costo en vivo con línea de costeo y "se valúa al guardar" sin ella', () => {
+  const P = cargar();
+  const b = P.editor.aBorrador(CON_SUB);
+  const costos = P.costeo.costosDeReceta(CON_SUB);
+  const c = P.costeo.calcular(b, costos);
+  assert.strictEqual(c.totalIng.kg, 7);
+  assert.strictEqual(c.ing[1].costoUnit, 4);
+  assert.strictEqual(c.ing[1].importe, 8);
+  assert.strictEqual(c.costoKg, 5.8); // (50 + 8) ÷ 10
+  const cant = P.costeo.calcular({ ...b, ingredientes: [b.ingredientes[0], { ...b.ingredientes[1], cantidad: '3' }] }, costos);
+  assert.strictEqual(cant.ing[1].importe, 12);
+  const otra = P.costeo.calcular({ ...b, ingredientes: [b.ingredientes[0], { recetaId: 'r9', cantidad: '1', unidad: 'kg' }] }, costos, [{ id: 'r9', nombre: 'Nueva' }]);
+  assert.strictEqual(otra.ing[1].conocido, false);
+  assert.strictEqual(otra.costoKg, null);
+  assert.deepStrictEqual([...otra.faltantesReceta], ['Nueva']);
+  assert.match(P.costeo.pintar.toString(), /recetas/);
+  const sinCosto = P.costeo.costosDeReceta({ ...CON_SUB, costeo: { lineas: [{ rol: 'receta', recetaId: 'r2', nombre: 'Salsa', costoUnit: null, importe: null }] } });
+  assert.strictEqual(P.costeo.calcular(b, sinCosto).ing[1].costoUnit, null);
+  assert.deepStrictEqual([...P.costeo.calcular(b, sinCosto).faltantesReceta], ['Salsa']);
+});
+
+test('paridad front/back con subreceta: costoKg del editor = el del back usando las líneas del GET', () => {
+  const back = require('../lib/prod2_costeo');
+  const P = cargar();
+  const COSTO = { 100: 12.34, 200: 3.21 };
+  const sub = { id: 's1', nombre: 'Salsa', rindeKg: 3, mermaPct: 7, ingredientes: [{ plu: '200', cantidad: 2.3, unidad: 'kg' }], insumos: [], costosIndirectos: [{ concepto: 'Luz', importe: 0.33 }] };
+  const madre = { id: 'm1', nombre: 'Madre', rindeKg: 7, mermaPct: 13, insumos: [], costosIndirectos: [{ concepto: 'Gas', importe: 1.11 }],
+    ingredientes: [{ plu: '100', cantidad: 3.3, unidad: 'kg' }, { recetaId: 's1', cantidad: 1.7, unidad: 'kg' }] };
+  const costeo = back.costeadorRecetas([sub, madre], p => COSTO[p], {})('m1');
+  const fuentes = { 100: { costo: COSTO[100], fuente: 'reventa' } };
+  const costos = P.costeo.costosDeReceta({ ...madre, costeo, fuentes });
+  const c = P.costeo.calcular(P.editor.aBorrador(madre), costos, [sub]);
+  assert.ok(costeo.costoKg > 0);
+  assert.strictEqual(c.costoKg, costeo.costoKg);
+  assert.strictEqual(c.subtotalLote, costeo.subtotalLote);
+});
