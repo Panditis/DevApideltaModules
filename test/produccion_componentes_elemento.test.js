@@ -168,3 +168,21 @@ test('un elemento sin fórmula cargada no rompe el recálculo', () => {
   api._pfRecalcGraneles(0);
   assert.deepStrictEqual(el.querySelectorAll('.pf-grn-cant').map(i => i.value), ['0', '0']);
 });
+
+// ── _pfFetchFormula: una fórmula ilegible no puede pasar por vacía (PLU 6051, 25/11) ──
+const _pfFetchFormula = new Function('fetch', `return async ${fuenteDe('_pfFetchFormula')}`);
+const resp = (ok, status, body) => async () => ({ ok, status, json: async () => body });
+
+test('_pfFetchFormula: OK con componentes devuelve el array', async () => {
+  const comps = [{ Componente: 'x' }];
+  assert.deepStrictEqual(await _pfFetchFormula(resp(true, 200, { componentes: comps }))('u'), comps);
+});
+test('_pfFetchFormula: componentes [] con OK es válido (producto sin fórmula)', async () => {
+  assert.deepStrictEqual(await _pfFetchFormula(resp(true, 200, { componentes: [], aviso: 'x' }))('u'), []);
+});
+test('_pfFetchFormula: 500 con error lanza el motivo', async () => {
+  await assert.rejects(_pfFetchFormula(resp(false, 500, { error: 'boom' }))('u'), /boom/);
+});
+test('_pfFetchFormula: red caída lanza', async () => {
+  await assert.rejects(_pfFetchFormula(async () => { throw new Error('red'); })('u'), /red/);
+});

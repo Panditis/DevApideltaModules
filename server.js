@@ -1042,9 +1042,7 @@ app.get('/api/formula', apiRoute(async req => {
            COALESCE(r.NombreRubro,'') AS Rubro,
            pc.Cantidad AS CantPorUnidad,
            CAST(pc.Cantidad * ${cantidad} AS DECIMAL(18,3)) AS CantTotal,
-           COALESCE(p.IdUnidadDeMedida,'') AS Unidad,
-           COALESCE((SELECT SUM(pd2.Stock) FROM dbo.ProductosDepositos pd2 JOIN dbo.SucursalesDepositos sd2 ON sd2.IdDeposito=pd2.IdDeposito AND sd2.IdSucursal=pd2.IdSucursal WHERE pd2.IdProducto=pc.IdProductoComponente AND UPPER(sd2.NombreDeposito) LIKE '%GRANEL%'),0) AS StockGranel,
-           COALESCE((SELECT SUM(pd3.Stock) FROM dbo.ProductosDepositos pd3 WHERE pd3.IdProducto=pc.IdProductoComponente),0) AS StockTotal
+           COALESCE(p.IdUnidadDeMedida,'') AS Unidad
     FROM dbo.ProductosComponentes pc JOIN dbo.Productos p ON p.IdProducto=pc.IdProductoComponente
     LEFT JOIN dbo.Rubros r ON r.IdRubro=p.IdRubro
     WHERE pc.IdProducto='${safeId}' AND ${FORMULA_ACTIVA_SQL} AND ${SIN_FORMULA_GENERICO_SQL}

@@ -2662,6 +2662,28 @@ function _pfRecalcGraneles(eidx) {
   if (h) h.textContent = `Para ${total} u.`;
 }
 
+// Una fórmula que no se pudo leer NO es una fórmula vacía: guardar así deja la carga sin
+// granel, bolsas ni etiqueta (caso PLU 6051, 25/11).
+async function _pfFetchFormula(url) {
+  const res = await fetch(url);
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok || d.error || !Array.isArray(d.componentes))
+    throw new Error(d.error || `HTTP ${res.status}`);
+  return d.componentes;   // [] con respuesta OK = producto sin fórmula, es válido
+}
+let _pfReintentar = null;
+function _pfMostrarErrorFormula(err, reintentar) {
+  _pfReintentar = reintentar;
+  document.getElementById('pfBody').innerHTML = `
+    <div style="background:rgba(164,38,44,.12);border:1.5px solid var(--c-alta);color:var(--c-alta);padding:12px 14px;border-radius:8px;font-size:13px;font-weight:600">
+      No se pudo leer la fórmula de SiGA: ${escEnv(err && err.message || err)}. Sin la fórmula la carga no descuenta granel, bolsas ni etiqueta.
+    </div>
+    <div style="display:flex;gap:10px;margin-top:12px">
+      <button class="btn-primary" onclick="_pfReintentar()">Reintentar</button>
+      <button onclick="closeProdFinalModal()" style="padding:10px 18px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:transparent;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
+    </div>`;
+}
+
 async function openProdFinalModal(id, presIndex = null) {
   const o = ORDERS.find(o => o.id == id);
   if (!o) return;
@@ -2702,18 +2724,17 @@ async function openProdFinalModal(id, presIndex = null) {
 
   // Una fórmula por PLU distinto entre las presentaciones (en paralelo).
   const plusElementos = [...new Set(_pfElementos.map(el => el.plu).filter(Boolean))];
-  const [respData, formulasPorPlu, packagingPorPlu] = await Promise.all([
+  let respData, formulasPorPlu, packagingPorPlu;
+  try { [respData, formulasPorPlu, packagingPorPlu] = await Promise.all([
     fetch(`${SERVER_URL}/api/responsables`).then(r => r.json()).catch(() => []),
     (async () => {
       const out = {};
       if (!plusElementos.length) {   // sin PLU: último recurso, buscar por nombre de producto
-        const d = await fetch(`${SERVER_URL}/api/formula?producto=${encodeURIComponent(o.producto)}&cantidad=1`).then(r => r.json()).catch(() => ({}));
-        out.__nombre__ = d.componentes || [];
+        out.__nombre__ = await _pfFetchFormula(`${SERVER_URL}/api/formula?producto=${encodeURIComponent(o.producto)}&cantidad=1`);
         return out;
       }
       await Promise.all(plusElementos.map(async plu => {
-        const d = await fetch(`${SERVER_URL}/api/formula?codigo=${encodeURIComponent(plu)}&cantidad=1`).then(r => r.json()).catch(() => ({}));
-        out[plu] = d.componentes || [];
+        out[plu] = await _pfFetchFormula(`${SERVER_URL}/api/formula?codigo=${encodeURIComponent(plu)}&cantidad=1`);
       }));
       return out;
     })(),
@@ -2722,7 +2743,7 @@ async function openProdFinalModal(id, presIndex = null) {
     plusElementos.length
       ? fetch(`${SERVER_URL}/api/plan/packaging?plus=${plusElementos.map(encodeURIComponent).join(',')}`).then(r => r.json()).catch(() => ({}))
       : Promise.resolve({})
-  ]);
+  ]); } catch (err) { return _pfMostrarErrorFormula(err, () => openProdFinalModal(id, presIndex)); }
 
   const compsDe = el => formulasPorPlu[el.plu] || formulasPorPlu.__nombre__ || [];
   Object.values(formulasPorPlu).forEach(cs => _pfEnriquecerNombres(cs));
@@ -3191,15 +3212,16 @@ async function openProdFinalModalManual(nombre, codigo, tambor) {
   document.getElementById('prodFinalModal').classList.add('open');
 
   const pluManual = String(codigo || '');
-  const [respData, formulaData, packagingPorPlu] = await Promise.all([
+  let respData, allComps, packagingPorPlu;
+  try { [respData, allComps, packagingPorPlu] = await Promise.all([
     fetch(`${SERVER_URL}/api/responsables`).then(r => r.json()).catch(() => []),
-    fetch(`${SERVER_URL}/api/formula?codigo=${encodeURIComponent(codigo)}&cantidad=1`).then(r => r.json()).catch(() => ({})),
+    _pfFetchFormula(`${SERVER_URL}/api/formula?codigo=${encodeURIComponent(codigo)}&cantidad=1`),
     // Mismo fallback que la carga por orden: sin envase/tapa, se precarga lo que dice
     // la fórmula de SiGA en vez de arrancar en "Granel/ninguno".
     pluManual
       ? fetch(`${SERVER_URL}/api/plan/packaging?plus=${encodeURIComponent(pluManual)}`).then(r => r.json()).catch(() => ({}))
       : Promise.resolve({})
-  ]);
+  ]); } catch (err) { return _pfMostrarErrorFormula(err, () => openProdFinalModalManual(nombre, codigo, tambor)); }
   const sugerido = packagingPorPlu[pluManual];
   if (sugerido) {
     if (sugerido.envase) { _pfElementos[0].envase = sugerido.envase.codigo; if (sugerido.envase.codigo && !ENVASES_MAP[String(sugerido.envase.codigo)]) ENVASES_MAP[String(sugerido.envase.codigo)] = sugerido.envase.nombre || String(sugerido.envase.codigo); }
@@ -3207,7 +3229,6 @@ async function openProdFinalModalManual(nombre, codigo, tambor) {
     _pfBloquearPackSinFormula(_pfElementos[0], sugerido);
   }
 
-  const allComps = formulaData.componentes || [];
   // Excluir envase/tapa/etiqueta: se descuentan aparte (bolsas, precintos, etc. quedan).
   const compsVisibles = allComps.filter(c => !_pfSeDescuentaAparte(c, sugerido));
   _pfEnriquecerNombres(allComps);
