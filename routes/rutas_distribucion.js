@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 const XLSX = require('xlsx');
 const insumos = require('../lib/insumos');
-const { calcularAlmacen, presentacionDistribucion, pisoMinimo } = require('../lib/distribucion');
+const { calcularAlmacen, presentacionDistribucion, pisoMinimo, recompraPlus } = require('../lib/distribucion');
 const { redistribuirProducto } = require('../lib/rotacion_reparto');
 const analisisVentas = require('../lib/analisis_ventas');
 const { calcularPesables, ultimoFraccionadoPorPlu } = require('../lib/pesables');
@@ -149,16 +149,13 @@ async function calcularDistribucionAlmacen() {
   const esNuevoSet = new Set([...primeraCompraMap.entries()]
     .filter(([, fecha]) => new Date(fecha) >= umbralNuevo)
     .map(([plu]) => plu));
-  // Recompra: última COMPRA (sin NC) dentro de recompra.dias en un producto de clase baja (C/F) →
-  // el motor lo empuja con la presencia de recompra.claseObjetivo.
+  // Recompra: última COMPRA (sin NC) dentro de recompra.dias en un producto clase F (recompra.clases)
+  // → el motor lo empuja con la presencia de recompra.claseObjetivo y suma piso de importancia.
   const recompraCfg = distCfg.recompra || {};
-  const recompraClases = new Set(recompraCfg.clases || ['C', 'F']);
-  const umbralRecompra = new Date(Date.now() - (recompraCfg.dias || 20) * 24 * 60 * 60 * 1000);
   const ultimaCompraMap = new Map(primeraCompraRows.filter(r => r.Ultima).map(r => [String(r.IdProducto), r.Ultima]));
-  const recompraSet = new Set([...ultimaCompraMap.entries()]
-    .filter(([plu, fecha]) => new Date(fecha) >= umbralRecompra && recompraClases.has(abcPorPlu[plu]))
-    .map(([plu]) => plu));
+  const recompraSet = recompraPlus(ultimaCompraMap, abcPorPlu, recompraCfg);
   const recompraClase = recompraCfg.claseObjetivo || 'A';
+  const pisoImportanciaRecompra = recompraCfg.pisoImportancia != null ? recompraCfg.pisoImportancia : pisoImportancia;
   const nombreMap = new Map(nombres.map(r => [String(r.IdProducto), r.NombreProducto]));
   const rubroMapA = new Map(nombres.map(r => [String(r.IdProducto), r.NombreRubro || '']));
   const idCentralA = distCfg.idCentral || 1;   // sucursal central (SoyLaCentral=1), configurable
@@ -228,13 +225,16 @@ async function calcularDistribucionAlmacen() {
     const sSuc = { riv: slA.riv||0, urq: slA.urq||0, nacion: slA.nacion||0, chaca: slA.chaca||0,
       pergamino: slA.pergamino||0, sanPedro: slA.sanpedro||0, sucursal9: slA.sucu9||0 };
     const esNuevo = esNuevoSet.has(String(f.plu));
-    const impNorm = esNuevo ? (pisoImportancia + f.impNorm) : f.impNorm;
+    const esRecompra = recompraSet.has(String(f.plu));
+    // Nuevo y recompra no se acumulan: se suma el mayor de los dos pisos.
+    const piso = Math.max(esNuevo ? pisoImportancia : 0, esRecompra ? pisoImportanciaRecompra : 0);
+    const impNorm = piso + f.impNorm;
     const primera = primeraCompraMap.get(String(f.plu));
     const ultima = ultimaCompraMap.get(String(f.plu));
     return { plu: f.plu, nombre: nombreMap.get(String(f.plu)) || '', rubro: rubroMapA.get(String(f.plu)) || '', central: f.central,
       enviar: f.enviar, enviarOverride: f.enviarOverride || {}, enviarTexto: f.enviarTexto, enviarMicro: f.enviarMicro, ideal: f.ideal, factSucs: f.factSucs, pideTotal: f.pideTotal, importancia: f.importancia, impSuc: f.impSuc, impNorm, meses: f.meses, stkSuc, minSuc, sSuc,
       esNuevo, primeraCompra: primera ? new Date(primera).toISOString().slice(0, 10) : null,
-      esRecompra: recompraSet.has(String(f.plu)), ultimaCompra: ultima ? new Date(ultima).toISOString().slice(0, 10) : null,
+      esRecompra, ultimaCompra: ultima ? new Date(ultima).toISOString().slice(0, 10) : null,
       presentacion: presentaciones[String(f.plu)] || null };
   });
 }

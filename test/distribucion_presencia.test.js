@@ -102,7 +102,7 @@ test('sin stock en central no hay empuje ni piso', () => {
   assert.strictEqual(f.sLevels.chaca, 4);
 });
 
-// ── Recompra: C/F con compra reciente se empuja como clase A (config real A:8 B:4 C:3) ──────────
+// ── Recompra: F (o la clase que diga la config) con compra reciente se empuja como clase A (config real A:8 B:4 C:3) ──────────
 const OPTS_RECOMPRA = { ...OPTS_BASE, presenciaPorClase: { A: 8, B: 4, C: 3 } };
 
 test('recompra: un C recomprado se empuja con la presencia de A (min 8 / S 16)', () => {
@@ -131,4 +131,21 @@ test('recompra: un F sin recompra no se empuja', () => {
     LISTAS_VACIAS, new Set(), 1000, { ...OPTS_RECOMPRA, abcPorPlu: { 1770: 'F' }, recompraSet: new Set() });
   assert.strictEqual(f.mins.chaca, 2);
   assert.strictEqual(f.sLevels.chaca, 4);
+});
+
+// ── recompraPlus: qué PLUs entran en recompra (filtro de clase y antigüedad de la ruta) ─────────
+const { recompraPlus } = require('../lib/distribucion');
+const AHORA = Date.parse('2026-11-26T12:00:00Z');
+const HACE = d => new Date(AHORA - d * 24 * 60 * 60 * 1000);
+
+test('recompraPlus: por defecto solo F con compra reciente; C reciente ya no entra', () => {
+  const ultimas = new Map([['1', HACE(5)], ['2', HACE(5)], ['3', HACE(30)], ['4', HACE(5)]]);
+  const set = recompraPlus(ultimas, { 1: 'F', 2: 'C', 3: 'F', 4: 'A' }, {}, AHORA);
+  assert.deepStrictEqual([...set], ['1']);
+});
+
+test('recompraPlus: recompra.clases y recompra.dias de config se respetan', () => {
+  const ultimas = new Map([['1', HACE(25)], ['2', HACE(5)]]);
+  const set = recompraPlus(ultimas, { 1: 'F', 2: 'C' }, { clases: ['C', 'F'], dias: 30 }, AHORA);
+  assert.deepStrictEqual([...set].sort(), ['1', '2']);
 });
