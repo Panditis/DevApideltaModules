@@ -1662,7 +1662,9 @@ const errHTML = (msg) => `<div style="font-size:30px">⚠</div><div>${msg}</div>
   <div style="color:var(--faint);font-size:12px">¿Está Siga accesible?</div>`;
 // Escape de texto proveniente de datos antes de inyectarlo en HTML
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-const nuevoTag = (r) => r.esNuevo ? `<span title="Primera compra: ${r.primeraCompra || '?'}" style="background:rgba(41,128,185,.15);color:#2980b9;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid rgba(41,128,185,.4);font-size:10px;margin-left:5px">NUEVO</span>` : '';
+const reingresoTag = (r) => r.esRecompra ? `<span title="Reingreso — última compra: ${r.ultimaCompra || '?'}" style="background:rgba(22,163,74,.15);color:#16a34a;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid rgba(22,163,74,.4);font-size:10px;margin-left:5px">REINGRESO</span>` : '';
+const nuevoTagBase = (r) => r.esNuevo ? `<span title="Primera compra: ${r.primeraCompra || '?'}" style="background:rgba(41,128,185,.15);color:#2980b9;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid rgba(41,128,185,.4);font-size:10px;margin-left:5px">NUEVO</span>` : '';
+const nuevoTag = (r) => nuevoTagBase(r) + reingresoTag(r);
 // Pesables: el título de la celda de prioridad muestra el aging (último fraccionado =
 // máx(cargas de la app, REC-SUC en Siga)).
 const prioTitle = (r) => `title="Último fraccionado: ${r.ultimoFraccionado ? `${r.ultimoFraccionado} (${r.diasSinFraccionar} días)` : 'sin registro'}"`;
@@ -2350,10 +2352,10 @@ function render() {
   // Importancia reactiva al filtro de sucursal: suma la contribución (impSuc) de las sucursales visibles.
   const impVal = (r) => r.impSuc ? SUC_A.reduce((s, [k]) => s + (sucVis.has(k) ? (r.impSuc[k] || 0) : 0), 0) : (r.importancia || 0);
   const maxImp = Math.max(0.0001, ...datos.map(impVal));
-  // Piso 0.8 para productos "nuevo" (mismo piso que aplica el server en impNorm) — se recalcula acá
+  // Piso 0.8 para productos "nuevo" o de recompra reciente (sin acumular; mismo piso que aplica el server en impNorm) — se recalcula acá
   // porque impVal/maxImp son reactivos al filtro de sucursales visibles, cosa que impNorm no es.
   const PISO_IMPORTANCIA_NUEVO = 0.8;
-  const impNormDisplay = (r) => { const n = impVal(r) / maxImp; return r.esNuevo ? (PISO_IMPORTANCIA_NUEVO + n) : n; };
+  const impNormDisplay = (r) => { const n = impVal(r) / maxImp; return (r.esNuevo || r.esRecompra) ? (PISO_IMPORTANCIA_NUEVO + n) : n; };
   rows.sort((a, b) => {
     const promo = promoPluSet.has(String(b.plu)) - promoPluSet.has(String(a.plu));
     if (promo) return promo;
