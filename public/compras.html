@@ -807,6 +807,7 @@ let comprobantesCargando = false;
 let comprobantesError = null;   // mensaje si falló la búsqueda en SIGA (la card se muestra igual)
 let comprobantesPreview = new Set();   // claves de comprobante con la vista previa de líneas abierta
 let comprobantesDiasAntes = 0;  // 0 = ventana normal; 30 = también busca comprobantes cargados antes del pedido
+let comprobantesHastaHoy = false;  // true = la ventana llega hasta hoy (no sólo retiro + 15 días)
 const charts = {};
 
 function escAttr(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
@@ -2183,6 +2184,7 @@ function seleccionarPedido() {
   comprobantesInfo = null;
   comprobantesPreview = new Set();
   comprobantesDiasAntes = 0;
+  comprobantesHastaHoy = false;
   comprobantesCargando = !!(pedidoSel && pedidoSel.estado === 'PENDIENTE');
   renderSeguimiento();
   if (comprobantesCargando) cargarComprobantes(pedidoSel.numero);
@@ -2211,11 +2213,31 @@ function tagLinea(estado) {
 // Botón para ensanchar (o volver a angostar) la ventana de búsqueda de comprobantes.
 // 30 días alcanza para el caso real: factura cargada en SIGA poco antes de crear el pedido acá.
 function botonVentana() {
-  if (comprobantesDiasAntes > 0) {
-    return `<span class="t-12 t-ter">Ventana ampliada: también busca 30 días antes del pedido</span>
-      <button type="button" class="ant-btn ant-btn-sm" id="btnVentanaNormal">Volver a la ventana normal</button>`;
+  const antes = comprobantesDiasAntes > 0
+    ? `<span class="t-12 t-ter">Ventana ampliada: también busca 30 días antes del pedido</span>
+      <button type="button" class="ant-btn ant-btn-sm" id="btnVentanaNormal">Volver a la ventana normal</button>`
+    : `<button type="button" class="ant-btn ant-btn-sm" id="btnAmpliarVentana">Buscar también comprobantes cargados antes del pedido</button>`;
+  const hoy = comprobantesHastaHoy
+    ? `<span class="t-12 t-ter">Busca hasta hoy</span>
+      <button type="button" class="ant-btn ant-btn-sm" id="btnHastaHoyOff">Volver al plazo normal</button>`
+    : `<button type="button" class="ant-btn ant-btn-sm" id="btnHastaHoy">Traer todos desde el pedido hasta hoy</button>`;
+  return `${antes} ${hoy}`;
+}
+
+// Query de la ventana para /api/compras/control/pedidos/:numero. "Hasta hoy" se
+// arma con diasDespues = días entre la fecha del pedido y hoy (el server suma desde
+// retiro||pedido, así que el techo nunca queda antes de hoy). Nunca menos que el default (15).
+function queryVentanaComprobantes() {
+  const q = new URLSearchParams();
+  if (comprobantesDiasAntes > 0) q.set('diasAntes', comprobantesDiasAntes);
+  if (comprobantesHastaHoy && pedidoSel && pedidoSel.fecha) {
+    const hoy = new Date();
+    const hoyUTC = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    const dias = Math.ceil((hoyUTC - Date.parse(String(pedidoSel.fecha).slice(0, 10) + 'T00:00:00Z')) / 864e5);
+    if (Number.isFinite(dias)) q.set('diasDespues', Math.max(15, dias));
   }
-  return `<button type="button" class="ant-btn ant-btn-sm" id="btnAmpliarVentana">Buscar también comprobantes cargados antes del pedido</button>`;
+  const s = q.toString();
+  return s ? '?' + s : '';
 }
 
 // Sólo aparece con el pedido PENDIENTE. Se muestra siempre, incluso sin candidatos o si
@@ -2622,6 +2644,13 @@ async function quitarLinea(i) {
   renderSeguimiento();
 }
 
+function cambiarHastaHoy(activo) {
+  comprobantesHastaHoy = activo;
+  comprobantesCargando = true;
+  renderSeguimiento();
+  cargarComprobantes(pedidoSel.numero);
+}
+
 function cambiarVentana(dias) {
   comprobantesDiasAntes = dias;
   comprobantesCargando = true;
@@ -2642,6 +2671,8 @@ const ACCIONES_SEG = {
   btnAplicarComprobantes: () => aplicarYVincularComprobantes(),
   btnAmpliarVentana: () => cambiarVentana(30),
   btnVentanaNormal: () => cambiarVentana(0),
+  btnHastaHoy: () => cambiarHastaHoy(true),
+  btnHastaHoyOff: () => cambiarHastaHoy(false),
   btnGuardar: () => enviarSeguimiento(null),
   btnCerrar: () => enviarSeguimiento('CERRADO'),
   btnAnular: anularPedido,
@@ -2799,7 +2830,7 @@ async function cargarComprobantes(numero) {
   renderSeguimiento();
   try {
     const data = await apiFetch('/api/compras/control/pedidos/' + encodeURIComponent(numero)
-      + (comprobantesDiasAntes > 0 ? '?diasAntes=' + comprobantesDiasAntes : ''));
+      + queryVentanaComprobantes());
     // El usuario pudo haber cambiado de pedido mientras esta consulta estaba en
     // vuelo (otro proveedor tarda distinto en SIGA): sin este chequeo, la
     // respuesta vieja pisa el estado del pedido nuevo y el vínculo que se guarde
@@ -2870,7 +2901,7 @@ async function aplicarYVincularComprobantes() {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ claves }),
     });
     const data = await apiFetch('/api/compras/control/pedidos/' + encodeURIComponent(numero)
-      + (comprobantesDiasAntes > 0 ? '?diasAntes=' + comprobantesDiasAntes : ''));
+      + queryVentanaComprobantes());
     // Mismo riesgo que en cargarComprobantes: el usuario pudo cambiar de pedido
     // mientras este PUT+GET estaba en vuelo. Sin este chequeo, la comparación de
     // un pedido termina precargando las líneas de otro en pantalla.
