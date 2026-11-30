@@ -80,5 +80,36 @@
     }
   }
 
-  P.codVariantes = { abrir };
+  /**
+   * Cambia cómo se vende una variante ya creada (PUT del código completo con otra `venta`).
+   * @param {{codigo:object, opener:HTMLElement|null, onGuardado:Function, onConflicto:Function}} o
+   */
+  function editarVenta(o) {
+    const c = o.codigo;
+    const cuerpoHtml = `<form id="p2VentaForm" novalidate>
+      <p class="text-sm mb-1"><b class="tabular-nums">${esc(c.plu)}</b>${c.nombre ? ` · ${esc(c.nombre)}` : ''} · ${esc(c.variante.tipo)} de ${esc(c.variante.deMinorista)}</p>
+      ${P.codForm.ventaHtml(M.ventaDe(c.venta), 'p2VentaEd')}
+      <div id="p2CodError" class="mt-3"></div>
+      <div class="flex justify-end gap-2 mt-4">
+        <button type="button" class="${U.BTN_SEC}" data-cerrar>Cancelar</button>
+        <button type="submit" id="p2VentaGuardar" class="${U.BTN_PRIM}">Guardar</button>
+      </div></form>`;
+    async function enviar() {
+      const venta = P.codForm.leerVenta('p2VentaEd') || M.ventaDe(c.venta);
+      D.error('');
+      D.ocupado('p2VentaGuardar', true, 'Guardando…');
+      try {
+        await P.api.codigos.guardar(c.plu, M.payloadEdicionVariante(c, venta));
+        D.cerrar();
+        o.onGuardado(`Variante ${c.plu} guardada.`);
+      } catch (err) {
+        if (P.api.esConflictoVersion(err)) { D.cerrar(); return o.onConflicto(err); }
+        D.ocupado('p2VentaGuardar', false);
+        D.error(P.api.mensajeCodigo(err));
+      }
+    }
+    D.abrir({ titulo: `Cómo se vende ${c.plu}`, html: cuerpoHtml, foco: 'input[name="p2VentaEd"]:checked', opener: o.opener, alEnviar: enviar });
+  }
+
+  P.codVariantes = { abrir, editarVenta };
 })();

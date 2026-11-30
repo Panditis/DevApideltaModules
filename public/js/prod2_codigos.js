@@ -92,6 +92,7 @@
     const hacer = {
       nuevo: () => P.codForm.abrir({ dueno: dueno(), codigo: null, opener: boton, onGuardado: guardado, onConflicto: alConflicto }),
       editar: () => P.codForm.abrir({ dueno: dueno(), codigo: porPlu(plu), opener: boton, onGuardado: guardado, onConflicto: alConflicto }),
+      venta: () => P.codVariantes.editarVenta({ codigo: porPlu(plu), opener: boton, onGuardado: guardado, onConflicto: alConflicto }),
       variantes: () => P.codVariantes.abrir({ minorista: porPlu(plu), opener: boton, onCreada: texto => { setEst({ abiertos: est.abiertos.includes(plu) ? est.abiertos : [...est.abiertos, plu] }); guardado(texto); } }),
       'ver-variantes': () => repintarEnfocando({ abiertos: M.alternarAbierto(est.abiertos, plu) }, `[data-cod="ver-variantes"][data-plu="${plu}"]`),
       'abrir-todo': () => repintarEnfocando({ abiertos: M.abrirTodos(est.lista) }, '[data-cod="abrir-todo"]'),

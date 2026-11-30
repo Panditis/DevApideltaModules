@@ -58,6 +58,9 @@
   const payloadVariante = ({ plu, tipo, deMinorista, venta }) =>
     ({ plu: String(plu).trim(), tipo: 'mayorista', venta: ventaDe(venta), variante: { deMinorista, tipo } });
 
+  // PUT de una variante ya creada con otra `venta`: el resto del código viaja tal cual (incluye `actualizado` y margen).
+  const payloadEdicionVariante = (c, venta) => aPayload({ ...aBorrador(c), venta });
+
   // Filas planas [{ c, nivel }]: cada minorista/exclusivo seguido de sus variantes (nivel 1). Una variante cuyo
   // minorista no está en la lista queda suelta en nivel 0.
   function agrupar(codigos) {
@@ -103,6 +106,6 @@
 
   P.codModelo = {
     ROLES, TIPOS_VARIANTE, VENTAS, ventaDe, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
-    validarVariante, payloadVariante, agrupar, resumenVariantes, alternarAbierto, abrirTodos, textoVariantes, estaVisible, payloadMasivo, etiquetaTipo, infoInsumos,
+    validarVariante, payloadVariante, payloadEdicionVariante, agrupar, resumenVariantes, alternarAbierto, abrirTodos, textoVariantes, estaVisible, payloadMasivo, etiquetaTipo, infoInsumos,
   };
 })();

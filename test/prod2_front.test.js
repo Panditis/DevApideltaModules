@@ -245,6 +245,9 @@ test('bulto/pack: payload de variante y candidatos con "ya cargado" deshabilitad
   assert.deepStrictEqual(plano(M.payloadVariante({ plu: ' 800 ', tipo: 'bulto', deMinorista: '500' })),
     { plu: '800', tipo: 'mayorista', venta: 'presentacion', variante: { deMinorista: '500', tipo: 'bulto' } });
   assert.strictEqual(M.payloadVariante({ plu: '800', tipo: 'bulto', deMinorista: '500', venta: 'kg' }).venta, 'kg');
+  const previa = { plu: '800', tipo: 'mayorista', dueno: { tipo: 'receta', id: 'r1' }, kgMP: null, insumos: [], margenPct: 12, venta: 'presentacion', actualizado: 'v1', variante: { deMinorista: '500', tipo: 'bulto' } };
+  assert.deepStrictEqual(plano(M.payloadEdicionVariante(previa, 'kg')),
+    { plu: '800', margenPct: 12, venta: 'kg', actualizado: 'v1', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' } });
   const js = leer('public/js/prod2_codigos_variantes.js');
   assert.match(js, /yaCargado/);
   assert.match(js, /Ya cargado/);

@@ -75,7 +75,7 @@
   function acciones(c) {
     const b = (txt, cod, extra = '') => `<button type="button" class="${U.BTN_SEC} !px-2 !py-1 text-xs" data-cod="${cod}" data-plu="${esc(c.plu)}"${extra}>${txt}</button>`;
     const traer = !c.variante && c.tipo === 'minorista' ? b('Traer bulto/pack', 'variantes') : '';
-    const editar = c.variante ? '' : b('Editar', 'editar'); // la variante no tiene nada propio que editar
+    const editar = c.variante ? b('Cambiar venta', 'venta') : b('Editar', 'editar'); // la variante solo cambia cómo se vende
     return `<div class="flex flex-wrap gap-1 justify-end">${traer}${editar}
       <button type="button" class="${U.BTN_QUITAR} !w-auto px-2 text-xs" data-cod="quitar" data-plu="${esc(c.plu)}" aria-label="Quitar código ${esc(c.plu)}">Quitar</button></div>`;
   }
