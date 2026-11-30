@@ -51,24 +51,34 @@
   const avisoFr = a => (a.startsWith('sinCosto:') ? `El insumo ${a.slice(9)} no tiene costo: no suma.` : AVISOS_FR[a] || a);
   const avisosFr = c => ((c.fraccionadoCosto && c.fraccionadoCosto.avisos) || []).map(avisoFr);
 
-  function fraccionado(c) {
+  // Lo que suma el fraccionado va como filas del costeo (así la tabla cierra con el costo del código). Los insumos
+  // 'propios' no se repiten: ya son las filas de insumos del código.
+  function filasFraccionado(c) {
     const f = c.fraccionadoCosto;
     if (!f) return '';
-    const filas = f.lineas.map(l => `<tr><td class="${U.TD}">${esc(l.nombre || ROL_FR[l.rol] || l.rol)} <span class="text-gris">(${esc(ROL_FR[l.rol] || l.rol)}${l.origen === 'propios' ? ', ya sumado en insumos' : ''})</span></td>
-      <td class="${U.TD} text-right tabular-nums">${money(l.importe)}</td></tr>`).join('');
+    const modo = f.tipo === 'maquina' ? 'máquina' : 'manual';
+    return f.lineas.filter(l => l.origen !== 'propios').map(l => `<tr><td class="${U.TD}">Fraccionado (${modo}) · ${esc(l.nombre || ROL_FR[l.rol] || l.rol)}</td>
+      <td class="${U.TD} text-right tabular-nums">${l.rol === 'insumo' ? esc(l.cantidad) : `${esc(l.cantidad)} min`}</td>
+      <td class="${U.TD} text-right tabular-nums">${money(l.costoUnit)}${l.rol === 'insumo' ? '' : '/h'}</td><td class="${U.TD} text-right tabular-nums">${money(l.importe)}</td></tr>`).join('');
+  }
+
+  function notaFraccionado(c) {
+    const f = c.fraccionadoCosto;
+    if (!f) return '';
+    const suma = f.lineas.some(l => l.origen !== 'propios');
+    const propios = f.lineas.some(l => l.origen === 'propios');
+    const nota = !suma && !propios ? 'Fraccionado: sin líneas, no suma costo.'
+      : propios ? 'Fraccionado manual con insumos propios: los insumos son los de arriba, no se suman dos veces.' : '';
     const avisos = avisosFr(c).map(t => `<div class="mt-2">${U.aviso('warn', t)}</div>`).join('');
-    return `<table class="w-full text-sm mt-3"><caption class="text-left text-xs font-bold text-ink px-2 pb-1">${esc(f.concepto)} · ${f.tipo === 'maquina' ? 'máquina' : 'manual'} · por unidad</caption>
-      <tbody>${filas || `<tr><td class="${U.TD} text-gris" colspan="2">Sin líneas: el fraccionado no suma costo.</td></tr>`}</tbody>
-      <tfoot><tr><th scope="row" class="px-2 pt-2 text-right font-bold">${esc(f.concepto)} por kg (solo lectura)</th>
-      <td class="px-2 pt-2 text-right font-bold tabular-nums text-verde">${money(f.porKg)} /kg</td></tr></tfoot></table>${avisos}`;
+    return `${nota ? `<p class="mt-2 px-2 text-xs text-gris">${nota}</p>` : ''}${avisos}`;
   }
 
   function desglose(c) {
     const cab = ['Concepto', 'Cantidad', 'Costo unit.', 'Importe'].map((h, n) => `<th scope="col" class="${U.TH}${n ? ' text-right' : ''}">${h}</th>`).join('');
     return `<table class="w-full text-sm"><caption class="sr-only">Costeo del código ${esc(c.plu)}</caption><thead><tr>${cab}</tr></thead>
-      <tbody>${lineasDesglose(c)}</tbody>
+      <tbody>${lineasDesglose(c)}${filasFraccionado(c)}</tbody>
       <tfoot><tr><th scope="row" colspan="3" class="px-2 pt-2 text-right font-bold">Costo del código</th>
-      <td class="px-2 pt-2 text-right font-bold tabular-nums text-verde">${c.costeo.costo == null ? SIN_COSTO : money(c.costeo.costo)}</td></tr></tfoot></table>${fraccionado(c)}`;
+      <td class="px-2 pt-2 text-right font-bold tabular-nums text-verde">${c.costeo.costo == null ? SIN_COSTO : money(c.costeo.costo)}</td></tr></tfoot></table>${notaFraccionado(c)}`;
   }
 
   // ── tabla ──────────────────────────────────────────────────────────────────────────────────────

@@ -46,22 +46,23 @@ test('payload del código: lleva fraccionado sólo si está marcado; la variante
   assert.deepStrictEqual(plano(M.validar({ ...v, plu: '800', fraccionado: { tipo: 'maquina', maquinaId: '', minutos: '' } })), []);
 });
 
-test('vista: concepto de solo lectura con $/kg, propios marcados "ya sumado" y avisos traducidos (también en la fila)', () => {
+test('vista: fraccionado como filas del costeo (sin propios repetidos ni $/kg) y avisos traducidos (también en la fila)', () => {
   const { codVista: V } = cargar();
   const costeo = { base: { tipo: 'mp', cantidad: 0.5, costoUnit: 100, importe: 50 }, lineas: [], faltantes: [], costo: 80 };
   const fraccionadoCosto = { concepto: 'Costo de fraccionado', tipo: 'manual', porUnidad: 40, porKg: 80, avisos: ['sinBolsa', 'sinCosto:302', 'raro'],
-    lineas: [{ plu: '_manoObra', nombre: 'Mano de obra', rol: 'mo', importe: 30 }, { plu: '301', nombre: '<b>Frasco', rol: 'insumo', origen: 'propios', importe: 10 }] };
+    lineas: [{ plu: '_manoObra', nombre: '<b>MO', rol: 'mo', cantidad: 2, costoUnit: 900, importe: 30 }, { plu: '301', nombre: 'Frasco', rol: 'insumo', origen: 'propios', importe: 10 }] };
   const c = { plu: '500', tipo: 'minorista', kgMP: 0.5, insumos: [], dueno: { tipo: 'receta', id: 'r1' }, costeo, fraccionadoCosto, fuente: { tipo: 'receta', id: 'r1', costoKg: 100 }, nombres: {}, fuentes: {} };
   const d = V.desglose(c);
-  assert.match(d, /Costo de fraccionado · manual · por unidad/);
-  assert.match(d, /por kg \(solo lectura\)/);
-  assert.match(d, /ya sumado en insumos/);
-  assert.match(d, /&lt;b>Frasco/);
+  assert.match(d, /Fraccionado \(manual\) · &lt;b>MO/);
+  assert.match(d, /2 min/);
+  assert.doesNotMatch(d, /Frasco/, 'los propios no se repiten');
+  assert.doesNotMatch(d, /\/kg|solo lectura/);
+  assert.match(d, /no se suman dos veces/);
   assert.match(d, /no tiene bolsa ni bobina configurada/);
   assert.match(d, /El insumo 302 no tiene costo: no suma/);
   assert.match(d, />raro</); // aviso desconocido: se muestra tal cual
-  assert.doesNotMatch(V.desglose({ ...c, fraccionadoCosto: null }), /Costo de fraccionado/);
-  assert.match(V.desglose({ ...c, fraccionadoCosto: { ...fraccionadoCosto, lineas: [], avisos: [] } }), /Sin líneas: el fraccionado no suma costo/);
+  assert.doesNotMatch(V.desglose({ ...c, fraccionadoCosto: null }), /Fraccionado/);
+  assert.match(V.desglose({ ...c, fraccionadoCosto: { ...fraccionadoCosto, lineas: [], avisos: [] } }), /sin líneas, no suma costo/);
   const est = { cargando: false, error: null, lista: [c], seleccion: [], expandidos: [], abiertos: [], mensaje: null, sucio: false };
   assert.match(V.html(est), /Fraccionado: aviso/);
   assert.doesNotMatch(V.html({ ...est, lista: [{ ...c, fraccionadoCosto: { ...fraccionadoCosto, avisos: [] } }] }), /Fraccionado: aviso/);
