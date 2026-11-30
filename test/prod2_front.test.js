@@ -454,6 +454,12 @@ test('general: precio en vivo con la fórmula del backend y validación de marge
   for (const mal of ['-100', 'x', '-200']) assert.strictEqual(M.parsearMargen(mal).ok, false, mal);
   assert.deepStrictEqual(['0', '100', '3,5'].map(t => M.parsearTolerancia(t).valor), [0, 100, 3.5]);
   for (const mal of ['', '-1', '101', 'a']) assert.strictEqual(M.parsearTolerancia(mal).ok, false, mal);
+  assert.deepStrictEqual(['0', '50', '100000', '2,5'].map(x => M.parsearRedondeo(x).valor), [0, 50, 100000, 2.5]);
+  for (const mal of ['', '-1', '100001', 'a']) assert.strictEqual(M.parsearRedondeo(mal).ok, false, mal);
+  assert.match(M.parsearRedondeo('x').error, /entre 0 y 100000/);
+  const sinIva = { ...GEN, costo: 100, conIva: false };
+  assert.strictEqual(M.precioVivo(sinIva, '30', 21, 50), 150);
+  assert.strictEqual(M.precioVivo(sinIva, '30', 21, 0), 130);
   assert.deepStrictEqual(plano(M.diferencia(145.2, 140)), { abs: 5.2, pct: 3.71 });
   assert.strictEqual(M.diferencia(null, 140), null);
 });
@@ -527,7 +533,7 @@ test('general: controlador con confirmaciones, 409 → recarga y modo general en
   assert.match(js, /esConflictoVersion/);
   assert.match(js, /ev\.key === 'Enter'/);
   assert.match(js, /Escape/);
-  assert.match(js, /guardarConfig\(t\.valor\)/);
+  assert.match(js, /guardarConfig\(a\.cuerpo\(t\.valor\)\)/);
   const fam = leer('public/js/prod2_familias.js');
   assert.match(fam, /MODOS = \['recetas', 'familias', 'general'\]/);
   assert.match(fam, /P\.general\.abrir\(\)/);

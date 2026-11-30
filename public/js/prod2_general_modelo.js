@@ -67,11 +67,18 @@
     if (r.vacio || r.malo || r.n < 0 || r.n > 100) return { ok: false, error: 'La tolerancia tiene que ser un número entre 0 y 100.' };
     return { ok: true, valor: r.n };
   }
-  // Misma fórmula que el backend: costo × (1 + m/100) × (1 + IVA/100 si lleva IVA). El valor de verdad lo da el servidor al guardar.
-  function precioVivo(c, txt, ivaPct) {
+  function parsearRedondeo(txt) {
+    const r = leerNumero(txt);
+    if (r.vacio || r.malo || r.n < 0 || r.n > 100000) return { ok: false, error: 'El redondeo tiene que ser un número entre 0 y 100000.' };
+    return { ok: true, valor: r.n };
+  }
+  // Misma fórmula que el backend: costo × (1 + m/100) × (1 + IVA/100 si lleva IVA), redondeado al múltiplo más cercano de `paso`
+  // (0 o sin dato = solo centavos). El valor de verdad lo da el servidor al guardar.
+  function precioVivo(c, txt, ivaPct, paso) {
     const m = parsearMargen(txt);
     if (!m.ok || m.valor == null || c.costo == null) return null;
-    return r2(c.costo * (1 + m.valor / 100) * (c.conIva ? 1 + ivaPct / 100 : 1));
+    const n = c.costo * (1 + m.valor / 100) * (c.conIva ? 1 + ivaPct / 100 : 1);
+    return paso > 0 ? Math.round(n / paso) * paso : r2(n);
   }
 
   // ── filtros, orden y conteos ───────────────────────────────────────────────────────────────────
@@ -109,6 +116,6 @@
 
   P.genModelo = {
     AVISO_VALIDAR, ESTADOS, num, pct, dinero, textoMotivo, estadoInfo, tipoClave, tipoTexto, fuenteTexto, duenoTexto, diferencia, textoDif,
-    parsearMargen, parsearTolerancia, precioVivo, filtrar, ordenar, opcionesDueno, contar,
+    parsearMargen, parsearTolerancia, parsearRedondeo, precioVivo, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

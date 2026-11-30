@@ -78,7 +78,7 @@
     igualarSiga: (plu, actualizado) => gen(`/codigos/${q(plu)}/igualar-siga`, cuerpoV(actualizado)),
     validar: (plu, actualizado) => gen(`/codigos/${q(plu)}/validar`, cuerpoV(actualizado)),
     config: () => gen('/config'),
-    guardarConfig: tolerancia => gen('/config', { method: 'PUT', body: { tolerancia } }),
+    guardarConfig: cuerpo => gen('/config', { method: 'PUT', body: cuerpo }),
   };
 
   P.api = {

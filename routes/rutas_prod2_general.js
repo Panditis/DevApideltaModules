@@ -8,6 +8,7 @@ const { costearCodigos } = require('../lib/prod2_costear');
 const { precioDeVenta, margenParaPrecio, conIvaDe, MARGEN_MIN } = require('../lib/prod2_precio');
 const { componentesDe, snapshotValidado, estadoDe } = require('../lib/prod2_revision');
 const { redondear2 } = require('../lib/precios_costeo');
+const { redondearMultiplo } = require('../lib/precios_esquema');
 
 const BASE = '/api/precios/prod2';
 const r2 = n => (n == null ? null : redondear2(n));
@@ -23,6 +24,14 @@ function toleranciaDe(v) {
   return v;
 }
 
+function redondeoDe(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100000) throw new ErrorProd2('redondeo: número entre 0 y 100000', 400);
+  return v;
+}
+
+// Defaults para archivos guardados antes de que existiera el campo.
+const configDe = datos => ({ tolerancia: 3, redondeo: 50, ...(datos.config || {}) });
+
 const exigirVersion = body => {
   if (!body || !body.actualizado) throw new ErrorProd2('Falta `actualizado` (la versión que editaste)', 400);
   return body.actualizado;
@@ -35,15 +44,16 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
   async function evaluar(datos) {
     const { lista, costos, recetas, familias } = await costearCodigos(datos, { costosMP, nombresDe, cf: costeoFraccionado() });
     const ivaPct = ivaVentaPct();
-    const tolerancia = (datos.config || {}).tolerancia ?? 3;
+    const { tolerancia, redondeo } = configDe(datos);
     const codigos = new Map(datos.codigos.map(c => [c.plu, c]));
     const filas = lista.map(c => {
       const costo = c.costeo.costo;
       const componentes = componentesDe(c, { recetas, familias, codigos }, { entradaDe: p => costos.get(p) });
-      const precio = precioDeVenta(costo, c.margenPct, { ivaPct, conIva: conIvaDe(c) });
+      const exacto = precioDeVenta(costo, c.margenPct, { ivaPct, conIva: conIvaDe(c) });
+      const precio = exacto == null ? null : redondearMultiplo(exacto, redondeo);
       return { c, costo, componentes, precio, ...estadoDe({ costo, margenPct: c.margenPct, componentes, validado: c.validado || null, tolerancia }) };
     });
-    return { filas, ivaPct, tolerancia, recetas, familias };
+    return { filas, ivaPct, tolerancia, redondeo, recetas, familias };
   }
 
   async function codigoDe(plu) {
@@ -89,10 +99,16 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     return guardarCampos(c, actualizado, { validado });
   }));
 
-  router.get(`${BASE}/config`, ruta(async () => ({ tolerancia: ((await store.leer()).config || {}).tolerancia ?? 3 })));
+  router.get(`${BASE}/config`, ruta(async () => { const { tolerancia, redondeo } = configDe(await store.leer()); return { tolerancia, redondeo }; }));
   router.put(`${BASE}/config`, ruta(async req => {
-    const tolerancia = toleranciaDe((req.body || {}).tolerancia);
-    return { tolerancia: (await store.guardarConfig({ tolerancia })).tolerancia };
+    const body = req.body || {};
+    if (!('tolerancia' in body) && !('redondeo' in body)) throw new ErrorProd2('Falta tolerancia o redondeo', 400);
+    const cambios = {
+      ...('tolerancia' in body && { tolerancia: toleranciaDe(body.tolerancia) }),
+      ...('redondeo' in body && { redondeo: redondeoDe(body.redondeo) }),
+    };
+    const { tolerancia, redondeo } = configDe({ config: await store.guardarConfig(cambios) });
+    return { tolerancia, redondeo };
   }));
 
   // Al leer, SIGA caído no rompe: precioSiga null.
@@ -102,7 +118,7 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
   }
 
   router.get(`${BASE}/general`, ruta(async () => {
-    const { filas, ivaPct, tolerancia, recetas, familias } = await evaluar(await store.leer());
+    const { filas, ivaPct, tolerancia, redondeo, recetas, familias } = await evaluar(await store.leer());
     const { precios, sigaDisponible } = await preciosDe(filas.map(f => f.c.plu));
     const duenoDe = d => {
       const e = d && (d.tipo === 'receta' ? recetas : familias).get(d.id);
@@ -115,7 +131,7 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
       validado: c.validado ? { fecha: c.validado.fecha, precio: c.validado.precio } : null,
       actualizado: c.actualizado,
     }));
-    return { tolerancia, ivaPct, sigaDisponible, codigos };
+    return { tolerancia, redondeo, ivaPct, sigaDisponible, codigos };
   }));
 
   router.get(`${BASE}/alertas`, ruta(async () => {

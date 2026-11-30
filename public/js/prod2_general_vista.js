@@ -32,6 +32,13 @@
           <span id="p2g-tol-msg" data-gen="tol-msg" role="status" class="block min-h-[1rem]"></span>
           <span id="p2g-tol-ayuda" class="block">Un código pasa a «A revisar» si el costo de un componente cambia más que este porcentaje desde la última validación.</span>
         </form>
+        <form data-gen="red" class="max-w-xl text-xs text-gris" novalidate>
+          <label for="p2g-red" class="font-semibold text-ink text-sm">Redondeo del precio de venta</label>
+          <span class="inline-flex items-center gap-1 ml-2"><input id="p2g-red" type="text" inputmode="decimal" value="${esc(est.redondeo == null ? '' : est.redondeo)}" class="w-16 text-right ${U.INPUT}" aria-describedby="p2g-red-ayuda p2g-red-msg"> $
+            <button type="submit" class="${U.BTN_SEC}">Guardar</button></span>
+          <span id="p2g-red-msg" data-gen="red-msg" role="status" class="block min-h-[1rem]"></span>
+          <span id="p2g-red-ayuda" class="block">El precio de venta final se redondea al múltiplo más cercano de este valor. 0 = sin redondeo.</span>
+        </form>
       </div>
       <div data-gen="aviso" class="mb-3 space-y-2"></div>
       <div class="flex flex-wrap items-end gap-3 mb-3">
@@ -123,8 +130,8 @@
   }
 
   // Precio y diferencia en vivo mientras se tipea el margen (sin repintar el input).
-  function pintarVivo(raiz, c, txt, ivaPct) {
-    const precio = M.precioVivo(c, txt, ivaPct);
+  function pintarVivo(raiz, c, txt, ivaPct, redondeo) {
+    const precio = M.precioVivo(c, txt, ivaPct, redondeo);
     const p = raiz.querySelector(`[data-gen-precio="${c.plu}"]`);
     const d = raiz.querySelector(`[data-gen-dif="${c.plu}"]`);
     if (p) p.textContent = M.dinero(precio);

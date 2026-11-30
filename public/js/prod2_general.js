@@ -8,7 +8,7 @@
   const el = id => document.getElementById(id);
   const q = sel => el('p2General').querySelector(sel);
   let est = {
-    cargando: true, error: null, codigos: [], ivaPct: 0, tolerancia: null, sigaDisponible: true,
+    cargando: true, error: null, codigos: [], ivaPct: 0, tolerancia: null, redondeo: null, sigaDisponible: true,
     filtro: { texto: '', tipo: '', dueno: '', estado: '' }, orden: { col: 'estado', dir: 'asc' },
     expandidos: [], filaEst: {}, ocupado: [],
   };
@@ -46,13 +46,15 @@
   // ── carga ──────────────────────────────────────────────────────────────────────────────────────
   async function traer() {
     const d = await api.general.listar();
-    setEst({ codigos: d.codigos, ivaPct: d.ivaPct, tolerancia: d.tolerancia, sigaDisponible: d.sigaDisponible !== false, cargando: false, error: null });
+    setEst({ codigos: d.codigos, ivaPct: d.ivaPct, tolerancia: d.tolerancia, redondeo: d.redondeo, sigaDisponible: d.sigaDisponible !== false, cargando: false, error: null });
   }
   async function cargar(mostrarCarga) {
     if (mostrarCarga) { setEst({ cargando: true, error: null }); pintarTabla(); }
     try { await traer(); } catch (err) { setEst({ cargando: false, error: api.mensajeCodigo(err) }); }
     const t = q('#p2g-tol');
     if (t && est.tolerancia != null && document.activeElement !== t) t.value = String(est.tolerancia);
+    const r = q('#p2g-red');
+    if (r && est.redondeo != null && document.activeElement !== r) r.value = String(est.redondeo);
     pintarAviso(null);
     pintarTabla();
   }
@@ -107,18 +109,24 @@
     if (ok) accionFila(plu, 'Validado', x => api.general.validar(plu, x.actualizado));
   }
 
-  // ── tolerancia ─────────────────────────────────────────────────────────────────────────────────
-  async function guardarTolerancia() {
-    const msg = q('[data-gen=tol-msg]');
-    const t = M.parsearTolerancia(q('#p2g-tol').value);
+  // ── tolerancia y redondeo (mismo patrón: validar, PUT parcial, recargar) ───────────────────────
+  const AJUSTES = {
+    tol: { input: '#p2g-tol', msg: 'tol-msg', parsear: M.parsearTolerancia, cuerpo: v => ({ tolerancia: v }), ok: 'Tolerancia guardada.' },
+    red: { input: '#p2g-red', msg: 'red-msg', parsear: M.parsearRedondeo, cuerpo: v => ({ redondeo: v }), ok: 'Redondeo guardado.' },
+  };
+  async function guardarAjuste(clave) {
+    const a = AJUSTES[clave];
+    if (!a) return;
+    const msg = q(`[data-gen=${a.msg}]`);
+    const t = a.parsear(q(a.input).value);
     if (!t.ok) { msg.setAttribute('role', 'alert'); msg.className = 'block min-h-[1rem] text-crit'; msg.textContent = t.error; return; }
     msg.setAttribute('role', 'status');
     msg.className = 'block min-h-[1rem]';
     msg.textContent = 'Guardando…';
     try {
-      await api.general.guardarConfig(t.valor);
+      await api.general.guardarConfig(a.cuerpo(t.valor));
       await cargar(false);
-      msg.textContent = 'Tolerancia guardada.';
+      msg.textContent = a.ok;
     } catch (err) { msg.setAttribute('role', 'alert'); msg.className = 'block min-h-[1rem] text-crit'; msg.textContent = api.mensajeCodigo(err); }
   }
 
@@ -146,7 +154,7 @@
   }
   function alEscribir(ev) {
     const t = ev.target;
-    if (t.dataset.genMargen) { const c = codigo(t.dataset.genMargen); if (c) V.pintarVivo(el('p2General'), c, t.value, est.ivaPct); return; }
+    if (t.dataset.genMargen) { const c = codigo(t.dataset.genMargen); if (c) V.pintarVivo(el('p2General'), c, t.value, est.ivaPct, est.redondeo); return; }
     const f = t.dataset.genFiltro;
     if (!f) return;
     setEst({ filtro: { ...est.filtro, [f]: t.value } });
@@ -170,7 +178,7 @@
     raiz.addEventListener('input', alEscribir);
     raiz.addEventListener('change', ev => { if (ev.target.dataset.genMargen) guardarMargen(ev.target.dataset.genMargen, ev.target.value, false); });
     raiz.addEventListener('keydown', alTeclear);
-    raiz.addEventListener('submit', ev => { ev.preventDefault(); guardarTolerancia(); });
+    raiz.addEventListener('submit', ev => { ev.preventDefault(); guardarAjuste(ev.target.dataset.gen); });
   }
 
   // Cada vez que se entra a la sección se recarga (los costos pueden haber cambiado); la primera vez muestra "Cargando".

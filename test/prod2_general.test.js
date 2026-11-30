@@ -41,6 +41,7 @@ const cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≈ ${b}`);
 test('margen: PUT valida, 409, null; recalcular costos no lo toca', async () => {
   const t = await montar();
   try {
+    await t.pedir('PUT', '/config', { redondeo: 0 }); // precios exactos a 2 decimales
     assert.strictEqual((await t.pedir('PUT', '/codigos/500/margen', { margenPct: -100, actualizado: t.min.actualizado })).status, 400);
     assert.strictEqual((await t.pedir('PUT', '/codigos/500/margen', { margenPct: 10 })).status, 400);
     assert.strictEqual((await t.pedir('PUT', '/codigos/500/margen', { margenPct: 10, actualizado: 'viejo' })).status, 409);
@@ -64,6 +65,7 @@ test('margen: PUT valida, 409, null; recalcular costos no lo toca', async () => 
 test('igualar a SIGA: calcula una vez y queda fijo; errores 400/503 sin escribir', async () => {
   const t = await montar();
   try {
+    await t.pedir('PUT', '/config', { redondeo: 0 });
     // costo 12.5; SIGA 30.25 con IVA → neto 25 → margen 100
     const r = await t.pedir('POST', '/codigos/500/igualar-siga', { actualizado: t.min.actualizado });
     assert.strictEqual(r.status, 200);
@@ -87,6 +89,7 @@ test('igualar a SIGA: calcula una vez y queda fijo; errores 400/503 sin escribir
 test('validar, a revisar por tolerancia, alertas y config', async () => {
   const t = await montar();
   try {
+    await t.pedir('PUT', '/config', { redondeo: 0 }); // precios chicos: con paso 50 todos darían 0
     assert.deepStrictEqual((await t.pedir('GET', '/alertas')).body, { aRevisar: 0, sinMargen: 2, tolerancia: 3 });
     const m = await t.pedir('PUT', '/codigos/500/margen', { margenPct: 50, actualizado: t.min.actualizado });
     assert.strictEqual((await t.pedir('GET', '/general')).body.codigos[0].estado, 'a-revisar'); // sin validar
@@ -114,9 +117,24 @@ test('validar, a revisar por tolerancia, alertas y config', async () => {
     assert.notStrictEqual(g.precioVenta, g.validado.precio);
     assert.deepStrictEqual((await t.pedir('GET', '/alertas')).body, { aRevisar: 2, sinMargen: 0, tolerancia: 3 });
     for (const bad of [-1, 101, 'x', null]) assert.strictEqual((await t.pedir('PUT', '/config', { tolerancia: bad })).status, 400);
-    assert.deepStrictEqual((await t.pedir('PUT', '/config', { tolerancia: 10 })).body, { tolerancia: 10 });
-    assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 10 });
+    assert.deepStrictEqual((await t.pedir('PUT', '/config', { tolerancia: 10 })).body, { tolerancia: 10, redondeo: 0 });
+    assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 10, redondeo: 0 });
     assert.strictEqual((await t.pedir('GET', '/alertas')).body.aRevisar, 0);
+  } finally { t.cerrar(); }
+});
+
+test('config redondeo: múltiplo en general, inválidos → 400', async () => {
+  const t = await montar();
+  try {
+    assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 3, redondeo: 50 });
+    for (const bad of [-1, 100001, 'x', null]) assert.strictEqual((await t.pedir('PUT', '/config', { redondeo: bad })).status, 400);
+    assert.strictEqual((await t.pedir('PUT', '/config', {})).status, 400);
+    assert.deepStrictEqual((await t.pedir('PUT', '/config', { redondeo: 100 })).body, { tolerancia: 3, redondeo: 100 });
+    await t.pedir('PUT', '/codigos/500/margen', { margenPct: 400, actualizado: t.min.actualizado }); // 12.5 × 5 × 1.21 = 75.625
+    const g = (await t.pedir('GET', '/general')).body;
+    assert.strictEqual(g.redondeo, 100);
+    assert.strictEqual(g.codigos.find(c => c.plu === '500').precioVenta, 100);
+    assert.strictEqual(g.codigos.find(c => c.plu === '800').precioVenta, null); // sin margen sigue null
   } finally { t.cerrar(); }
 });
 
