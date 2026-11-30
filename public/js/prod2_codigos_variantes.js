@@ -11,14 +11,15 @@
     const boton = c.yaCargado
       ? `<button type="button" class="${U.BTN_SEC}" disabled>Ya cargado</button>`
       : `<button type="button" class="${U.BTN_PRIM}" data-var-alta="${esc(c.plu)}" aria-label="Agregar ${esc(c.tipo)} ${esc(c.plu)}">Agregar</button>`;
+    const venta = c.yaCargado ? '' : `<select data-var-venta="${esc(c.plu)}" aria-label="Cómo se vende ${esc(c.tipo)} ${esc(c.plu)}" class="${U.INPUT}">${M.VENTAS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
     return `<tr><th scope="row" class="${U.TD} text-left font-semibold tabular-nums">${esc(c.plu)}</th>
-      <td class="${U.TD}">${c.nombre ? esc(c.nombre) : '—'}</td><td class="${U.TD}">${esc(c.tipo)}</td>
+      <td class="${U.TD}">${c.nombre ? esc(c.nombre) : '—'}</td><td class="${U.TD}">${esc(c.tipo)}</td><td class="${U.TD}">${venta}</td>
       <td class="${U.TD} text-right">${boton}</td></tr>`;
   };
 
   function htmlCandidatos(lista) {
     if (!lista.length) return '<p class="text-sm text-gris">SIGA no tiene bulto/pack vinculados a este minorista.</p>';
-    const cab = ['PLU', 'Producto', 'Tipo', ''].map(h =>
+    const cab = ['PLU', 'Producto', 'Tipo', 'Venta', ''].map(h =>
       `<th scope="col" class="${U.TH}">${h || '<span class="sr-only">Acción</span>'}</th>`).join('');
     return `<table class="w-full text-sm"><caption class="sr-only">Bulto y pack de SIGA</caption><thead><tr>${cab}</tr></thead><tbody>${lista.map(filaCandidato).join('')}</tbody></table>`;
   }
@@ -28,7 +29,9 @@
     <div class="grid grid-cols-2 gap-3">
       <div><label for="p2VarPlu" class="block text-xs font-semibold text-gris mb-1">PLU</label><input id="p2VarPlu" class="${U.INPUT} w-full" inputmode="numeric" autocomplete="off"></div>
       <div><label for="p2VarTipo" class="block text-xs font-semibold text-gris mb-1">Tipo</label>
-        <select id="p2VarTipo" class="${U.INPUT} w-full">${M.TIPOS_VARIANTE.map(t => `<option value="${t}">${t}</option>`).join('')}</select></div>    </div>
+        <select id="p2VarTipo" class="${U.INPUT} w-full">${M.TIPOS_VARIANTE.map(t => `<option value="${t}">${t}</option>`).join('')}</select></div>
+    </div>
+    ${P.codForm.ventaHtml('presentacion', 'p2VarVenta')}
     <div class="flex justify-end mt-3"><button type="submit" id="p2VarGuardar" class="${U.BTN_SEC}">Agregar a mano</button></div></form>`;
 
   const cuerpo = (cabecera, lista) => `${cabecera}<div id="p2VarLista">${lista}</div><div id="p2CodError" class="mt-3"></div>${htmlManual()}
@@ -43,7 +46,8 @@
     let candidatos = [];
     async function crear(deCandidato) {
       const c = candidatos.find(x => x.plu === deCandidato);
-      await alta(M.payloadVariante({ plu: c.plu, tipo: c.tipo, deMinorista: o.minorista.plu }), `${c.tipo} ${c.plu}`, () => {
+      const sel = document.querySelector(`[data-var-venta="${c.plu}"]`);
+      await alta(M.payloadVariante({ plu: c.plu, tipo: c.tipo, venta: sel && sel.value, deMinorista: o.minorista.plu }), `${c.tipo} ${c.plu}`, () => {
         candidatos = candidatos.map(x => (x.plu === c.plu ? { ...x, yaCargado: true } : x));
         document.getElementById('p2VarLista').innerHTML = htmlCandidatos(candidatos);
       });
@@ -61,7 +65,7 @@
       const datos = { plu: v('p2VarPlu'), tipo: v('p2VarTipo') };
       const e = M.validarVariante(datos);
       if (e) return D.error(e);
-      alta(M.payloadVariante({ ...datos, deMinorista: o.minorista.plu }), `${datos.tipo} ${datos.plu.trim()}`, () => D.cerrar());
+      alta(M.payloadVariante({ ...datos, venta: P.codForm.leerVenta('p2VarVenta'), deMinorista: o.minorista.plu }), `${datos.tipo} ${datos.plu.trim()}`, () => D.cerrar());
     }
     D.abrir({
       titulo, html: cuerpo(cab, '<p class="text-sm text-gris">Consultando SIGA…</p>'), opener: o.opener, foco: '[data-cerrar]',

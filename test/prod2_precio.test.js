@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { precioDeVenta, margenParaPrecio, conIvaDe } = require('../lib/prod2_precio');
+const { precioDeVenta, margenParaPrecio, conIvaDe, costoDeVenta } = require('../lib/prod2_precio');
 const { estadoDe, snapshotValidado } = require('../lib/prod2_revision');
 
 const IVA = { ivaPct: 21, conIva: true };
@@ -57,4 +57,14 @@ test('estadoDe: sin-margen, sin validar, ok, tolerancia, falta costo, fuente, po
   assert.ok(estadoDe({ ...base, validado, componentes: [comp('1', 10), comp('3', 50)] }).motivos.some(m => m.tipo === 'componentes'));
   assert.ok(estadoDe({ ...base, validado, costo: 110 }).motivos.some(m => m.tipo === 'costo'));
   assert.ok(estadoDe({ ...base, validado: { ...validado }, tolerancia: 50, componentes: [comp('1', 14), comp('2', 50)] }).estado === 'ok');
+});
+
+test('costoDeVenta: presentacion = costo; kg = costo ÷ kgMP (variante: del minorista); sin kgMP o costo → null', () => {
+  assert.strictEqual(costoDeVenta({ kgMP: 0.5 }, 10), 10); // sin campo → presentacion
+  assert.strictEqual(costoDeVenta({ kgMP: 0.5, venta: 'kg' }, 10), 20);
+  assert.strictEqual(costoDeVenta({ kgMP: null, venta: 'kg', variante: { deMinorista: '1' } }, 10, 0.25), 40);
+  assert.strictEqual(costoDeVenta({ kgMP: null, venta: 'presentacion', variante: { deMinorista: '1' } }, 10, 0.25), 10);
+  for (const [c, costo, k] of [[{ kgMP: 0, venta: 'kg' }, 10], [{ venta: 'kg' }, 10], [{ kgMP: 1, venta: 'kg' }, null], [{ venta: 'kg', variante: {} }, 10, undefined], [{ kgMP: 1 }, null]]) {
+    assert.strictEqual(costoDeVenta(c, costo, k), null, JSON.stringify(c));
+  }
 });

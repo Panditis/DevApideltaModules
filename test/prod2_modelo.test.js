@@ -107,9 +107,19 @@ const COD = () => ({ plu: 600, dueno: { tipo: 'receta', id: 'r1' }, kgMP: '0.5',
 test('validarCodigo normaliza (margen null por defecto) sin mutar', () => {
   const e = COD();
   const c = validarCodigo(e, { datos: DATOS() });
-  assert.deepStrictEqual(c, { plu: '600', dueno: { tipo: 'receta', id: 'r1' }, kgMP: 0.5, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null });
+  assert.deepStrictEqual(c, { plu: '600', dueno: { tipo: 'receta', id: 'r1' }, kgMP: 0.5, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null, venta: 'presentacion' });
   assert.strictEqual(e.plu, 600);
   assert.strictEqual(validarCodigo({ ...e, margenPct: -50 }, { datos: DATOS() }).margenPct, -50);
+});
+
+test('validarCodigo venta: null/ausente → presentacion, kg se guarda (variante con selector propio), otro → 400', () => {
+  assert.strictEqual(validarCodigo({ ...COD(), venta: null }, { datos: DATOS() }).venta, 'presentacion');
+  assert.strictEqual(validarCodigo({ ...COD(), venta: 'kg' }, { datos: DATOS() }).venta, 'kg');
+  const d = DATOS();
+  d.codigos[0].venta = 'kg';
+  assert.strictEqual(validarCodigo({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' } }, { datos: d }).venta, 'presentacion'); // no hereda
+  assert.strictEqual(validarCodigo({ plu: '800', tipo: 'mayorista', venta: 'kg', variante: { deMinorista: '500', tipo: 'bulto' } }, { datos: DATOS() }).venta, 'kg');
+  for (const venta of ['KG', 'unidad', 1]) assert.throws(() => validarCodigo({ ...COD(), venta }, { datos: DATOS() }), e => e.status === 400 && /venta: debe ser kg o presentacion/.test(e.message));
 });
 
 test('validarCodigo rechaza reglas de dueño único y formato', () => {

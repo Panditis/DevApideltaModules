@@ -43,6 +43,8 @@
     if (f.tipo === 'minorista') return `Minorista ${f.plu}`;
     return FUENTES[f.tipo] || f.tipo || '';
   }
+  const ventaClave = c => (c.venta === 'kg' ? 'kg' : 'presentacion');
+  const ventaTexto = c => (ventaClave(c) === 'kg' ? 'Por kg' : 'Por presentación');
   const duenoClave = c => (c.dueno ? `${c.dueno.tipo}:${c.dueno.id}` : '');
   const duenoTexto = c => (c.dueno ? `${c.dueno.tipo === 'familia' ? 'Familia' : 'Receta'} · ${c.dueno.nombre || c.dueno.id}` : '—');
   const diferencia = (precio, siga) => (precio == null || siga == null ? null : { abs: r2(precio - siga), pct: siga ? r2(((precio - siga) / siga) * 100) : null });
@@ -72,12 +74,12 @@
     if (r.vacio || r.malo || r.n < 0 || r.n > 100000) return { ok: false, error: 'El redondeo tiene que ser un número entre 0 y 100000.' };
     return { ok: true, valor: r.n };
   }
-  // Misma fórmula que el backend: costo × (1 + m/100) × (1 + IVA/100 si lleva IVA), redondeado al múltiplo más cercano de `paso`
+  // Misma fórmula que el backend: costoVenta (por kg si se vende por kg) × (1 + m/100) × (1 + IVA/100 si lleva IVA), redondeado al múltiplo más cercano de `paso`
   // (0 o sin dato = solo centavos). El valor de verdad lo da el servidor al guardar.
   function precioVivo(c, txt, ivaPct, paso) {
     const m = parsearMargen(txt);
-    if (!m.ok || m.valor == null || c.costo == null) return null;
-    const n = c.costo * (1 + m.valor / 100) * (c.conIva ? 1 + ivaPct / 100 : 1);
+    if (!m.ok || m.valor == null || c.costoVenta == null) return null;
+    const n = c.costoVenta * (1 + m.valor / 100) * (c.conIva ? 1 + ivaPct / 100 : 1);
     return paso > 0 ? Math.round(n / paso) * paso : r2(n);
   }
 
@@ -85,11 +87,11 @@
   function filtrar(lista, f) {
     const q = String(f.texto || '').trim().toLowerCase();
     return lista.filter(c => (!q || c.plu.toLowerCase().includes(q) || String(c.nombre || '').toLowerCase().includes(q))
-      && (!f.tipo || tipoClave(c) === f.tipo) && (!f.dueno || duenoClave(c) === f.dueno) && (!f.estado || c.estado === f.estado));
+      && (!f.tipo || tipoClave(c) === f.tipo) && (!f.dueno || duenoClave(c) === f.dueno) && (!f.estado || c.estado === f.estado) && (!f.venta || ventaClave(c) === f.venta));
   }
   const VALOR = {
     plu: c => c.plu, nombre: c => String(c.nombre || '').toLowerCase(), dueno: c => (c.dueno ? String(c.dueno.nombre || c.dueno.id).toLowerCase() : null),
-    tipo: c => tipoTexto(c), costo: c => c.costo, margen: c => c.margenPct, precio: c => c.precioVenta, siga: c => c.precioSiga,
+    tipo: c => tipoTexto(c), venta: c => ventaTexto(c), costo: c => c.costoVenta, margen: c => c.margenPct, precio: c => c.precioVenta, siga: c => c.precioSiga,
     dif: c => { const d = diferencia(c.precioVenta, c.precioSiga); return d && d.abs; },
     estado: c => estadoInfo(c.estado).orden, validado: c => (c.validado ? c.validado.fecha : null),
   };
@@ -115,7 +117,7 @@
   });
 
   P.genModelo = {
-    AVISO_VALIDAR, ESTADOS, num, pct, dinero, textoMotivo, estadoInfo, tipoClave, tipoTexto, fuenteTexto, duenoTexto, diferencia, textoDif,
+    AVISO_VALIDAR, ESTADOS, num, pct, dinero, textoMotivo, estadoInfo, tipoClave, tipoTexto, ventaClave, ventaTexto, fuenteTexto, duenoTexto, diferencia, textoDif,
     parsearMargen, parsearTolerancia, parsearRedondeo, precioVivo, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

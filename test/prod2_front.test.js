@@ -206,7 +206,9 @@ test('códigos: payload de alta/edición preserva el margen, no lo expone y usa 
   const b = M.aBorrador({ ...COD });
   assert.strictEqual(b.kgMP, '0.5');
   const edit = M.aPayload(b, { tipo: 'receta', id: 'r1' });
-  assert.deepStrictEqual(plano(edit), { plu: '500', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: 12, actualizado: 'T1', tipo: 'minorista', dueno: COD.dueno, kgMP: 0.5 });
+  assert.deepStrictEqual(plano(edit), { plu: '500', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: 12, venta: 'presentacion', actualizado: 'T1', tipo: 'minorista', dueno: COD.dueno, kgMP: 0.5 });
+  assert.strictEqual(M.aBorrador({ ...COD, venta: 'kg' }).venta, 'kg', 'precarga el valor guardado');
+  assert.strictEqual(M.aPayload(M.aBorrador({ ...COD, venta: 'kg' }), { tipo: 'receta', id: 'r1' }).venta, 'kg');
   const alta = M.aPayload(M.aBorrador({}), { tipo: 'receta', id: 'r9' });
   assert.ok(!('actualizado' in alta));
   assert.deepStrictEqual(plano(alta.dueno), { tipo: 'receta', id: 'r9' });
@@ -241,7 +243,8 @@ test('códigos: validaciones de cliente (PLU, kg > 0, cantidades > 0)', () => {
 test('bulto/pack: payload de variante y candidatos con "ya cargado" deshabilitado', () => {
   const { codModelo: M } = cargar();
   assert.deepStrictEqual(plano(M.payloadVariante({ plu: ' 800 ', tipo: 'bulto', deMinorista: '500' })),
-    { plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' } });
+    { plu: '800', tipo: 'mayorista', venta: 'presentacion', variante: { deMinorista: '500', tipo: 'bulto' } });
+  assert.strictEqual(M.payloadVariante({ plu: '800', tipo: 'bulto', deMinorista: '500', venta: 'kg' }).venta, 'kg');
   const js = leer('public/js/prod2_codigos_variantes.js');
   assert.match(js, /yaCargado/);
   assert.match(js, /Ya cargado/);
@@ -418,7 +421,7 @@ test('códigos de familia: el controlador usa dueño {tipo,id}; la vista dice fa
 // ── Etapa 4: vista general, tolerancia y badge ───────────────────────────────────────────────────
 const GEN = {
   plu: '500', nombre: 'Granola 500g', dueno: { tipo: 'receta', id: 'r1', nombre: 'Granola' }, tipo: 'minorista', variante: null,
-  costo: 100, fuente: { tipo: 'receta', id: 'r1', costoKg: 200 }, margenPct: 20, precioVenta: 145.2, conIva: true, precioSiga: 140,
+  costo: 100, costoVenta: 100, venta: 'presentacion', fuente: { tipo: 'receta', id: 'r1', costoKg: 200 }, margenPct: 20, precioVenta: 145.2, conIva: true, precioSiga: 140,
   estado: 'a-revisar', motivos: [{ tipo: 'costo-plu', plu: '123', antes: 100, ahora: 105.2, variacionPct: 5.2 }, { tipo: 'sin-validar' }],
   validado: { fecha: '2026-11-20T10:00:00.000Z', precio: 140 }, actualizado: 'T9',
 };
@@ -448,7 +451,8 @@ test('general: precio en vivo con la fórmula del backend y validación de marge
   assert.strictEqual(M.precioVivo({ ...GEN, conIva: false }, '20,5', 21), 120.5);
   assert.strictEqual(M.precioVivo(GEN, '', 21), null);
   assert.strictEqual(M.precioVivo(GEN, '-100', 21), null);
-  assert.strictEqual(M.precioVivo({ ...GEN, costo: null }, '10', 21), null);
+  assert.strictEqual(M.precioVivo({ ...GEN, costoVenta: null }, '10', 21), null);
+  assert.strictEqual(M.precioVivo({ ...GEN, costo: 600, costoVenta: 100, venta: 'kg' }, '20', 21), 145.2, 'usa costoVenta, no costo');
   assert.deepStrictEqual(plano(M.parsearMargen(' ')), { ok: true, valor: null });
   assert.deepStrictEqual(plano(M.parsearMargen('-50')), { ok: true, valor: -50 });
   for (const mal of ['-100', 'x', '-200']) assert.strictEqual(M.parsearMargen(mal).ok, false, mal);
@@ -474,6 +478,10 @@ test('general: filtros, orden con vacíos al final, conteos y opciones de dueño
   assert.deepStrictEqual(plus(M.filtrar(lista, { tipo: 'bulto' })), ['800']);
   assert.deepStrictEqual(plus(M.filtrar(lista, { dueno: 'familia:f1' })), ['900']);
   assert.deepStrictEqual(plus(M.filtrar(lista, { estado: 'a-revisar' })), ['500']);
+  const porKg = [{ ...GEN_OK, venta: 'kg' }, GEN, { ...GEN_BULTO }];
+  assert.deepStrictEqual(plus(M.filtrar(porKg, { venta: 'kg' })), ['900']);
+  assert.deepStrictEqual(plus(M.filtrar(porKg, { venta: 'presentacion' })), ['500', '800'], 'ausente = presentación');
+  assert.deepStrictEqual(plus(M.ordenar(porKg, { col: 'venta', dir: 'asc' })), ['900', '500', '800']);
   assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'estado', dir: 'asc' })), ['500', '800', '900']);
   assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'precio', dir: 'asc' })), ['500', '900', '800'], 'precios iguales: desempata por PLU; sin precio al final');
   assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'precio', dir: 'desc' })), ['500', '900', '800']);

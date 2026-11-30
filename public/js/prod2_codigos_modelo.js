@@ -23,11 +23,15 @@
     return null;
   }
 
+  // Cómo se vende un código: 'kg' (fraccionado) o 'presentacion' (producto final, default si falta).
+  const VENTAS = [['presentacion', 'Producto final', 'Se vende por presentación.'], ['kg', 'Fraccionado', 'Se vende por peso: el precio es por kg.']];
+  const ventaDe = v => (v === 'kg' ? 'kg' : 'presentacion');
+
   // Código del backend (o {} para un alta) → borrador del formulario.
   function aBorrador(c = {}) {
     return {
       plu: s(c.plu), actualizado: c.actualizado ?? null, tipo: c.tipo || 'minorista', kgMP: s(c.kgMP),
-      margenPct: c.margenPct ?? null, fraccionado: P.codFraccionado.aBorrador(c.fraccionado), variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
+      margenPct: c.margenPct ?? null, venta: ventaDe(c.venta), fraccionado: P.codFraccionado.aBorrador(c.fraccionado), variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
     };
   }
 
@@ -43,7 +47,7 @@
 
   // Borrador → cuerpo de POST (sin actualizado) o PUT (con actualizado). El dueño de un alta es el que se pasa ({tipo, id}).
   function aPayload(b, dueno) {
-    const comun = { plu: b.plu.trim(), insumos: aInsumos(b.insumos), margenPct: b.margenPct, ...(b.actualizado ? { actualizado: b.actualizado } : {}) };
+    const comun = { plu: b.plu.trim(), insumos: aInsumos(b.insumos), margenPct: b.margenPct, venta: ventaDe(b.venta), ...(b.actualizado ? { actualizado: b.actualizado } : {}) };
     if (b.variante) { const { insumos, ...sin } = comun; return { ...sin, tipo: 'mayorista', variante: b.variante }; } // la variante no tiene insumos propios
     const fraccionado = P.codFraccionado.aPayload(b.fraccionado);
     return { ...comun, tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: num(b.kgMP), ...(fraccionado ? { fraccionado } : {}) };
@@ -51,8 +55,8 @@
 
   const validarVariante = ({ plu }) => (esPlu(plu) ? null : 'El PLU debe ser un número (solo dígitos).');
 
-  const payloadVariante = ({ plu, tipo, deMinorista }) =>
-    ({ plu: String(plu).trim(), tipo: 'mayorista', variante: { deMinorista, tipo } });
+  const payloadVariante = ({ plu, tipo, deMinorista, venta }) =>
+    ({ plu: String(plu).trim(), tipo: 'mayorista', venta: ventaDe(venta), variante: { deMinorista, tipo } });
 
   // Filas planas [{ c, nivel }]: cada minorista/exclusivo seguido de sus variantes (nivel 1). Una variante cuyo
   // minorista no está en la lista queda suelta en nivel 0.
@@ -98,7 +102,7 @@
   }
 
   P.codModelo = {
-    ROLES, TIPOS_VARIANTE, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
+    ROLES, TIPOS_VARIANTE, VENTAS, ventaDe, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
     validarVariante, payloadVariante, agrupar, resumenVariantes, alternarAbierto, abrirTodos, textoVariantes, estaVisible, payloadMasivo, etiquetaTipo, infoInsumos,
   };
 })();

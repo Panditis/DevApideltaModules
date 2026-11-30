@@ -138,6 +138,38 @@ test('config redondeo: múltiplo en general, inválidos → 400', async () => {
   } finally { t.cerrar(); }
 });
 
+test('venta por kg: costoVenta = costo ÷ kgMP (variante: kgMP del minorista); presentacion igual que hoy', async () => {
+  const t = await montar();
+  try {
+    await t.pedir('PUT', '/config', { redondeo: 0 });
+    let g = (await t.pedir('GET', '/general')).body.codigos;
+    assert.deepStrictEqual(g.map(c => [c.venta, c.costoVenta]), [['presentacion', 12.5], ['presentacion', 12.5]]); // sin campo guardado → presentacion
+    const m = await t.pedir('PUT', '/codigos/500', { ...t.min, venta: 'kg', margenPct: 100 });
+    assert.strictEqual(m.status, 200);
+    assert.strictEqual(m.body.venta, 'kg');
+    assert.strictEqual((await t.pedir('GET', '/codigos/800')).body.venta, 'presentacion'); // la variante no hereda; el listado trae el default
+    g = (await t.pedir('GET', '/general')).body.codigos;
+    const min = g.find(c => c.plu === '500');
+    assert.strictEqual(min.costo, 12.5); // costo del código intacto
+    assert.strictEqual(min.costoVenta, 25); // 12.5 ÷ 0.5
+    assert.strictEqual(min.precioVenta, 60.5); // 25 × 2 × 1.21, por kg
+    const b = await t.pedir('PUT', '/codigos/800/margen', { margenPct: 10, actualizado: t.bulto.actualizado });
+    assert.strictEqual(g.find(c => c.plu === '800').costoVenta, 12.5); // bulto por presentación: como hoy
+    const bk = await t.pedir('PUT', '/codigos/800', { ...b.body, venta: 'kg' });
+    assert.strictEqual(bk.body.venta, 'kg');
+    const bulto = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '800');
+    assert.strictEqual(bulto.costoVenta, 25); // costo del minorista ÷ kgMP del minorista
+    assert.strictEqual(bulto.precioVenta, 27.5); // 25 × 1.1, sin IVA
+    const v = await t.pedir('POST', '/codigos/500/validar', { actualizado: m.body.actualizado });
+    assert.strictEqual(v.body.validado.costo, 12.5); // revisión sigue con el costo del código
+    assert.strictEqual(v.body.validado.precio, 60.5);
+    // igualar a SIGA por kg: 30.25 con IVA → neto 25 sobre costoVenta 25 → margen 0
+    const i = await t.pedir('POST', '/codigos/500/igualar-siga', { actualizado: v.body.actualizado });
+    assert.strictEqual(i.status, 200);
+    cerca(i.body.margenPct, 0);
+  } finally { t.cerrar(); }
+});
+
 test('general: SIGA caído al leer precios → 200 con precioSiga null', async () => {
   const t = await montar();
   try {

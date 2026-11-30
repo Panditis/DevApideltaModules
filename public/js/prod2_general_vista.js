@@ -4,7 +4,7 @@
   const P = (window.Prod2 = window.Prod2 || {});
   const { genModelo: M, ui: U } = P;
   const COLS = [
-    ['plu', 'PLU', ''], ['nombre', 'Producto', ''], ['dueno', 'Receta / familia', ''], ['tipo', 'Tipo', ''],
+    ['plu', 'PLU', ''], ['nombre', 'Producto', ''], ['dueno', 'Receta / familia', ''], ['tipo', 'Tipo', ''], ['venta', 'Venta', ''],
     ['costo', 'Costo', 'text-right'], ['margen', 'Margen %', 'text-right'], ['precio', 'Precio de venta', 'text-right'],
     ['siga', 'Precio SIGA', 'text-right'], ['dif', 'Dif. vs SIGA', 'text-right'], ['estado', 'Estado', ''], ['validado', 'Última validación', ''],
   ];
@@ -15,6 +15,7 @@
 
   const opcion = (valor, texto, sel) => `<option value="${esc(valor)}"${valor === sel ? ' selected' : ''}>${esc(texto)}</option>`;
   const opcionesTipo = sel => [['', 'Todos'], ['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo'], ['bulto', 'Bulto'], ['pack', 'Pack']].map(([v, t]) => opcion(v, t, sel)).join('');
+  const opcionesVenta = sel => [['', 'Todas'], ['kg', 'Por kg'], ['presentacion', 'Por presentación']].map(([v, t]) => opcion(v, t, sel)).join('');
   const opcionesEstado = sel => [['', 'Todos'], ['a-revisar', 'A revisar'], ['sin-margen', 'Sin margen'], ['ok', 'OK']].map(([v, t]) => opcion(v, t, sel)).join('');
   const opcionesDueno = (lista, sel) => opcion('', 'Todos', sel) + M.opcionesDueno(lista).map(o => opcion(o.clave, o.texto, sel)).join('');
 
@@ -44,6 +45,7 @@
       <div class="flex flex-wrap items-end gap-3 mb-3">
         <div><label for="p2g-texto" class="${ETIQ}">Buscar</label><input id="p2g-texto" data-gen-filtro="texto" type="search" value="${esc(f.texto)}" placeholder="PLU o producto" autocomplete="off" class="w-56 ${U.INPUT}"></div>
         <div><label for="p2g-tipo" class="${ETIQ}">Tipo</label><select id="p2g-tipo" data-gen-filtro="tipo" class="${SELECT}">${opcionesTipo(f.tipo)}</select></div>
+        <div><label for="p2g-venta" class="${ETIQ}">Venta</label><select id="p2g-venta" data-gen-filtro="venta" class="${SELECT}">${opcionesVenta(f.venta)}</select></div>
         <div><label for="p2g-dueno" class="${ETIQ}">Receta / familia</label><select id="p2g-dueno" data-gen-filtro="dueno" class="max-w-[16rem] ${SELECT}">${opcionesDueno([], f.dueno)}</select></div>
         <div><label for="p2g-estado" class="${ETIQ}">Estado</label><select id="p2g-estado" data-gen-filtro="estado" class="${SELECT}">${opcionesEstado(f.estado)}</select></div>
         <p class="text-xs text-gris max-w-md">«Validar» confirma el costo y el precio actuales de un código. ${esc(M.AVISO_VALIDAR)}</p>
@@ -92,7 +94,7 @@
 
   function acciones(c, est) {
     const ocupado = est.ocupado.includes(c.plu);
-    const sinCosto = c.costo == null;
+    const sinCosto = c.costoVenta == null;
     const tipIgualar = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (sinCosto ? 'Falta costo' : 'Calcula el margen una vez para llegar al precio de SIGA');
     const tipValidar = sinCosto ? 'Falta costo' : (c.margenPct == null ? 'Definí el margen primero' : 'Confirma el costo y el precio actuales');
     return `<div class="flex gap-1">
@@ -105,15 +107,18 @@
     const fuente = M.fuenteTexto(c.fuente);
     const dif = M.diferencia(c.precioVenta, c.precioSiga);
     const iva = c.conIva ? 'c/IVA' : 's/IVA';
+    const kg = c.venta === 'kg';
+    const porKg = n => (n == null ? '—' : `${M.dinero(n)} /kg`);
     const detalle = abierta ? `<tr id="p2g-det-${esc(c.plu)}" data-gen-fila="${esc(c.plu)}"><td colspan="${NCOLS}" class="px-4 py-2 bg-bg text-sm"><ul class="list-disc pl-5 space-y-0.5">${(c.motivos || []).map(m => `<li>${esc(M.textoMotivo(m))}</li>`).join('')}</ul>${c.validado && c.estado === 'a-revisar' ? `<p class="mt-1 text-xs text-gris">Precio validado: ${esc(M.dinero(c.validado.precio))} · precio actual: ${esc(M.dinero(c.precioVenta))}</p>` : ''}</td></tr>` : '';
     return `<tr data-gen-fila="${esc(c.plu)}" class="hover:bg-bg/60">
       <th scope="row" class="${U.TD} text-left font-semibold tabular-nums">${esc(c.plu)}</th>
       <td class="${U.TD}">${esc(c.nombre || '—')}</td>
       <td class="${U.TD} text-gris">${esc(M.duenoTexto(c))}</td>
       <td class="${U.TD} text-xs">${esc(M.tipoTexto(c))}</td>
-      <td class="${U.TD} text-right tabular-nums">${esc(M.dinero(c.costo))}${fuente ? `<span class="block text-[11px] text-gris">${esc(fuente)}</span>` : ''}</td>
+      <td class="${U.TD} text-xs"><span class="${U.CHIP} ${kg ? 'bg-warn/10 text-warn' : 'bg-borde/60 text-gris'}">${esc(M.ventaTexto(c))}</span></td>
+      <td class="${U.TD} text-right tabular-nums">${esc(kg ? porKg(c.costoVenta) : M.dinero(c.costoVenta))}${kg ? `<span class="block text-[11px] text-gris">Presentación ${esc(M.dinero(c.costo))}</span>` : ''}${fuente ? `<span class="block text-[11px] text-gris">${esc(fuente)}</span>` : ''}</td>
       <td class="${U.TD} text-right">${celdaMargen(c, est)}</td>
-      <td class="${U.TD} text-right tabular-nums"><span data-gen-precio="${esc(c.plu)}" class="font-semibold">${esc(M.dinero(c.precioVenta))}</span><span class="block text-[11px] text-gris">${iva}</span></td>
+      <td class="${U.TD} text-right tabular-nums"><span data-gen-precio="${esc(c.plu)}" class="font-semibold">${esc(kg ? porKg(c.precioVenta) : M.dinero(c.precioVenta))}</span><span class="block text-[11px] text-gris">${iva}</span></td>
       <td class="${U.TD} text-right tabular-nums">${esc(M.dinero(c.precioSiga))}</td>
       <td class="${U.TD} text-right tabular-nums"><span data-gen-dif="${esc(c.plu)}">${esc(M.textoDif(dif))}</span></td>
       <td class="${U.TD}">${celdaEstado(c, abierta)}</td>
@@ -134,7 +139,7 @@
     const precio = M.precioVivo(c, txt, ivaPct, redondeo);
     const p = raiz.querySelector(`[data-gen-precio="${c.plu}"]`);
     const d = raiz.querySelector(`[data-gen-dif="${c.plu}"]`);
-    if (p) p.textContent = M.dinero(precio);
+    if (p) p.textContent = c.venta === 'kg' && precio != null ? `${M.dinero(precio)} /kg` : M.dinero(precio);
     if (d) d.textContent = M.textoDif(M.diferencia(precio, c.precioSiga));
   }
 

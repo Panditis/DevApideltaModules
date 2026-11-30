@@ -9,7 +9,7 @@
   const q = sel => el('p2General').querySelector(sel);
   let est = {
     cargando: true, error: null, codigos: [], ivaPct: 0, tolerancia: null, redondeo: null, sigaDisponible: true,
-    filtro: { texto: '', tipo: '', dueno: '', estado: '' }, orden: { col: 'estado', dir: 'asc' },
+    filtro: { texto: '', tipo: '', dueno: '', estado: '', venta: '' }, orden: { col: 'estado', dir: 'asc' },
     expandidos: [], filaEst: {}, ocupado: [],
   };
   const setEst = parche => { est = { ...est, ...parche }; };
@@ -97,15 +97,16 @@
 
   async function igualar(plu) {
     const c = codigo(plu);
-    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula el margen una sola vez para que el precio final sea ${M.dinero(c.precioSiga)}. Después el margen queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
+    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula el margen una sola vez para que el precio final sea ${M.dinero(c.precioSiga)}${c.venta === 'kg' ? ' /kg' : ''}. Después el margen queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
     if (ok) accionFila(plu, 'Margen igualado a SIGA', x => api.general.igualarSiga(plu, x.actualizado));
   }
 
   async function validar(plu) {
     const c = codigo(plu);
     const cambio = c.estado === 'a-revisar' && c.validado
-      ? `Precio validado: ${M.dinero(c.validado.precio)}. Precio nuevo: ${M.dinero(c.precioVenta)}. ` : '';
-    const ok = await confirmar(`${cambio}Validar el PLU ${plu} confirma su costo (${M.dinero(c.costo)}) y su precio (${M.dinero(c.precioVenta)}) actuales. ${M.AVISO_VALIDAR}`, { textoOk: 'Validar' });
+      ? `Precio validado: ${M.dinero(c.validado.precio)}. Precio nuevo: ${M.dinero(c.precioVenta)}${c.venta === 'kg' ? ' /kg' : ''}. ` : '';
+    const u = c.venta === 'kg' ? ' /kg' : '';
+    const ok = await confirmar(`${cambio}Validar el PLU ${plu} confirma su costo (${M.dinero(c.costoVenta)}${u}) y su precio (${M.dinero(c.precioVenta)}${u}) actuales. ${M.AVISO_VALIDAR}`, { textoOk: 'Validar' });
     if (ok) accionFila(plu, 'Validado', x => api.general.validar(plu, x.actualizado));
   }
 

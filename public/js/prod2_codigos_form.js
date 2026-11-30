@@ -29,9 +29,18 @@
     </div>`;
   }
 
+  // Radios "Producto final / Fraccionado" (name configurable: el form de código y el de variante manual).
+  function ventaHtml(venta, name = 'p2CodVenta') {
+    const radios = M.VENTAS.map(([v, t, ayuda]) => `<label class="flex items-start gap-2 text-sm cursor-pointer"><input type="radio" name="${name}" value="${v}" class="mt-1 accent-verde"${v === venta ? ' checked' : ''}>
+      <span><b class="text-ink">${t}</b> <span class="text-gris">— ${ayuda}</span></span></label>`).join('');
+    return `<fieldset class="mt-3"><legend class="block text-xs font-semibold text-gris mb-1">Cómo se vende</legend><div class="flex flex-col gap-1">${radios}</div></fieldset>`;
+  }
+  const leerVenta = (name = 'p2CodVenta') => { const n = document.querySelector(`input[name="${name}"]:checked`); return n ? n.value : null; };
+
   function html(b, editando, editor, tipoDueno, panel) {
     return `<form id="p2CodForm" novalidate>
       ${htmlCampos(b, editando, tipoDueno)}
+      ${ventaHtml(b.venta)}
       ${FR.panelHtml(b.fraccionado)}
       ${panel.html()}
       <h4 class="font-disp text-sm font-bold text-ink mt-4 mb-1">Insumos del código</h4>
@@ -46,7 +55,7 @@
   // Lee los inputs del encabezado (PLU, tipo, kg) sobre el borrador.
   function leerCampos(b) {
     const v = id => { const n = document.getElementById(id); return n ? n.value : null; };
-    return { ...b, plu: v('p2CodPlu') ?? b.plu, tipo: v('p2CodTipo') ?? b.tipo, kgMP: v('p2CodKg') ?? b.kgMP, fraccionado: FR.leer(b.fraccionado) };
+    return { ...b, plu: v('p2CodPlu') ?? b.plu, tipo: v('p2CodTipo') ?? b.tipo, kgMP: v('p2CodKg') ?? b.kgMP, venta: leerVenta() ?? b.venta, fraccionado: FR.leer(b.fraccionado) };
   }
 
   /**
@@ -101,5 +110,5 @@
     }
   }
 
-  P.codForm = { abrir };
+  P.codForm = { abrir, ventaHtml, leerVenta };
 })();
