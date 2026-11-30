@@ -10,7 +10,7 @@ const tmpRuta = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prod2-'))
 
 test('leer sin archivo devuelve estructura vacía', async () => {
   const s = crearStore(tmpRuta());
-  assert.deepStrictEqual(await s.leer(), { version: 1, config: { tolerancia: 3 }, recetas: [], familias: [], codigos: [] });
+  assert.deepStrictEqual(await s.leer(), { version: 1, config: { tolerancia: 3, redondeo: 50 }, recetas: [], familias: [], codigos: [] });
 });
 
 test('guardar crea con id y actualizado; 409 si actualizado no coincide', async () => {
