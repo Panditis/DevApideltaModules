@@ -117,8 +117,8 @@ test('validar, a revisar por tolerancia, alertas y config', async () => {
     assert.notStrictEqual(g.precioVenta, g.validado.precio);
     assert.deepStrictEqual((await t.pedir('GET', '/alertas')).body, { aRevisar: 2, sinMargen: 0, tolerancia: 3 });
     for (const bad of [-1, 101, 'x', null]) assert.strictEqual((await t.pedir('PUT', '/config', { tolerancia: bad })).status, 400);
-    assert.deepStrictEqual((await t.pedir('PUT', '/config', { tolerancia: 10 })).body, { tolerancia: 10, redondeo: 0 });
-    assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 10, redondeo: 0 });
+    assert.deepStrictEqual((await t.pedir('PUT', '/config', { tolerancia: 10 })).body, { tolerancia: 10, redondeo: 0, margenLocales: 25 });
+    assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 10, redondeo: 0, margenLocales: 25 });
     assert.strictEqual((await t.pedir('GET', '/alertas')).body.aRevisar, 0);
   } finally { t.cerrar(); }
 });
@@ -126,10 +126,10 @@ test('validar, a revisar por tolerancia, alertas y config', async () => {
 test('config redondeo: múltiplo en general, inválidos → 400', async () => {
   const t = await montar();
   try {
-    assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 3, redondeo: 50 });
+    assert.deepStrictEqual((await t.pedir('GET', '/config')).body, { tolerancia: 3, redondeo: 50, margenLocales: 25 });
     for (const bad of [-1, 100001, 'x', null]) assert.strictEqual((await t.pedir('PUT', '/config', { redondeo: bad })).status, 400);
     assert.strictEqual((await t.pedir('PUT', '/config', {})).status, 400);
-    assert.deepStrictEqual((await t.pedir('PUT', '/config', { redondeo: 100 })).body, { tolerancia: 3, redondeo: 100 });
+    assert.deepStrictEqual((await t.pedir('PUT', '/config', { redondeo: 100 })).body, { tolerancia: 3, redondeo: 100, margenLocales: 25 });
     await t.pedir('PUT', '/codigos/500/margen', { margenPct: 400, actualizado: t.min.actualizado }); // 12.5 × 5 × 1.21 = 75.625
     const g = (await t.pedir('GET', '/general')).body;
     assert.strictEqual(g.redondeo, 100);
@@ -178,5 +178,102 @@ test('general: SIGA caído al leer precios → 200 con precioSiga null', async (
     assert.strictEqual(r.status, 200);
     assert.ok(r.body.codigos.every(c => c.precioSiga === null));
     assert.strictEqual(r.body.sigaDisponible, false);
+  } finally { t.cerrar(); }
+});
+
+test('config margenLocales: default 25, PUT parcial, inválidos → 400; general lo devuelve', async () => {
+  const t = await montar();
+  try {
+    assert.strictEqual((await t.pedir('GET', '/config')).body.margenLocales, 25);
+    assert.strictEqual((await t.pedir('GET', '/general')).body.margenLocales, 25);
+    for (const bad of [-1, 1001, 'x', null]) assert.strictEqual((await t.pedir('PUT', '/config', { margenLocales: bad })).status, 400);
+    assert.deepStrictEqual((await t.pedir('PUT', '/config', { margenLocales: 30 })).body, { tolerancia: 3, redondeo: 50, margenLocales: 30 });
+    assert.deepStrictEqual((await t.pedir('PUT', '/config', { redondeo: 0 })).body, { tolerancia: 3, redondeo: 0, margenLocales: 30 });
+    assert.strictEqual((await t.pedir('GET', '/general')).body.margenLocales, 30);
+  } finally { t.cerrar(); }
+});
+
+// Fixture: 500 costoVenta 12.5 (presentación, con IVA), SIGA 30.25 → neto 25 → margen total 100 → producción 75 con locales 25.
+test('margen de producción: PUT ok / supera SIGA 400 / sin SIGA ok; general suma precioProduccion y máximo', async () => {
+  const t = await montar();
+  try {
+    let g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
+    assert.strictEqual(g.margenProduccion, null);
+    assert.strictEqual(g.precioProduccion, null);
+    assert.strictEqual(g.margenProduccionMax, 75);
+    assert.strictEqual((await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 10 })).status, 400); // sin versión
+    assert.strictEqual((await t.pedir('PUT', '/codigos/500/margen-produccion', { actualizado: t.min.actualizado })).status, 400); // sin campo
+    assert.strictEqual((await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: -100, actualizado: t.min.actualizado })).status, 400);
+    assert.strictEqual((await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 10, actualizado: 'viejo' })).status, 409);
+    const supera = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 80, actualizado: t.min.actualizado });
+    assert.strictEqual(supera.status, 400);
+    assert.match(supera.body.error, /supera el de SIGA \(\$ 30\.25\)\. Máximo: 75 %/);
+    const ok = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 30, actualizado: t.min.actualizado });
+    assert.strictEqual(ok.status, 200);
+    assert.strictEqual(ok.body.margenProduccion, 30);
+    assert.strictEqual(ok.body.margenPct, null); // independiente de margenPct
+    g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
+    assert.strictEqual(g.margenProduccion, 30);
+    assert.strictEqual(g.precioProduccion, 23.44); // 12.5 × 1.55 × 1.21 = 23.44375
+    // sin precio SIGA (bulto 800) o SIGA caído: se guarda igual
+    assert.strictEqual((await t.pedir('PUT', '/codigos/800/margen-produccion', { margenProduccion: 500, actualizado: t.bulto.actualizado })).status, 200);
+    t.estado.sigaCaido = true;
+    const caido = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 500, actualizado: ok.body.actualizado });
+    assert.strictEqual(caido.status, 200);
+    const n = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: null, actualizado: caido.body.actualizado });
+    assert.strictEqual(n.body.margenProduccion, null);
+  } finally { t.cerrar(); }
+});
+
+test('igualar-produccion: precioProduccion == precioSiga; errores 400/503', async () => {
+  const t = await montar();
+  try {
+    const r = await t.pedir('POST', '/codigos/500/igualar-produccion', { actualizado: t.min.actualizado });
+    assert.strictEqual(r.status, 200);
+    cerca(r.body.margenProduccion, 75);
+    const g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
+    assert.strictEqual(g.precioProduccion, g.precioSiga);
+    assert.strictEqual((await t.pedir('POST', '/codigos/500/igualar-produccion', {})).status, 400);
+    assert.strictEqual((await t.pedir('POST', '/codigos/800/igualar-produccion', { actualizado: t.bulto.actualizado })).status, 400); // sin precio SIGA
+    await t.pedir('PUT', '/config', { margenLocales: 1000 }); // total 100 − 1000 → ≤ −100
+    const bajo = await t.pedir('POST', '/codigos/500/igualar-produccion', { actualizado: r.body.actualizado });
+    assert.strictEqual(bajo.status, 400);
+    assert.match(bajo.body.error, /-100 %/);
+    t.estado.sigaCaido = true;
+    assert.strictEqual((await t.pedir('POST', '/codigos/500/igualar-produccion', { actualizado: r.body.actualizado })).status, 503);
+    t.estado.sigaCaido = false;
+    t.estado.costos['100'] = null;
+    const sinCosto = await t.pedir('POST', '/codigos/500/igualar-produccion', { actualizado: r.body.actualizado });
+    assert.strictEqual(sinCosto.status, 400);
+    assert.match(sinCosto.body.error, /falta costo/i);
+  } finally { t.cerrar(); }
+});
+
+test('margenProduccion: la edición normal y la carga masiva de insumos lo conservan', async () => {
+  const t = await montar();
+  try {
+    const m = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 30, actualizado: t.min.actualizado });
+    const { margenProduccion, ...sin } = m.body;
+    const e = await t.pedir('PUT', '/codigos/500', sin);
+    assert.strictEqual(e.status, 200);
+    assert.strictEqual(e.body.margenProduccion, 30);
+    const masivo = await t.pedir('POST', '/codigos/insumos-masivo', { plus: ['500'], insumos: [{ plu: '302', cantidad: 1, rol: 'envase' }], modo: 'agregar', expectedActualizados: { 500: e.body.actualizado } });
+    assert.strictEqual(masivo.status, 200);
+    assert.strictEqual(masivo.body.codigos[0].margenProduccion, 30);
+  } finally { t.cerrar(); }
+});
+
+test('margen de producción por kg: usa costoVenta (costo ÷ kgMP)', async () => {
+  const t = await montar();
+  try {
+    const k = await t.pedir('PUT', '/codigos/500', { ...t.min, venta: 'kg' });
+    // costoVenta 25; SIGA 30.25 → neto 25 → total 0 → producción −25
+    const r = await t.pedir('POST', '/codigos/500/igualar-produccion', { actualizado: k.body.actualizado });
+    assert.strictEqual(r.status, 200);
+    cerca(r.body.margenProduccion, -25);
+    const g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
+    assert.strictEqual(g.costoVenta, 25);
+    assert.strictEqual(g.precioProduccion, 30.25);
+    assert.strictEqual(g.margenProduccionMax, -25);
   } finally { t.cerrar(); }
 });

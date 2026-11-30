@@ -65,6 +65,7 @@
     raiz.innerHTML = E.html(est);
     refrescar();
     if (est.tab === 'codigos') P.codigos.montar({ tipo: 'familia', id: est.borrador.id, actualizado: est.borrador.actualizado }, sucio());
+    if (est.tab === 'margenes') P.margenes.montar({ tipo: 'familia', id: est.borrador.id });
   }
 
   // Repinta solo costos y el chip de cambios: no toca los inputs (no pierde el foco al tipear).

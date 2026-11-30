@@ -83,6 +83,31 @@
     return paso > 0 ? Math.round(n / paso) * paso : r2(n);
   }
 
+  // ── margen de producción (tab Márgenes): márgenes SUMADOS, sin redondeo (el servidor da el valor final) ──────────────────────
+  // precio = costoVenta × (1 + mp/100 + ml/100) × (1 + IVA/100 si lleva IVA). null si falta costo o el margen tipeado no es válido/vacío.
+  function precioProduccionVivo(c, txt, margenLocales, ivaPct) {
+    const m = parsearMargen(txt);
+    if (!m.ok || m.valor == null || c.costoVenta == null) return null;
+    return r2(c.costoVenta * (1 + m.valor / 100 + (margenLocales || 0) / 100) * (c.conIva ? 1 + (ivaPct || 0) / 100 : 1));
+  }
+  // Bloquea guardar si el precio calculado supera el de SIGA, o el margen supera el máximo que informa el servidor. Sin precio de SIGA se permite.
+  function chequearSigaProduccion(c, txt, margenLocales, ivaPct) {
+    const m = parsearMargen(txt);
+    if (!m.ok || m.valor == null || c.precioSiga == null) return { supera: false };
+    const precio = precioProduccionVivo(c, txt, margenLocales, ivaPct);
+    const max = c.margenProduccionMax;
+    if ((precio != null && precio > r2(c.precioSiga)) || (max != null && m.valor > max)) {
+      return { supera: true, max, texto: `Supera el precio de SIGA${max == null ? '' : ` · máx. ${pct(max)}`}` };
+    }
+    return { supera: false };
+  }
+  const filtrarPorDueno = (lista, d) => lista.filter(c => c.dueno && c.dueno.tipo === d.tipo && String(c.dueno.id) === String(d.id));
+  function parsearMargenLocales(txt) {
+    const r = leerNumero(txt);
+    if (r.vacio || r.malo || r.n < 0 || r.n > 1000) return { ok: false, error: 'El margen de locales tiene que ser un número entre 0 y 1000.' };
+    return { ok: true, valor: r.n };
+  }
+
   // ── filtros, orden y conteos ───────────────────────────────────────────────────────────────────
   function filtrar(lista, f) {
     const q = String(f.texto || '').trim().toLowerCase();
@@ -118,6 +143,6 @@
 
   P.genModelo = {
     AVISO_VALIDAR, ESTADOS, num, pct, dinero, textoMotivo, estadoInfo, tipoClave, tipoTexto, ventaClave, ventaTexto, fuenteTexto, duenoTexto, diferencia, textoDif,
-    parsearMargen, parsearTolerancia, parsearRedondeo, precioVivo, filtrar, ordenar, opcionesDueno, contar,
+    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioVivo, precioProduccionVivo, chequearSigaProduccion, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

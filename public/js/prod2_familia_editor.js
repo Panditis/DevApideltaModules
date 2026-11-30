@@ -1,4 +1,4 @@
-// Producción v2 · editor de una familia (pestañas Familia y Códigos): HTML + eventos + repintado de cálculos.
+// Producción v2 · editor de una familia (pestañas Familia, Códigos y Márgenes): HTML + eventos + repintado de cálculos.
 // Funciones puras estado → HTML; el estado y las llamadas a la API viven en prod2_familias.js.
 // El costo (resumen, desglose, nota del costo base) se repinta en los [data-fcalc] sin tocar los inputs.
 // Usa esc() y fmtMoney() de precios_comun.js.
@@ -6,7 +6,7 @@
   const P = (window.Prod2 = window.Prod2 || {});
   const U = P.ui;
   const M = P.famModelo;
-  const PESTANAS = [{ id: 'familia', texto: 'Familia (costo)' }, { id: 'codigos', texto: 'Códigos' }];
+  const PESTANAS = [{ id: 'familia', texto: 'Familia (costo)' }, { id: 'codigos', texto: 'Códigos' }, { id: 'margenes', texto: 'Márgenes' }];
   const money = n => (n == null ? '—' : `$ ${fmtMoney(n)}`);
 
   const campo = (id, etiqueta, valor, extra = '', pie = '') => `<div><label for="${id}" class="block text-xs font-semibold text-gris mb-1">${etiqueta}</label>
@@ -76,7 +76,9 @@
 
   // Los códigos los pinta y maneja prod2_codigos.js dentro de #p2Codigos.
   const htmlCodigos = () => '<div id="p2Codigos"></div>';
-  const HTML_PESTANA = { familia: htmlFamilia, codigos: htmlCodigos };
+  // Los márgenes de producción los pinta y maneja prod2_margenes.js dentro de #p2Margenes.
+  const htmlMargenes = () => '<div id="p2Margenes"></div>';
+  const HTML_PESTANA = { familia: htmlFamilia, codigos: htmlCodigos, margenes: htmlMargenes };
 
   function htmlTabs(activa) {
     const tabs = PESTANAS.map(t => {

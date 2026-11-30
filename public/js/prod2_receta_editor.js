@@ -1,4 +1,4 @@
-// Producción v2 · editor de una receta (pestañas Receta, Costos y Códigos). Modelo del formulario + HTML + eventos.
+// Producción v2 · editor de una receta (pestañas Receta, Costos, Códigos y Márgenes). Modelo del formulario + HTML + eventos.
 // El borrador es inmutable: cada cambio devuelve un objeto nuevo y se lo pasa al controlador (prod2_recetas.js).
 // Punto de extensión: PESTANAS + HTML_PESTANA (agregar acá las pestañas de etapas siguientes).
 // Usa esc() de precios_comun.js.
@@ -7,7 +7,7 @@
   const U = P.ui;
   const C = P.costeo;
   const ROLES = ['envase', 'tapa', 'bolsa', 'etiqueta', 'otro'];
-  const PESTANAS = [{ id: 'receta', texto: 'Receta' }, { id: 'costos', texto: 'Costos' }, { id: 'codigos', texto: 'Códigos' }];
+  const PESTANAS = [{ id: 'receta', texto: 'Receta' }, { id: 'costos', texto: 'Costos' }, { id: 'codigos', texto: 'Códigos' }, { id: 'margenes', texto: 'Márgenes' }];
   const FILA_NUEVA = {
     ingredientes: () => ({ plu: '', cantidad: '', unidad: 'kg' }),
     insumos: () => ({ plu: '', cantidad: '1', rol: 'envase' }),
@@ -163,7 +163,9 @@
 
   // Los códigos los pinta y maneja prod2_codigos.js dentro de #p2Codigos (ver P.codigos.montar en prod2_recetas.js).
   const htmlCodigos = () => '<div id="p2Codigos"></div>';
-  const HTML_PESTANA = { receta: htmlReceta, costos: htmlCostos, codigos: htmlCodigos };
+  // Los márgenes de producción los pinta y maneja prod2_margenes.js dentro de #p2Margenes.
+  const htmlMargenes = () => '<div id="p2Margenes"></div>';
+  const HTML_PESTANA = { receta: htmlReceta, costos: htmlCostos, codigos: htmlCodigos, margenes: htmlMargenes };
 
   function htmlTabs(activa) {
     const tabs = PESTANAS.map(t => {

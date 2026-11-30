@@ -697,6 +697,7 @@ app.get('/js/prod2_codigos_variantes.js', (_req, res) => res.sendFile(path.join(
 app.get('/js/prod2_codigos_masivo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_masivo.js')));
 app.get('/js/prod2_codigos_vista.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos_vista.js')));
 app.get('/js/prod2_codigos.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_codigos.js')));
+app.get('/js/prod2_margenes.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_margenes.js')));
 app.get('/js/prod2_recetas.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_recetas.js')));
 app.get('/js/prod2_familias.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_familias.js')));
 app.get('/js/prod2_general_modelo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_general_modelo.js')));

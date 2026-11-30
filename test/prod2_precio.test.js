@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { precioDeVenta, margenParaPrecio, conIvaDe, costoDeVenta } = require('../lib/prod2_precio');
+const { precioDeVenta, margenParaPrecio, precioConLocales, margenProduccionParaPrecio, conIvaDe, costoDeVenta } = require('../lib/prod2_precio');
 const { estadoDe, snapshotValidado } = require('../lib/prod2_revision');
 
 const IVA = { ivaPct: 21, conIva: true };
@@ -67,4 +67,22 @@ test('costoDeVenta: presentacion = costo; kg = costo ÷ kgMP (variante: del mino
   for (const [c, costo, k] of [[{ kgMP: 0, venta: 'kg' }, 10], [{ venta: 'kg' }, 10], [{ kgMP: 1, venta: 'kg' }, null], [{ venta: 'kg', variante: {} }, 10, undefined], [{ kgMP: 1 }, null]]) {
     assert.strictEqual(costoDeVenta(c, costo, k), null, JSON.stringify(c));
   }
+});
+
+test('precioConLocales: márgenes sumados sobre el costo, con y sin IVA; inválidos → null', () => {
+  assert.strictEqual(precioConLocales(100, 30, 25, SIN), 155);
+  assert.ok(Math.abs(precioConLocales(100, 30, 25, IVA) - 187.55) < 1e-9);
+  assert.strictEqual(precioConLocales(100, -125, 25, SIN), null); // factor 0
+  assert.strictEqual(precioConLocales(null, 30, 25, SIN), null);
+  assert.strictEqual(precioConLocales(100, null, 25, SIN), null);
+  assert.strictEqual(precioConLocales(100, 30, null, SIN), null);
+});
+
+test('margenProduccionParaPrecio: inverso de precioConLocales; costo ≤ 0 o resultado ≤ −100 → null', () => {
+  assert.ok(Math.abs(margenProduccionParaPrecio(155, 100, 25, SIN) - 30) < 1e-9);
+  assert.ok(Math.abs(margenProduccionParaPrecio(187.55, 100, 25, IVA) - 30) < 1e-9);
+  assert.strictEqual(margenProduccionParaPrecio(155, 0, 25, SIN), null);
+  assert.strictEqual(margenProduccionParaPrecio(20, 100, 25, SIN), null); // −80 − 25 = −105
+  assert.strictEqual(margenProduccionParaPrecio(null, 100, 25, SIN), null);
+  for (const mp of [-50, 0, 12.345, 75]) assert.ok(Math.abs(margenProduccionParaPrecio(precioConLocales(73.21, mp, 25, IVA), 73.21, 25, IVA) - mp) < 1e-9);
 });

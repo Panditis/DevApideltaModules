@@ -111,8 +111,10 @@ function pintarCostosEsq(panel, cfg) {
     <div class="cfg-pie mt-4"><span class="esq-msg text-sm" role="status" aria-live="polite"></span>
       <button type="button" class="esq-guardar cfg-btn">Guardar costos</button></div>
   </div>
-  ${htmlCompartidosEsq(cfg.compartidos)}`;
+  ${htmlCompartidosEsq(cfg.compartidos)}
+  ${htmlMargenLocalesEsq()}`;
   conectarCompartidosEsq(panel);
+  conectarMargenLocalesEsq(panel);
   const bloque = panel.querySelector('[data-guardable]');
   bloque.querySelectorAll('[data-lista]').forEach(pintarTotalesEsq);
   bloque.addEventListener('input', e => { const c = e.target.closest('[data-lista]'); if (c) pintarTotalesEsq(c); });
@@ -163,6 +165,42 @@ function conectarCompartidosEsq(panel) {
     const err = errorCompartidosEsq(body);
     if (err) return msgEsq(card.querySelector('.esq-msg'), err, 'text-crit');
     guardarBloqueEsq(card, urlEsq('/compartidos'), body, () => msgEsq(card.querySelector('.esq-msg'), 'Guardado', 'text-ok'));
+  };
+}
+
+// ── Margen de locales (Producción v2): se suma al margen de producción en la tab Márgenes. GET/PUT /api/precios/prod2/config { margenLocales } ──
+const URL_PROD2_CONFIG_ESQ = '/api/precios/prod2/config';
+function htmlMargenLocalesEsq() {
+  return `<div class="cfg-grid cfg-grid-angosta mt-4"><div class="cfg-card min-w-0" id="esqMargenLocalesCard">
+    <h3 class="cfg-h">Margen de locales</h3>
+    <p class="cfg-ayuda">Se suma al margen de producción en la tab Márgenes de recetas y familias.</p>
+    <div class="cfg-campo"><label for="esqMargenLocales">Margen de locales (%)</label>
+      ${campoU('<input id="esqMargenLocales" type="number" step="any" min="0" max="1000" value="25">', '%', { w: 'w-32' })}</div>
+    <div class="cfg-pie"><span class="esq-msg text-sm" role="status" aria-live="polite"></span><button type="button" class="esq-guardar-ml cfg-btn">Guardar</button></div>
+  </div></div>`;
+}
+// null si vale (0 a 1000); si no, el mensaje.
+function errorMargenLocalesEsq(v) { return v != null && v >= 0 && v <= 1000 ? null : 'Margen de locales: un número de 0 a 1000 %'; }
+async function conectarMargenLocalesEsq(panel) {
+  const card = panel.querySelector('#esqMargenLocalesCard');
+  const input = card.querySelector('#esqMargenLocales');
+  const msg = card.querySelector('.esq-msg');
+  const pedir = async opts => {
+    const res = await fetch(URL_PROD2_CONFIG_ESQ, opts);
+    const d = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((d && d.error) || `Error ${res.status} del servidor`);
+    return d;
+  };
+  try { const d = await pedir(); if (d && d.margenLocales != null) input.value = d.margenLocales; } catch (e) { msgEsq(msg, 'No se pudo leer el margen de locales: ' + e.message, 'text-crit'); }
+  card.querySelector('.esq-guardar-ml').onclick = async () => {
+    const v = numOrNull(input.value);
+    const err = errorMargenLocalesEsq(v);
+    if (err) return msgEsq(msg, err, 'text-crit');
+    try {
+      const d = await pedir({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ margenLocales: v }) });
+      if (d && d.margenLocales != null) input.value = d.margenLocales;
+      msgEsq(msg, 'Guardado', 'text-ok');
+    } catch (e) { msgEsq(msg, e.message, 'text-crit'); }
   };
 }
 

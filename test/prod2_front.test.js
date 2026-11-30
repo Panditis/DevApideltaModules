@@ -14,7 +14,7 @@ const server = leer('server.js');
 const JS_DIR = path.join(RAIZ, 'public/js');
 const nuevos = fs.readdirSync(JS_DIR).filter(f => /^prod2_.*\.js$/.test(f));
 const CODIGOS = ['fraccionado', 'modelo', 'dialogo', 'insumos', 'formula', 'form', 'variantes', 'masivo', 'vista', ''].map(n => (n ? `prod2_codigos_${n}` : 'prod2_codigos'));
-const GENERAL = ['prod2_general_modelo', 'prod2_general_vista', 'prod2_general', 'prod2_general_badge'];
+const GENERAL = ['prod2_general_modelo', 'prod2_general_vista', 'prod2_general', 'prod2_general_badge', 'prod2_margenes'];
 const ORDEN = ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_import_modal', ...CODIGOS, 'prod2_recetas', 'prod2_familias', ...GENERAL];
 
 test('shell: navtab, badge, panel master-detail y modal de importación', () => {
@@ -867,4 +867,25 @@ test('paridad front/back con subreceta: costoKg del editor = el del back usando 
   assert.ok(costeo.costoKg > 0);
   assert.strictEqual(c.costoKg, costeo.costoKg);
   assert.strictEqual(c.subtotalLote, costeo.subtotalLote);
+});
+
+test('márgenes: fórmula con márgenes sumados, bloqueo por SIGA y filtrado por dueño', () => {
+  const { genModelo: M } = cargar();
+  const c = { ...GEN, costoVenta: 100, conIva: false, precioSiga: 200, margenProduccionMax: 75 };
+  assert.strictEqual(M.precioProduccionVivo(c, '30', 25, 21), 155);
+  assert.strictEqual(M.precioProduccionVivo({ ...c, conIva: true }, '30', 25, 21), 187.55);
+  assert.strictEqual(M.precioProduccionVivo(c, '', 25, 21), null);
+  assert.strictEqual(M.precioProduccionVivo({ ...c, costoVenta: null }, '30', 25, 21), null);
+  assert.strictEqual(M.chequearSigaProduccion(c, '75', 25, 21).supera, false); // justo en el tope (precio 200)
+  const sup = M.chequearSigaProduccion(c, '80', 25, 21);
+  assert.strictEqual(sup.supera, true);
+  assert.match(sup.texto, /^Supera el precio de SIGA · máx\. 75 %$/);
+  assert.strictEqual(M.chequearSigaProduccion({ ...c, precioSiga: null }, '900', 25, 21).supera, false, 'sin SIGA se permite');
+  assert.strictEqual(M.chequearSigaProduccion(c, '', 25, 21).supera, false);
+  assert.strictEqual(M.chequearSigaProduccion({ ...c, precioSiga: 150, margenProduccionMax: null }, '30', 25, 21).supera, true);
+  assert.deepStrictEqual(M.filtrarPorDueno([GEN, GEN_OK, GEN_BULTO], { tipo: 'receta', id: 'r1' }).map(x => x.plu), ['500', '800']);
+  assert.deepStrictEqual(M.filtrarPorDueno([GEN, GEN_OK], { tipo: 'familia', id: 'f1' }).map(x => x.plu), ['900']);
+  assert.strictEqual(M.parsearMargenLocales('25').valor, 25);
+  assert.strictEqual(M.parsearMargenLocales('1001').ok, false);
+  assert.strictEqual(M.parsearMargenLocales('-1').ok, false);
 });

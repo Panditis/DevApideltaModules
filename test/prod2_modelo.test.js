@@ -107,9 +107,11 @@ const COD = () => ({ plu: 600, dueno: { tipo: 'receta', id: 'r1' }, kgMP: '0.5',
 test('validarCodigo normaliza (margen null por defecto) sin mutar', () => {
   const e = COD();
   const c = validarCodigo(e, { datos: DATOS() });
-  assert.deepStrictEqual(c, { plu: '600', dueno: { tipo: 'receta', id: 'r1' }, kgMP: 0.5, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null, venta: 'presentacion' });
+  assert.deepStrictEqual(c, { plu: '600', dueno: { tipo: 'receta', id: 'r1' }, kgMP: 0.5, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null, margenProduccion: null, venta: 'presentacion' });
   assert.strictEqual(e.plu, 600);
   assert.strictEqual(validarCodigo({ ...e, margenPct: -50 }, { datos: DATOS() }).margenPct, -50);
+  assert.strictEqual(validarCodigo({ ...e, margenProduccion: 30 }, { datos: DATOS() }).margenProduccion, 30);
+  assert.throws(() => validarCodigo({ ...e, margenProduccion: -100 }, { datos: DATOS() }), err => err.status === 400 && /Margen de producción/.test(err.message));
 });
 
 test('validarCodigo venta: null/ausente → presentacion, kg se guarda (variante con selector propio), otro → 400', () => {
