@@ -93,9 +93,10 @@
     guardar: (id, receta) => pedir(`/${q(id)}`, { method: 'PUT', body: receta }),
     eliminar: (id, actualizado) => pedir(`/${q(id)}?actualizado=${q(actualizado)}`, { method: 'DELETE' }),
     // id 'nueva' = diff contra receta vacía. No escribe.
-    importarSiga: (id, pluOrigen) => pedir(`/${q(id)}/importar-siga`, { method: 'POST', body: { pluOrigen } }),
-    aplicarImportacion: (id, pluOrigen, expectedActualizado) =>
-      pedir(`/${q(id)}/aplicar-importacion`, { method: 'POST', body: { pluOrigen, expectedActualizado } }),
+    // kg: kilos que representa la receta; el backend escala las cantidades (sin kg usa 1).
+    importarSiga: (id, pluOrigen, kg) => pedir(`/${q(id)}/importar-siga`, { method: 'POST', body: { pluOrigen, kg } }),
+    aplicarImportacion: (id, pluOrigen, expectedActualizado, kg) =>
+      pedir(`/${q(id)}/aplicar-importacion`, { method: 'POST', body: { pluOrigen, expectedActualizado, kg } }),
     esConflictoVersion,
     mensaje,
   };

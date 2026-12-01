@@ -76,9 +76,10 @@ function crearFormulaSiga({ getPool, sql, tiposPackaging, FORMULA_ACTIVA_SQL, SI
 
 // ponytail: de la fórmula SIGA solo pasan como ingredientes (kg) los componentes que no son empaque (tipo 'otro');
 // envases/tapas/etiquetas quedan para los insumos propios, que se cargan a mano.
-const ingredientesDeFormula = f => (f.componentes || [])
+// kg = kilos que representa la receta (la fórmula SIGA suele ser por 1 kg); redondeo a 4 decimales contra ruido de flotante.
+const ingredientesDeFormula = (f, kg = 1) => (f.componentes || [])
   .filter(c => !c.tipo || c.tipo === 'otro')
-  .map(c => ({ plu: String(c.plu), cantidad: Number(c.cantPorUnidad), unidad: 'kg' }));
+  .map(c => ({ plu: String(c.plu), cantidad: Math.round(Number(c.cantPorUnidad) * kg * 1e4) / 1e4, unidad: 'kg' }));
 
 // Solo filas PLU: las subrecetas no vienen de SIGA (aplicar-importacion las conserva).
 function diffIngredientes(todos, nuevos) {
@@ -98,6 +99,15 @@ const pluOrigenDe = body => {
   const p = String((body && body.pluOrigen) ?? '').trim();
   if (!/^\d+$/.test(p)) throw new ErrorProd2('pluOrigen inválido', 400);
   return p;
+};
+
+// Ausente/null/'' → 1. Número o string numérica (coma o punto decimal), finito y > 0.
+const kgDe = body => {
+  const v = body && body.kg;
+  if (v == null || (typeof v === 'string' && !v.trim())) return 1;
+  const kg = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim().replace(',', '.')) : NaN;
+  if (!(Number.isFinite(kg) && kg > 0)) throw new ErrorProd2('kg inválido: ingresá los kilos como número mayor a 0', 400);
+  return kg;
 };
 
 module.exports = function crearRutasProd2(deps = {}) {
@@ -150,11 +160,11 @@ module.exports = function crearRutasProd2(deps = {}) {
     return { ...receta, costeo, catalogoEquipos: catalogoEquipos(cf), ...armarFuentes(plus, costos, nombres) };
   }
 
-  async function formulaDe(plu, req) {
+  async function formulaDe(plu, req, kg) {
     let f;
     try { f = await formulaSiga(plu, req); }
     catch (err) { console.error('[prod2] formula SIGA:', err.message); throw sigaCaido(); }
-    const copia = ingredientesDeFormula(f);
+    const copia = ingredientesDeFormula(f, kg);
     if (!copia.length) throw new ErrorProd2(f.mensaje || 'El PLU no tiene fórmula en SIGA', 400);
     return { f, copia };
   }
@@ -192,21 +202,23 @@ module.exports = function crearRutasProd2(deps = {}) {
   // Diff contra la receta actual (id 'nueva' = contra vacío). No escribe.
   router.post(`${BASE}/:id/importar-siga`, ruta(async req => {
     const pluOrigen = pluOrigenDe(req.body);
+    const kg = kgDe(req.body);
     const actuales = req.params.id === 'nueva' ? [] : (await recetaDe(req.params.id)).ingredientes;
-    const { f, copia } = await formulaDe(pluOrigen, req);
+    const { f, copia } = await formulaDe(pluOrigen, req, kg);
     const diff = diffIngredientes(actuales, copia);
     const plus = [...new Set([pluOrigen, ...[...copia, ...diff.nuevos, ...diff.quitados, ...diff.cambiados].map(i => i.plu)])];
     const mapa = await nombresDe(plus);
     const nombres = Object.fromEntries(plus.map(p => [p, mapa.get(p) || null]));
-    return { pluOrigen, nombre: f.nombre || null, copia, diff, nombres };
+    return { pluOrigen, kg, nombre: f.nombre || null, copia, diff, nombres };
   }));
 
   router.post(`${BASE}/:id/aplicar-importacion`, ruta(async req => {
     const pluOrigen = pluOrigenDe(req.body);
+    const kg = kgDe(req.body);
     if (!req.body.expectedActualizado) throw new ErrorProd2('Falta expectedActualizado', 400);
     const actual = await recetaDe(req.params.id);
-    const { copia } = await formulaDe(pluOrigen, req);
-    const importacion = { pluOrigen, fecha: new Date().toISOString(), copia };
+    const { copia } = await formulaDe(pluOrigen, req, kg);
+    const importacion = { pluOrigen, kg, fecha: new Date().toISOString(), copia };
     const ingredientes = [...copia, ...actual.ingredientes.filter(esSubreceta)]; // la fórmula SIGA pisa los PLU, no las subrecetas
     const receta = await normalizar({ ...actual, ingredientes, importacion, actualizado: req.body.expectedActualizado });
     return store.guardar('recetas', receta);

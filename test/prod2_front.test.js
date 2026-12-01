@@ -138,7 +138,10 @@ test('modal de importación: avisa de envases y arma el diff; aplica solo al con
   for (const t of ['Nuevos', 'Quitados', 'Cambiados']) assert.ok(js.includes(`'${t}'`), t);
   assert.match(js, /api\.importarSiga\(ctx\.idReceta/);
   assert.match(js, /ctx\.idReceta === NUEVA/);
-  assert.match(js, /aplicarImportacion\(ctx\.idReceta, res\.pluOrigen, ctx\.actualizado\)/);
+  assert.match(js, /aplicarImportacion\(ctx\.idReceta, res\.pluOrigen, ctx\.actualizado, res\.kg\)/);
+  assert.match(js, /importarSiga\(ctx\.idReceta, plu, kg\)/);
+  assert.match(js, /id="p2ImpKg"[^>]*inputmode="decimal"[^>]*value="1"[^>]*aria-describedby="p2ImpKgAyuda"/);
+  assert.match(js, /Ingresá los kilos como número mayor a 0\./);
   assert.match(js, /esConflictoVersion/);
   assert.match(js, /showModal\(\)/);
   assert.match(js, /ctx\.opener\.focus\(\)/);
@@ -576,20 +579,32 @@ test('modal de importación: columna Producto en nuevos/quitados/cambiados, "—
   vm.createContext(ctx);
   for (const n of ['prod2_ui', 'prod2_api']) vm.runInContext(leer(`public/js/${n}.js`), ctx);
   const P = ctx.window.Prod2;
-  P.api.importarSiga = async () => res;
+  const llamadas = [];
+  P.api.importarSiga = async (...a) => { llamadas.push(a); return res; };
   vm.runInContext(leer('public/js/prod2_import_modal.js'), ctx);
   let copia = null;
   P.importModal.iniciar();
   P.importModal.abrir({ idReceta: 'nueva', actualizado: null, opener: null, onCopiaNueva: c => { copia = c; } });
+  const enviar = () => get('dlgProd2Import').h.submit({ preventDefault() {}, target: { id: 'p2ImpForm' } });
   get('p2ImpPlu').value = '9';
-  get('dlgProd2Import').h.submit({ preventDefault() {}, target: { id: 'p2ImpForm' } });
+  for (const malo of ['', '0', '-2', 'abc', '1,2,3', '1e3']) {
+    get('p2ImpKg').value = malo;
+    enviar();
+    assert.match(get('p2ImpError').innerHTML, /kilos como número mayor a 0/, `kg "${malo}"`);
+  }
+  assert.strictEqual(llamadas.length, 0, 'con kg inválido no consulta');
+  get('p2ImpKg').value = '2,5';
+  enviar();
   await new Promise(r => setImmediate(r));
+  assert.deepStrictEqual(llamadas, [['nueva', '9', 2.5]], 'coma → número');
+  assert.match(get('p2ImpCuerpo').innerHTML, /Cantidades para 2\.5 kg/);
   const h = get('p2ImpCuerpo').innerHTML;
   assert.strictEqual((h.match(/>Producto</g) || []).length, 3);
   assert.match(h, /<td[^>]*>Avena<\/td>/);
   assert.strictEqual((h.match(/<td[^>]*>—<\/td>/g) || []).length, 2, 'null y clave ausente → "—"');
   get('p2ImpAplicar').h.click();
   assert.deepStrictEqual(copia.nombres, { 1: 'Avena', 2: null });
+  assert.strictEqual(copia.kg, 2.5);
   const recetas = leer('public/js/prod2_recetas.js');
   assert.match(recetas, /nombres\[i\.plu\]/);
 });

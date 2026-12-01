@@ -145,6 +145,38 @@ test('importar-siga devuelve diff sin escribir; aplicar escribe', async () => {
   } finally { t.cerrar(); }
 });
 
+test('importar con kg escala la fórmula; kg inválido → 400; sin kg = 1', async () => {
+  const t = await montar();
+  try {
+    const { body: r } = await t.pedir('POST', '', RECETA);
+    const imp = await t.pedir('POST', `/${r.id}/importar-siga`, { pluOrigen: '900', kg: '0,3' });
+    assert.equal(imp.status, 200);
+    assert.equal(imp.body.kg, 0.3);
+    assert.deepEqual(imp.body.copia.map(i => [i.plu, i.cantidad]), [['100', 0.6], ['300', 0.3]]); // sin ruido de flotante
+    const imp5 = await t.pedir('POST', `/${r.id}/importar-siga`, { pluOrigen: '900', kg: 5 });
+    assert.deepEqual(imp5.body.copia.map(i => i.cantidad), [10, 5]);
+    assert.deepEqual(imp5.body.diff.cambiados.map(c => [c.plu, c.despues.cantidad]), [['100', 10]]);
+    const sin = await t.pedir('POST', `/${r.id}/importar-siga`, { pluOrigen: '900', kg: '' });
+    assert.equal(sin.body.kg, 1);
+    assert.deepEqual(sin.body.copia.map(i => i.cantidad), [2, 1]);
+    for (const kg of [0, -1, 'abc', true, '1e999']) {
+      const mal = await t.pedir('POST', `/${r.id}/importar-siga`, { pluOrigen: '900', kg });
+      assert.equal(mal.status, 400, String(kg));
+      assert.match(mal.body.error, /kg inválido/);
+    }
+    assert.equal((await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', kg: 0, expectedActualizado: r.actualizado })).status, 400);
+    const ap = await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', kg: 5, expectedActualizado: r.actualizado });
+    assert.equal(ap.status, 200);
+    const g = t.leer().recetas[0];
+    assert.equal(g.importacion.kg, 5);
+    assert.deepEqual(g.importacion.copia.map(i => i.cantidad), [10, 5]);
+    assert.deepEqual(g.ingredientes.map(i => [i.plu, i.cantidad]), [['100', 10], ['300', 5]]);
+    const ap1 = await t.pedir('POST', `/${r.id}/aplicar-importacion`, { pluOrigen: '900', expectedActualizado: ap.body.actualizado });
+    assert.equal(ap1.status, 200);
+    assert.equal(t.leer().recetas[0].importacion.kg, 1);
+  } finally { t.cerrar(); }
+});
+
 test('importar con SIGA caído → 503 sin escribir', async () => {
   const t = await montar({ sigaCaido: true });
   try {

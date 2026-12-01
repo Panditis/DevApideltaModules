@@ -30,6 +30,9 @@
       <label for="p2ImpPlu" class="block text-sm font-semibold">PLU del producto con la fórmula en SIGA</label>
       <input id="p2ImpPlu" class="${U.INPUT} mt-1 w-full" inputmode="numeric" autocomplete="off" aria-describedby="p2ImpAyuda">
       <p id="p2ImpAyuda" class="text-xs text-gris mt-2">Se compara con la receta y no se escribe nada hasta que confirmes.</p>
+      <label for="p2ImpKg" class="block text-sm font-semibold mt-3">Kilos que representa la receta</label>
+      <input id="p2ImpKg" class="${U.INPUT} mt-1 w-full" inputmode="decimal" autocomplete="off" value="1" aria-describedby="p2ImpKgAyuda">
+      <p id="p2ImpKgAyuda" class="text-xs text-gris mt-2">La fórmula de SIGA suele estar por 1 kg; las cantidades se multiplican por estos kilos.</p>
       <div id="p2ImpError" class="mt-2"></div>
       <div class="flex justify-end gap-2 mt-4">
         <button type="button" class="${U.BTN_SEC}" data-cerrar>Cancelar</button>
@@ -38,13 +41,23 @@
     el('p2ImpPlu').focus();
   }
 
+  // Acepta coma o punto; null si no es un número finito > 0.
+  function leerKg(texto) {
+    const t = String(texto).trim().replace(',', '.');
+    if (!/^\d*\.?\d+$|^\d+\.$/.test(t)) return null;
+    const n = Number(t);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
   async function verCambios(ev) {
     ev.preventDefault();
     const plu = el('p2ImpPlu').value.trim();
     if (!/^\d+$/.test(plu)) return ponerError('Ingresá el PLU como número (solo dígitos).');
+    const kg = leerKg(el('p2ImpKg').value);
+    if (kg == null) return ponerError('Ingresá los kilos como número mayor a 0.');
     ponerError('');
     ocupado('p2ImpVer', true, 'Consultando SIGA…');
-    try { pintarDiff(await P.api.importarSiga(ctx.idReceta, plu)); } catch (err) {
+    try { pintarDiff({ kg, ...(await P.api.importarSiga(ctx.idReceta, plu, kg)) }); } catch (err) {
       ocupado('p2ImpVer', false);
       ponerError(P.api.mensaje(err));
     }
@@ -76,7 +89,8 @@
     const nueva = ctx.idReceta === NUEVA;
     cuerpo().innerHTML = `${res.nombre ? `<p class="text-sm font-semibold">${esc(res.nombre)}</p>` : ''}
       <div class="mt-2">${U.aviso('warn', 'Solo se importan ingredientes en kg. Los envases, tapas y etiquetas de la fórmula no se copian: cargalos a mano como insumos de la receta.')}</div>
-      <p class="text-xs text-gris mt-2">${nueva ? 'Reemplaza los ingredientes del formulario' : 'Reemplaza los ingredientes de la receta'}: quedarán ${res.copia.length}.</p>
+      <p class="text-xs text-gris mt-2">Cantidades para ${fmtMoney(res.kg)} kg.</p>
+      <p class="text-xs text-gris mt-1">${nueva ? 'Reemplaza los ingredientes del formulario' : 'Reemplaza los ingredientes de la receta'}: quedarán ${res.copia.length}.</p>
       ${htmlDiff(res.diff)}
       <div id="p2ImpError" class="mt-3"></div>
       <div class="flex justify-end gap-2 mt-4">
@@ -89,12 +103,12 @@
 
   async function aplicar(res) {
     if (ctx.idReceta === NUEVA) {
-      ctx.onCopiaNueva({ pluOrigen: res.pluOrigen, copia: res.copia, nombres: res.nombres || {} });
+      ctx.onCopiaNueva({ pluOrigen: res.pluOrigen, copia: res.copia, nombres: res.nombres || {}, kg: res.kg });
       return cerrar();
     }
     ocupado('p2ImpAplicar', true, 'Aplicando…');
     try {
-      const receta = await P.api.aplicarImportacion(ctx.idReceta, res.pluOrigen, ctx.actualizado);
+      const receta = await P.api.aplicarImportacion(ctx.idReceta, res.pluOrigen, ctx.actualizado, res.kg);
       cerrar();
       ctx.onAplicada(receta);
     } catch (err) {
