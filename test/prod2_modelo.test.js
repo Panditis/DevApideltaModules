@@ -114,6 +114,18 @@ test('validarCodigo normaliza (margen null por defecto) sin mutar', () => {
   assert.throws(() => validarCodigo({ ...e, margenProduccion: -100 }, { datos: DATOS() }), err => err.status === 400 && /Margen de producción/.test(err.message));
 });
 
+test('validarCodigo descuentoPct: solo mayoristas, 0 ≤ d < 100 o null; en minorista se ignora', () => {
+  const vari = d => validarCodigo({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, descuentoPct: d }, { datos: DATOS() });
+  assert.strictEqual(vari(undefined).descuentoPct, null);
+  assert.strictEqual(vari(null).descuentoPct, null);
+  assert.strictEqual(vari(0).descuentoPct, 0);
+  assert.strictEqual(vari(12.5).descuentoPct, 12.5);
+  assert.strictEqual(validarCodigo({ ...COD(), tipo: 'mayorista', descuentoPct: 30 }, { datos: DATOS() }).descuentoPct, 30); // exclusivo
+  for (const d of [-1, 100, 'x']) assert.throws(() => vari(d), e => e.status === 400 && /Descuento %/.test(e.message));
+  assert.ok(!('descuentoPct' in validarCodigo({ ...COD(), descuentoPct: 30 }, { datos: DATOS() })));
+  assert.ok(!('descuentoPct' in validarCodigo({ ...COD(), descuentoPct: 'x' }, { datos: DATOS() })));
+});
+
 test('validarCodigo venta: null/ausente → presentacion, kg se guarda (variante con selector propio), otro → 400', () => {
   assert.strictEqual(validarCodigo({ ...COD(), venta: null }, { datos: DATOS() }).venta, 'presentacion');
   assert.strictEqual(validarCodigo({ ...COD(), venta: 'kg' }, { datos: DATOS() }).venta, 'kg');

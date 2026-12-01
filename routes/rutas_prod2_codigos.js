@@ -89,8 +89,8 @@ module.exports = function crearRutasCodigos({ store, costosMP, costeoFraccionado
     if (!body.actualizado) throw new ErrorProd2('Falta `actualizado` (la versión que editaste)', 400);
     const datos = await store.leer();
     const previo = codigoDe(datos, req.params.plu);
-    // Los márgenes se editan aparte (PUT /:plu/margen y /:plu/margen-produccion): si el editor no los manda, quedan los guardados.
-    return store.guardar('codigos', await normalizar({ margenPct: previo.margenPct, margenProduccion: previo.margenProduccion, ...body, plu: req.params.plu }, datos));
+    // Márgenes y descuento se editan aparte (PUT /:plu/margen, /margen-produccion, /descuento): si el editor no los manda, quedan los guardados.
+    return store.guardar('codigos', await normalizar({ margenPct: previo.margenPct, margenProduccion: previo.margenProduccion, descuentoPct: previo.descuentoPct, ...body, plu: req.params.plu }, datos));
   }));
 
   // ponytail: chequeo de variantes y borrado no son atómicos; alcanza con un editor a la vez.

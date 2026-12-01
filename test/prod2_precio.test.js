@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { precioDeVenta, margenParaPrecio, precioConLocales, margenProduccionParaPrecio, conIvaDe, costoDeVenta } = require('../lib/prod2_precio');
+const { precioDeVenta, margenParaPrecio, precioConLocales, margenProduccionParaPrecio, descuentoParaPrecio, conIvaDe, costoDeVenta } = require('../lib/prod2_precio');
 const { estadoDe, snapshotValidado } = require('../lib/prod2_revision');
 
 const IVA = { ivaPct: 21, conIva: true };
@@ -85,4 +85,27 @@ test('margenProduccionParaPrecio: inverso de precioConLocales; costo ≤ 0 o res
   assert.strictEqual(margenProduccionParaPrecio(20, 100, 25, SIN), null); // −80 − 25 = −105
   assert.strictEqual(margenProduccionParaPrecio(null, 100, 25, SIN), null);
   for (const mp of [-50, 0, 12.345, 75]) assert.ok(Math.abs(margenProduccionParaPrecio(precioConLocales(73.21, mp, 25, IVA), 73.21, 25, IVA) - mp) < 1e-9);
+});
+
+test('precioConLocales con descuento: pack 10 % y bulto 20 % sobre $100 netos; exclusivo con IVA; d fuera de rango o null → null', () => {
+  const neto = d => precioConLocales(12.5, 675, 25, { ...SIN, descuentoPct: d });
+  assert.strictEqual(neto(0), 100);
+  assert.ok(Math.abs(neto(10) - 90) < 1e-9);
+  assert.ok(Math.abs(neto(20) - 80) < 1e-9);
+  assert.ok(Math.abs(precioConLocales(12.5, 675, 25, { ...IVA, descuentoPct: 10 }) - 108.9) < 1e-9); // 100 × 1.21 × 0.9
+  for (const d of [-1, 100, null, '10', NaN]) assert.strictEqual(neto(d), null);
+  assert.strictEqual(precioConLocales(12.5, 675, 25, SIN), 100); // default 0: minoristas sin cambios
+});
+
+test('descuentoParaPrecio: inverso del descuento; puede dar < 0; inválidos → null', () => {
+  assert.ok(Math.abs(descuentoParaPrecio(80, 100) - 20) < 1e-9);
+  assert.strictEqual(descuentoParaPrecio(100, 100), 0);
+  assert.ok(Math.abs(descuentoParaPrecio(150, 100) + 50) < 1e-9);
+  assert.strictEqual(descuentoParaPrecio(null, 100), null);
+  assert.strictEqual(descuentoParaPrecio(80, 0), null);
+  assert.strictEqual(descuentoParaPrecio(80, null), null);
+  for (const d of [0, 7.5, 33.333]) {
+    const sinD = precioConLocales(73.21, 40, 25, IVA);
+    assert.ok(Math.abs(descuentoParaPrecio(precioConLocales(73.21, 40, 25, { ...IVA, descuentoPct: d }), sinD) - d) < 1e-9);
+  }
 });

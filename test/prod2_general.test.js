@@ -215,8 +215,11 @@ test('margen de producción: PUT ok / supera SIGA 400 / sin SIGA ok; general sum
     g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
     assert.strictEqual(g.margenProduccion, 30);
     assert.strictEqual(g.precioProduccion, 23.44); // 12.5 × 1.55 × 1.21 = 23.44375
-    // sin precio SIGA (bulto 800) o SIGA caído: se guarda igual
-    assert.strictEqual((await t.pedir('PUT', '/codigos/800/margen-produccion', { margenProduccion: 500, actualizado: t.bulto.actualizado })).status, 200);
+    // variante: usa el margen del minorista, no se edita
+    const vari = await t.pedir('PUT', '/codigos/800/margen-produccion', { margenProduccion: 500, actualizado: t.bulto.actualizado });
+    assert.strictEqual(vari.status, 400);
+    assert.match(vari.body.error, /Usa el margen del minorista 500/);
+    // SIGA caído: se guarda igual
     t.estado.sigaCaido = true;
     const caido = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 500, actualizado: ok.body.actualizado });
     assert.strictEqual(caido.status, 200);
@@ -325,5 +328,134 @@ test('validar-produccion: snapshot, 400 sin margen, 409, general lo devuelve y l
     const nuevo = await t.pedir('POST', '/codigos', { plu: '900', dueno: { tipo: 'receta', id: t.receta.id }, kgMP: 1, tipo: 'minorista', insumos: [], validadoProduccion: { precio: 1 } });
     assert.strictEqual(nuevo.status, 200);
     assert.strictEqual(nuevo.body.validadoProduccion, undefined);
+  } finally { t.cerrar(); }
+});
+
+// ── Mayoristas con descuento sobre el minorista ──
+// Minorista 500: costoVenta 12.5; mp 675 + locales 25 → neto 100 (con IVA 121). Variantes sin IVA, exclusivo con IVA.
+const filaDe = async (t, plu) => (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === plu);
+const exclusivo = t => t.pedir('POST', '/codigos', { plu: '900', dueno: { tipo: 'receta', id: t.receta.id }, kgMP: 0.5, tipo: 'mayorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }] });
+const mpMinorista = async (t, mp) => t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: mp, forzar: true, actualizado: (await filaDe(t, '500')).actualizado });
+
+test('descuento: variante pack/bulto sobre el minorista sin IVA; exclusivo con IVA; pesable por kg; editar código lo conserva', async () => {
+  const t = await montar();
+  try {
+    let b = await filaDe(t, '800');
+    assert.deepStrictEqual([b.descuentoPct, b.margenProduccionEfectivo, b.precioProduccion, b.precioSinDescuento, b.margenProduccionMax, b.descuentoMin], [null, null, null, null, null, null]);
+    const pack = await t.pedir('POST', '/codigos', { plu: '801', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'pack' }, insumos: [] });
+    assert.strictEqual(pack.status, 200);
+    assert.strictEqual(pack.body.descuentoPct, null);
+    const ex = await exclusivo(t);
+    assert.strictEqual(ex.status, 200);
+    assert.strictEqual((await mpMinorista(t, 675)).status, 200);
+    assert.strictEqual((await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 20, actualizado: t.bulto.actualizado })).status, 200);
+    assert.strictEqual((await t.pedir('PUT', '/codigos/801/descuento', { descuentoPct: 10, actualizado: pack.body.actualizado })).status, 200);
+    b = await filaDe(t, '800');
+    assert.strictEqual(b.margenProduccion, null); // el propio se ignora
+    assert.strictEqual(b.margenProduccionEfectivo, 675);
+    assert.strictEqual(b.precioSinDescuento, 100);
+    assert.strictEqual(b.precioProduccion, 80);
+    assert.strictEqual(b.conIva, false);
+    assert.strictEqual((await filaDe(t, '801')).precioProduccion, 90); // no en cascada
+    const m = await filaDe(t, '500');
+    assert.deepStrictEqual([m.descuentoPct, m.precioSinDescuento, m.descuentoMin, m.precioProduccion, m.margenProduccionEfectivo], [null, null, null, 121, 675]);
+    // exclusivo: su propio mp, con IVA
+    const mp = await t.pedir('PUT', '/codigos/900/margen-produccion', { margenProduccion: 675, actualizado: ex.body.actualizado });
+    const d = await t.pedir('PUT', '/codigos/900/descuento', { descuentoPct: 10, actualizado: mp.body.actualizado });
+    let e = await filaDe(t, '900');
+    assert.strictEqual(e.precioSinDescuento, 121);
+    assert.strictEqual(e.precioProduccion, 108.9);
+    assert.strictEqual(e.margenProduccionMax, null);
+    // editar desde Códigos sin mandar margen ni descuento: los conserva; pasar a kg → precio por kg (costoVenta 25)
+    const { descuentoPct, margenProduccion, ...sin } = d.body;
+    const k = await t.pedir('PUT', '/codigos/900', { ...sin, venta: 'kg' });
+    assert.strictEqual(k.status, 200);
+    assert.strictEqual(k.body.descuentoPct, 10);
+    assert.strictEqual(k.body.margenProduccion, 675);
+    e = await filaDe(t, '900');
+    assert.strictEqual(e.precioProduccion, 217.8); // 25 × 8 × 1.21 × 0.9
+    // minorista: el descuento que llegue se ignora
+    const min = await t.pedir('PUT', '/codigos/500', { ...(await t.pedir('GET', '/codigos/500')).body, descuentoPct: 50 });
+    assert.strictEqual(min.status, 200);
+    assert.strictEqual(min.body.descuentoPct, undefined);
+  } finally { t.cerrar(); }
+});
+
+test('PUT descuento: validación, solo mayoristas, 409, chequeo vs SIGA con descuento mínimo y forzar', async () => {
+  const t = await montar();
+  try {
+    const v = t.bulto.actualizado;
+    assert.strictEqual((await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 10 })).status, 400);
+    assert.strictEqual((await t.pedir('PUT', '/codigos/800/descuento', { actualizado: v })).status, 400);
+    for (const bad of [-1, 100, 'x', '10']) assert.strictEqual((await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: bad, actualizado: v })).status, 400);
+    const noMay = await t.pedir('PUT', '/codigos/500/descuento', { descuentoPct: 10, actualizado: t.min.actualizado });
+    assert.strictEqual(noMay.status, 400);
+    assert.match(noMay.body.error, /solo para códigos mayoristas/);
+    assert.strictEqual((await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 10, actualizado: 'viejo' })).status, 409);
+    const n = await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: null, actualizado: v });
+    assert.strictEqual(n.status, 200);
+    assert.strictEqual(n.body.descuentoPct, null);
+    // exclusivo con SIGA 100: sin descuento 121 → mínimo (1 − 100/121) = 17.355… → 17.36
+    const ex = await exclusivo(t);
+    const mp = await t.pedir('PUT', '/codigos/900/margen-produccion', { margenProduccion: 675, actualizado: ex.body.actualizado });
+    t.estado.precios.set('900', 100);
+    assert.strictEqual((await filaDe(t, '900')).descuentoMin, 17.36);
+    const supera = await t.pedir('PUT', '/codigos/900/descuento', { descuentoPct: 10, actualizado: mp.body.actualizado });
+    assert.strictEqual(supera.status, 400);
+    assert.match(supera.body.error, /supera el de SIGA \(\$ 100\)\. Descuento mínimo: 17\.36 %/);
+    const f = await t.pedir('PUT', '/codigos/900/descuento', { descuentoPct: 10, forzar: true, actualizado: mp.body.actualizado });
+    assert.strictEqual(f.status, 200);
+    assert.strictEqual(f.body.descuentoPct, 10);
+    const ok = await t.pedir('PUT', '/codigos/900/descuento', { descuentoPct: 17.36, actualizado: f.body.actualizado });
+    assert.strictEqual(ok.status, 200);
+    // margen del exclusivo que supera SIGA con su descuento → mensaje con descuento mínimo
+    const m = await t.pedir('PUT', '/codigos/900/margen-produccion', { margenProduccion: 775, actualizado: ok.body.actualizado });
+    assert.strictEqual(m.status, 400);
+    assert.match(m.body.error, /Descuento mínimo: /);
+    t.estado.precios.set('900', 200); // SIGA ≥ sin descuento → 0
+    assert.strictEqual((await filaDe(t, '900')).descuentoMin, 0);
+  } finally { t.cerrar(); }
+});
+
+test('igualar-produccion en mayoristas: calcula el descuento; sin mp o SIGA mayor al precio sin descuento → 400', async () => {
+  const t = await montar();
+  try {
+    const sinMp = await t.pedir('POST', '/codigos/800/igualar-produccion', { actualizado: t.bulto.actualizado });
+    assert.strictEqual(sinMp.status, 400);
+    assert.match(sinMp.body.error, /El minorista 500 no tiene margen/);
+    const ex = await exclusivo(t);
+    const exSin = await t.pedir('POST', '/codigos/900/igualar-produccion', { actualizado: ex.body.actualizado });
+    assert.strictEqual(exSin.status, 400);
+    assert.match(exSin.body.error, /margen de producción/);
+    await mpMinorista(t, 675);
+    t.estado.precios.set('800', 75);
+    const r = await t.pedir('POST', '/codigos/800/igualar-produccion', { actualizado: t.bulto.actualizado });
+    assert.strictEqual(r.status, 200);
+    cerca(r.body.descuentoPct, 25);
+    const g = await filaDe(t, '800');
+    assert.ok(Math.abs(g.precioProduccion - g.precioSiga) <= 0.005);
+    assert.strictEqual(g.margenProduccion, null); // el mp no se toca
+    t.estado.precios.set('800', 150);
+    const caro = await t.pedir('POST', '/codigos/800/igualar-produccion', { actualizado: r.body.actualizado });
+    assert.strictEqual(caro.status, 400);
+    assert.match(caro.body.error, /supera el precio sin descuento/);
+  } finally { t.cerrar(); }
+});
+
+test('validar-produccion en mayoristas: exige mp efectivo y descuento; snapshot con mp del minorista y descuentoPct', async () => {
+  const t = await montar();
+  try {
+    const sinMp = await t.pedir('POST', '/codigos/800/validar-produccion', { actualizado: t.bulto.actualizado });
+    assert.strictEqual(sinMp.status, 400);
+    assert.match(sinMp.body.error, /El minorista 500 no tiene margen/);
+    await mpMinorista(t, 675);
+    const sinD = await t.pedir('POST', '/codigos/800/validar-produccion', { actualizado: t.bulto.actualizado });
+    assert.strictEqual(sinD.status, 400);
+    assert.match(sinD.body.error, /descuento/);
+    const d = await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 20, actualizado: t.bulto.actualizado });
+    const v = await t.pedir('POST', '/codigos/800/validar-produccion', { actualizado: d.body.actualizado });
+    assert.strictEqual(v.status, 200);
+    const { fecha, ...snap } = v.body.validadoProduccion;
+    assert.deepStrictEqual(snap, { costo: 12.5, margenProduccion: 675, margenLocales: 25, precio: 80, descuentoPct: 20 });
   } finally { t.cerrar(); }
 });

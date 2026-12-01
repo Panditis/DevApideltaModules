@@ -75,6 +75,7 @@
     listar: () => gen('/general'),
     alertas: () => gen('/alertas'),
     margenProduccion: (plu, margenProduccion, actualizado, forzar) => gen(`/codigos/${q(plu)}/margen-produccion`, { method: 'PUT', body: { margenProduccion, actualizado, ...(forzar ? { forzar: true } : {}) } }),
+    descuento: (plu, descuentoPct, actualizado, forzar) => gen(`/codigos/${q(plu)}/descuento`, { method: 'PUT', body: { descuentoPct, actualizado, ...(forzar ? { forzar: true } : {}) } }),
     validarProduccion: (plu, actualizado) => gen(`/codigos/${q(plu)}/validar-produccion`, cuerpoV(actualizado)),
     igualarProduccion: (plu, actualizado) => gen(`/codigos/${q(plu)}/igualar-produccion`, cuerpoV(actualizado)),
     config: () => gen('/config'),

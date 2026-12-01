@@ -8,9 +8,15 @@
     sube: { texto: 'Sube', clase: 'bg-warn/10 text-warn', orden: 1 },
     'sin-validar': { texto: 'Sin validar', clase: 'bg-borde/60 text-gris', orden: 2 },
     'sin-margen': { texto: 'Sin margen', clase: 'bg-borde/60 text-gris', orden: 3 },
-    'sin-costo': { texto: 'Sin costo', clase: 'bg-borde/60 text-gris', orden: 4 },
-    validado: { texto: 'Validado', clase: 'bg-ok/10 text-ok', orden: 5 },
+    'sin-descuento': { texto: 'Sin descuento', clase: 'bg-borde/60 text-gris', orden: 4 },
+    'sin-costo': { texto: 'Sin costo', clase: 'bg-borde/60 text-gris', orden: 5 },
+    validado: { texto: 'Validado', clase: 'bg-ok/10 text-ok', orden: 6 },
   };
+  const TOLERANCIA_SIGA = 0.005;
+  // Variante (pack/bulto) y mayorista exclusivo llevan descuento sobre el minorista; la variante además usa el margen del minorista.
+  const esVariante = c => !!c.variante;
+  const esMayorista = c => esVariante(c) || c.tipo === 'mayorista';
+  const margenEfectivo = c => (c.margenProduccionEfectivo !== undefined ? c.margenProduccionEfectivo : c.margenProduccion);
   const MARGEN_MIN = -100;
 
   const r2 = n => Math.round(n * 100) / 100;
@@ -43,6 +49,13 @@
     if (r.malo || !(r.n > MARGEN_MIN)) return { ok: false, error: 'El margen tiene que ser un número mayor a -100, o quedar vacío.' };
     return { ok: true, valor: r.n };
   }
+  // Descuento de mayoristas: 0 ≤ d < 100, o vacío (sin definir).
+  function parsearDescuento(txt) {
+    const r = leerNumero(txt);
+    if (r.vacio) return { ok: true, valor: null };
+    if (r.malo || r.n < 0 || r.n >= 100) return { ok: false, error: 'El descuento tiene que ser un número de 0 a menos de 100, o quedar vacío.' };
+    return { ok: true, valor: r.n };
+  }
   function parsearTolerancia(txt) {
     const r = leerNumero(txt);
     if (r.vacio || r.malo || r.n < 0 || r.n > 100) return { ok: false, error: 'La tolerancia tiene que ser un número entre 0 y 100.' };
@@ -55,15 +68,35 @@
   }
   // ── margen de producción (tab Márgenes): márgenes SUMADOS, sin redondeo (el servidor da el valor final) ──────────────────────
   // precio = costoVenta × (1 + mp/100 + ml/100) × (1 + IVA/100 si lleva IVA). null si falta costo o el margen tipeado no es válido/vacío.
-  function precioProduccionVivo(c, txt, margenLocales, ivaPct) {
-    const m = parsearMargen(txt);
-    if (!m.ok || m.valor == null || c.costoVenta == null) return null;
-    return r2(c.costoVenta * (1 + m.valor / 100 + (margenLocales || 0) / 100) * (c.conIva ? 1 + (ivaPct || 0) / 100 : 1));
+  // Mayoristas: × (1 − d/100); la variante usa el margen efectivo (del minorista) y no lleva IVA; el exclusivo usa el margen tipeado y su IVA.
+  // txtDesc undefined = el descuento guardado en el código.
+  function precioProduccionVivo(c, txt, margenLocales, ivaPct, txtDesc) {
+    if (c.costoVenta == null) return null;
+    let mp;
+    if (esVariante(c)) mp = margenEfectivo(c);
+    else { const m = parsearMargen(txt); mp = m.ok ? m.valor : null; }
+    if (mp == null) return null;
+    let desc = 1;
+    if (esMayorista(c)) {
+      const d = txtDesc === undefined ? { ok: true, valor: c.descuentoPct == null ? null : c.descuentoPct } : parsearDescuento(txtDesc);
+      if (!d.ok || d.valor == null) return null;
+      desc = 1 - d.valor / 100;
+    }
+    const iva = c.conIva && !esVariante(c) ? 1 + (ivaPct || 0) / 100 : 1;
+    return r2(c.costoVenta * (1 + mp / 100 + (margenLocales || 0) / 100) * iva * desc);
   }
   // Advierte (no bloquea) si el precio calculado supera el de SIGA, o el margen supera el máximo que informa el servidor. Sin precio de SIGA no hay aviso.
-  function chequearSigaProduccion(c, txt, margenLocales, ivaPct) {
+  // Mayoristas: se valida el precio contra SIGA + 0,005 y el aviso informa el descuento mínimo (descuentoMin del servidor).
+  function chequearSigaProduccion(c, txt, margenLocales, ivaPct, txtDesc) {
+    if (c.precioSiga == null) return { supera: false };
+    if (esMayorista(c)) {
+      const precio = precioProduccionVivo(c, txt, margenLocales, ivaPct, txtDesc);
+      if (precio == null || precio <= c.precioSiga + TOLERANCIA_SIGA) return { supera: false };
+      const min = c.descuentoMin;
+      return { supera: true, min, texto: `Supera el precio de SIGA${min == null ? '' : ` · descuento mín. ${pct(min)}`}` };
+    }
     const m = parsearMargen(txt);
-    if (!m.ok || m.valor == null || c.precioSiga == null) return { supera: false };
+    if (!m.ok || m.valor == null) return { supera: false };
     const precio = precioProduccionVivo(c, txt, margenLocales, ivaPct);
     const max = c.margenProduccionMax;
     if ((precio != null && precio > r2(c.precioSiga)) || (max != null && m.valor > max)) {
@@ -75,7 +108,9 @@
   // 'validado' (igual al validado) | 'baja' | 'sube' | 'igual' (igual a SIGA sin validar) | null (sin precio o sin referencia).
   function estadoPrecioProduccion(precio, c) {
     if (precio == null) return null;
-    const v = c.validadoProduccion && c.validadoProduccion.precio != null ? c.validadoProduccion.precio : null;
+    // Snapshot viejo de mayorista (sin descuentoPct): no sirve de referencia hasta revalidar; se compara contra SIGA.
+    const snap = c.validadoProduccion;
+    const v = snap && snap.precio != null && !(esMayorista(c) && snap.descuentoPct == null) ? snap.precio : null;
     const ref = v != null ? v : c.precioSiga;
     if (ref == null) return null;
     const d = precio - ref;
@@ -85,7 +120,8 @@
   // Estado de la fila en la vista general: sin costo > sin margen > baja/sube/validado (vs validado, o SIGA) > sin validar.
   function estadoVista(c) {
     if (c.costoVenta == null) return 'sin-costo';
-    if (c.margenProduccion == null) return 'sin-margen';
+    if (margenEfectivo(c) == null) return 'sin-margen';
+    if (esMayorista(c) && c.descuentoPct == null) return 'sin-descuento';
     const e = estadoPrecioProduccion(c.precioProduccion, c);
     return e == null || e === 'igual' ? 'sin-validar' : e;
   }
@@ -124,11 +160,11 @@
   }
   const contar = lista => {
     const n = e => lista.filter(c => estadoVista(c) === e).length;
-    return { total: lista.length, baja: n('baja'), sube: n('sube'), sinValidar: n('sin-validar'), sinMargen: n('sin-margen'), sinCosto: n('sin-costo'), validado: n('validado') };
+    return { total: lista.length, baja: n('baja'), sube: n('sube'), sinValidar: n('sin-validar'), sinMargen: n('sin-margen'), sinDescuento: n('sin-descuento'), sinCosto: n('sin-costo'), validado: n('validado') };
   };
 
   P.genModelo = {
-    ESTADOS, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
+    ESTADOS, esVariante, esMayorista, margenEfectivo, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
     parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

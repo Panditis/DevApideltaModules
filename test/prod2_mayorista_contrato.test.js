@@ -1,0 +1,151 @@
+'use strict';
+// Contrato front ↔ back de mayoristas con descuento: el precio en vivo del front (prod2_general_modelo.js)
+// tiene que dar el mismo precioProduccion que GET /general, y el aviso "supera SIGA" del front tiene que coincidir
+// con el 400 del back (para que el confirmar-forzar aparezca justo cuando el back rechazaría sin forzar).
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const express = require('express');
+const crearRutasProd2 = require('../routes/rutas_prod2');
+const { crearStore } = require('../lib/prod2_store');
+
+const leer = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+
+function cargarFront(fetch) {
+  const ctx = { window: {}, esc: s => String(s ?? ''), fmtMoney: n => String(n), fetch, console };
+  vm.createContext(ctx);
+  for (const n of ['prod2_ui', 'prod2_api', 'prod2_general_modelo']) vm.runInContext(leer(`public/js/${n}.js`), ctx, { filename: n });
+  return ctx.window.Prod2;
+}
+
+// Costos con decimales para que no salgan números redondos. Minorista 500 por presentación, variantes 800/801, exclusivo 900 (presentación) y 901 (kg).
+async function montar() {
+  const store = crearStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prod2c-')), 'produccion_v2.json'));
+  const precios = new Map();
+  const app = express();
+  app.use(express.json());
+  app.use(crearRutasProd2({
+    store,
+    plusV2: () => new Set(),
+    plusEnSiga: async plus => new Set(plus),
+    nombresSiga: async () => new Map(),
+    costosMP: async plus => new Map(plus.map(p => [p, { costo: { 100: 13.37, 301: 7.91 }[p] ?? null, fuente: 'reventa', porActualizar: false }])),
+    preciosSiga: async plus => new Map(plus.filter(p => precios.has(p)).map(p => [p, precios.get(p)])),
+    ivaVentaPct: () => 21,
+  }));
+  const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api/precios/prod2`;
+  const pedir = async (metodo, url, body) => {
+    const r = await fetch(base + url, { method: metodo, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const receta = await store.guardar('recetas', { nombre: 'Base', rindeKg: 9.3, mermaPct: 0, ingredientes: [{ plu: '100', cantidad: 4.7, unidad: 'kg' }], insumos: [] });
+  const dueno = { tipo: 'receta', id: receta.id };
+  for (const c of [
+    { plu: '500', dueno, kgMP: 0.45, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null },
+    { plu: '800', dueno, kgMP: null, tipo: 'mayorista', insumos: [], margenPct: null, variante: { deMinorista: '500', tipo: 'bulto' } },
+    { plu: '801', dueno, kgMP: null, tipo: 'mayorista', insumos: [], margenPct: null, variante: { deMinorista: '500', tipo: 'pack' } },
+    { plu: '900', dueno, kgMP: 0.6, tipo: 'mayorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null },
+    { plu: '901', dueno, kgMP: 0.6, tipo: 'mayorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null, venta: 'kg' },
+  ]) await store.guardar('codigos', c);
+  const general = async () => (await pedir('GET', '/general')).body;
+  const fila = async plu => (await general()).codigos.find(c => c.plu === plu);
+  const put = async (plu, campo, valor, extra = {}) => pedir('PUT', `/codigos/${plu}/${campo === 'descuentoPct' ? 'descuento' : 'margen-produccion'}`, { [campo]: valor, actualizado: (await fila(plu)).actualizado, ...extra });
+  return { pedir, precios, general, fila, put, cerrar: () => server.close() };
+}
+
+const txt = v => (v == null ? '' : String(v));
+
+test('contrato: precio en vivo del front == precioProduccion del back (minorista, pack, bulto, exclusivo, exclusivo pesable)', async () => {
+  const t = await montar();
+  try {
+    const { genModelo: M } = cargarFront();
+    assert.strictEqual((await t.put('500', 'margenProduccion', 137.3, { forzar: true })).status, 200);
+    for (const [plu, d] of [['800', 17.5], ['801', 8.25], ['900', 12.4], ['901', 33.33]]) assert.strictEqual((await t.put(plu, 'descuentoPct', d)).status, 200, plu);
+    for (const plu of ['900', '901']) assert.strictEqual((await t.put(plu, 'margenProduccion', 88.8)).status, 200, plu);
+    const g = await t.general();
+    assert.strictEqual(typeof g.ivaPct, 'number');
+    assert.strictEqual(typeof g.margenLocales, 'number');
+    for (const plu of ['500', '800', '801', '900', '901']) {
+      const c = g.codigos.find(x => x.plu === plu);
+      assert.strictEqual(typeof c.conIva, 'boolean', `${plu} conIva`);
+      assert.notStrictEqual(c.precioProduccion, null, plu);
+      // lo que pinta la tab Márgenes al cargar: input de margen con lo guardado y descuento guardado
+      const vivo = M.precioProduccionVivo(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct, txt(c.descuentoPct));
+      assert.strictEqual(vivo, c.precioProduccion, `${plu}: front ${vivo} vs back ${c.precioProduccion}`);
+      assert.strictEqual(M.precioProduccionVivo(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct), c.precioProduccion, `${plu} con descuento guardado`);
+    }
+    // variantes sin IVA, exclusivos con IVA; el pesable va por kg
+    assert.deepStrictEqual(['800', '801', '900', '901'].map(p => g.codigos.find(x => x.plu === p).conIva), [false, false, true, true]);
+    assert.strictEqual(g.codigos.find(x => x.plu === '901').venta, 'kg');
+  } finally { t.cerrar(); }
+});
+
+test('contrato: el aviso "supera SIGA" del front coincide con el 400 del back alrededor del descuento mínimo', async () => {
+  const t = await montar();
+  try {
+    const { genModelo: M } = cargarFront();
+    await t.put('500', 'margenProduccion', 137.3, { forzar: true });
+    await t.put('900', 'margenProduccion', 88.8);
+    t.precios.set('800', 15.37);
+    t.precios.set('900', 21.11);
+    for (const plu of ['800', '900']) {
+      const g = await t.general();
+      const c = g.codigos.find(x => x.plu === plu);
+      assert.ok(c.descuentoMin > 0, `${plu} descuentoMin ${c.descuentoMin}`);
+      // el mínimo informado no supera SIGA en ninguno de los dos lados
+      assert.strictEqual(M.chequearSigaProduccion(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct, String(c.descuentoMin)).supera, false);
+      let vistoSupera = false;
+      for (let k = -60; k <= 5; k++) { // barrido de centésimos alrededor del mínimo (incluye la tolerancia de 0,005)
+        const d = Math.round((c.descuentoMin + k / 100) * 100) / 100;
+        const front = M.chequearSigaProduccion(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct, String(d)).supera;
+        const r = await t.put(plu, 'descuentoPct', d);
+        assert.strictEqual(r.status === 400, front, `${plu} d=${d}: front supera=${front}, back ${r.status} ${r.body.error || ''}`);
+        if (front) {
+          vistoSupera = true;
+          assert.match(r.body.error, /^Con ese descuento el precio supera el de SIGA \(\$ [\d.]+\)\. Descuento mínimo: [\d.]+ %$/);
+        }
+      }
+      assert.ok(vistoSupera, `${plu}: el barrido tiene que cruzar el límite`);
+      const fz = await t.put(plu, 'descuentoPct', 0, { forzar: true });
+      assert.strictEqual(fz.status, 200, `${plu} forzar`);
+      assert.strictEqual(fz.body.descuentoPct, 0);
+    }
+  } finally { t.cerrar(); }
+});
+
+test('contrato: api.general.descuento manda descuentoPct Number (no string) parseado del input; null al vaciar', async () => {
+  const pedidos = [];
+  const { api, genModelo: M } = cargarFront(async (u, o) => { pedidos.push({ u, m: o.method, b: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({}) }; });
+  await api.general.descuento('800', M.parsearDescuento('12,5').valor, 'v1', true);
+  await api.general.descuento('800', M.parsearDescuento('').valor, 'v1');
+  assert.match(pedidos[0].u, /\/codigos\/800\/descuento$/);
+  assert.strictEqual(pedidos[0].m, 'PUT');
+  assert.deepStrictEqual(pedidos[0].b, { descuentoPct: 12.5, actualizado: 'v1', forzar: true });
+  assert.deepStrictEqual(pedidos[1].b, { descuentoPct: null, actualizado: 'v1' });
+});
+
+test('contrato: igualar-produccion en mayorista devuelve descuentoPct y el front lo muestra igual a SIGA', async () => {
+  const t = await montar();
+  try {
+    const { genModelo: M } = cargarFront();
+    await t.put('500', 'margenProduccion', 137.3, { forzar: true });
+    await t.put('901', 'margenProduccion', 88.8);
+    t.precios.set('801', 14.03);
+    t.precios.set('901', 33.71);
+    for (const plu of ['801', '901']) {
+      const r = await t.pedir('POST', `/codigos/${plu}/igualar-produccion`, { actualizado: (await t.fila(plu)).actualizado });
+      assert.strictEqual(r.status, 200, plu);
+      assert.strictEqual(typeof r.body.descuentoPct, 'number');
+      const g = await t.general();
+      const c = g.codigos.find(x => x.plu === plu);
+      assert.strictEqual(c.descuentoPct, r.body.descuentoPct);
+      const vivo = M.precioProduccionVivo(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct);
+      assert.strictEqual(vivo, c.precioSiga, `${plu}: front ${vivo} vs SIGA ${c.precioSiga}`);
+      assert.strictEqual(M.estadoVista(c), 'sin-validar');
+    }
+  } finally { t.cerrar(); }
+});

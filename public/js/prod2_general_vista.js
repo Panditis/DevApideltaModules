@@ -52,7 +52,7 @@
 
   function cuenta(c, visibles) {
     const filtrado = visibles === c.total ? '' : ` · mostrando ${visibles}`;
-    return `${c.total} ${c.total === 1 ? 'código' : 'códigos'} · <b class="text-crit">${c.baja} bajan</b> · <b class="text-warn">${c.sube} suben</b> · ${c.sinValidar} sin validar · ${c.sinMargen} sin margen · ${c.sinCosto} sin costo · ${c.validado} validados${filtrado}`;
+    return `${c.total} ${c.total === 1 ? 'código' : 'códigos'} · <b class="text-crit">${c.baja} bajan</b> · <b class="text-warn">${c.sube} suben</b> · ${c.sinValidar} sin validar · ${c.sinMargen} sin margen · ${c.sinDescuento} sin descuento · ${c.sinCosto} sin costo · ${c.validado} validados${filtrado}`;
   }
 
   const bannerSiga = () => U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA por ahora.');
@@ -81,7 +81,7 @@
       <th scope="row" class="${U.TD} text-left font-semibold tabular-nums">${esc(c.plu)}</th>
       <td class="${U.TD}">${esc(c.nombre || '—')}</td>
       <td class="${U.TD}">${esc(M.duenoNombre(c))}<span class="block text-[11px] text-gris">${c.dueno ? (c.dueno.tipo === 'familia' ? 'Familia' : 'Receta') : ''}</span></td>
-      <td class="${U.TD} text-xs">${esc(M.tipoTexto(c))}</td>
+      <td class="${U.TD} text-xs">${esc(M.tipoTexto(c))}${M.esMayorista(c) && c.descuentoPct != null ? `<span class="block text-[11px] text-gris">Descuento ${esc(M.pct(c.descuentoPct))}</span>` : ''}</td>
       <td class="${U.TD} text-right tabular-nums">${esc(monto(c.costoVenta))}</td>
       <td class="${U.TD} text-right tabular-nums font-semibold">${esc(monto(c.precioProduccion))}</td>
       <td class="${U.TD} text-right tabular-nums">${esc(monto(c.precioSiga))}</td>
