@@ -33,10 +33,30 @@
     return esc(`Precio calculado ${montoKg(c, precio)}${dif ? ` · ${M.textoDif(dif)} vs SIGA` : ''}`);
   }
 
+  // Precio de venta calculado + color según suba/baje respecto del validado (o de SIGA). Siempre con texto, no solo color.
+  const ESTADO_PRECIO = {
+    validado: { clase: 'bg-ok/10 text-ok', texto: '✓ validado' },
+    baja: { clase: 'bg-crit/10 text-crit', texto: '↓ baja' },
+    sube: { clase: 'bg-warn/10 text-warn', texto: '↑ sube' },
+    igual: { clase: '', texto: '= SIGA' },
+  };
+  const claseCeldaPrecio = e => `${U.TD} text-right tabular-nums ${e ? ESTADO_PRECIO[e].clase : ''}`;
+  function celdaPrecio(c, txt) {
+    const precio = M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct);
+    const e = M.estadoPrecioProduccion(precio, c);
+    const v = c.validadoProduccion;
+    const validado = v && v.fecha ? `<span class="block text-[11px] text-gris">Validado ${esc(String(v.fecha).slice(0, 10))}${v.precio != null ? ` · ${esc(montoKg(c, v.precio))}` : ''}</span>` : '';
+    return `<span class="font-semibold">${esc(precio == null ? '—' : montoKg(c, precio))}</span>${e ? `<span class="block text-[11px] font-semibold">${ESTADO_PRECIO[e].texto}</span>` : ''}<span class="block text-[11px] text-gris">SIGA ${esc(montoKg(c, c.precioSiga))}</span>${validado}`;
+  }
+
   function acciones(c) {
-    const off = est.ocupado.includes(c.plu) || c.costoVenta == null || c.precioSiga == null;
+    const ocup = est.ocupado.includes(c.plu);
+    const off = ocup || c.costoVenta == null || c.precioSiga == null;
     const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : 'Calcula el margen de producción para llegar al precio de SIGA');
-    return `<button type="button" data-mp-igualar="${esc(c.plu)}" title="${esc(tip)}" class="${BTN_FILA}"${off ? ' disabled' : ''}>Igualar a SIGA</button>`;
+    const offV = ocup || c.costoVenta == null || c.margenProduccion == null;
+    const tipV = offV && !ocup ? 'Falta el costo o el margen de producción' : 'Fija el margen y el costo actuales como valores validados: el precio se pinta de rojo si baja y de amarillo si sube respecto de este.';
+    return `<button type="button" data-mp-igualar="${esc(c.plu)}" title="${esc(tip)}" class="${BTN_FILA}"${off ? ' disabled' : ''}>Igualar a SIGA</button>
+      <button type="button" data-mp-validar="${esc(c.plu)}" title="${esc(tipV)}" class="${BTN_FILA}"${offV ? ' disabled' : ''}>Validar</button>`;
   }
 
   function fila(c) {
@@ -46,15 +66,15 @@
       <td class="${U.TD} text-right tabular-nums">${esc(montoKg(c, c.costoVenta))}</td>
       <td class="${U.TD} text-right">${celdaMargen(c)}</td>
       <td class="${U.TD} text-right tabular-nums">${esc(M.pct(est.margenLocales))}</td>
-      <td class="${U.TD} text-right tabular-nums">${esc(montoKg(c, c.precioSiga))}</td>
-      <td class="${U.TD}">${acciones(c)}</td></tr>`;
+      <td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, c.margenProduccion == null ? '' : String(c.margenProduccion), est.margenLocales, est.ivaPct), c))}">${celdaPrecio(c, c.margenProduccion == null ? '' : String(c.margenProduccion))}</td>
+      <td class="${U.TD} whitespace-nowrap">${acciones(c)}</td></tr>`;
   }
 
   function cuerpo() {
     if (est.cargando) return '<p class="p-6 text-sm text-gris">Cargando márgenes…</p>';
     if (est.error) return `<div class="p-3">${U.aviso('error', est.error)}<button type="button" data-mp-reintentar class="${U.BTN_SEC} mt-2">Reintentar</button></div>`;
     if (!est.codigos.length) return '<p class="p-6 text-sm text-gris">Todavía no hay códigos cargados. Crealos en la pestaña Códigos.</p>';
-    const cab = [['PLU', ''], ['Producto', ''], ['Costo de la presentación', 'text-right'], ['Margen de producción', 'text-right'], ['Margen de locales', 'text-right'], ['Precio de venta (SIGA)', 'text-right'], ['Acciones', '']]
+    const cab = [['PLU', ''], ['Producto', ''], ['Costo de la presentación', 'text-right'], ['Margen de producción', 'text-right'], ['Margen de locales', 'text-right'], ['Precio de venta', 'text-right'], ['Acciones', '']]
       .map(([t, a]) => `<th scope="col" class="${U.TH} ${a} whitespace-nowrap">${t}</th>`).join('');
     return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Márgenes de producción de los códigos</caption><thead><tr>${cab}</tr></thead><tbody>${est.codigos.map(fila).join('')}</tbody></table></div>`;
   }
@@ -64,7 +84,7 @@
     if (!raiz) return;
     const banner = !est.sigaDisponible && !est.cargando ? '<div class="mb-3">' + U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA ni se puede igualar a SIGA por ahora.') + '</div>' : '';
     const aviso = est.aviso ? `<div class="mb-3">${U.aviso(est.aviso.tipo, est.aviso.texto)}</div>` : '';
-    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">El precio se calcula sumando el margen de producción y el de locales sobre el costo. No puede superar el precio de SIGA. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
+    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">El precio se calcula sumando el margen de producción y el de locales sobre el costo. Podés poner un margen que supere el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. Validar fija el margen y el costo. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
   }
 
   function pintarFila(plu, refoco = false) {
@@ -126,15 +146,24 @@
     pintarFila(plu, refoco);
   }
 
-  function guardarMargen(plu, txt, refoco) {
+  async function guardarMargen(plu, txt, refoco) {
     const c = codigo(plu);
     if (!c || est.ocupado.includes(plu)) return;
     const m = M.parsearMargen(txt);
     if (!m.ok) { marcarFila(plu, { tipo: 'error', texto: m.error }); return pintarFila(plu, true); }
-    const chk = M.chequearSigaProduccion(c, txt, est.margenLocales, est.ivaPct);
-    if (chk.supera) { marcarFila(plu, { tipo: 'error', texto: chk.texto }); return pintarFila(plu, true); } // no se manda al servidor
     if (m.valor === c.margenProduccion) { marcarFila(plu, null); return pintarFila(plu, refoco); }
-    return accionFila(plu, 'Guardado', x => api.general.margenProduccion(plu, m.valor, x.actualizado), refoco);
+    const chk = M.chequearSigaProduccion(c, txt, est.margenLocales, est.ivaPct);
+    let forzar = false;
+    if (chk.supera) { // advertencia, no bloqueo: se pide confirmación y se manda forzar:true
+      const precio = M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct);
+      forzar = await confirmar(`El precio calculado ${montoKg(c, precio)} supera el de SIGA ${montoKg(c, c.precioSiga)}. ¿Guardar igual?`, { textoOk: 'Guardar igual' });
+      if (!forzar) { marcarFila(plu, null); return pintarFila(plu, true); } // vuelve al valor guardado
+    }
+    return accionFila(plu, 'Guardado', x => api.general.margenProduccion(plu, m.valor, x.actualizado, forzar), refoco);
+  }
+
+  function validar(plu) {
+    return accionFila(plu, 'Validado', x => api.general.validarProduccion(plu, x.actualizado));
   }
 
   async function igualar(plu) {
@@ -153,8 +182,9 @@
     const calc = document.getElementById(`p2m-c-${plu}`);
     const err = document.getElementById(`p2m-e-${plu}`);
     if (calc) calc.innerHTML = textoCalculado(c, t.value);
-    if (chk.supera) t.setAttribute('aria-invalid', 'true'); else t.removeAttribute('aria-invalid');
-    if (err) { err.textContent = chk.supera ? chk.texto : ''; err.className = `block text-[11px] min-h-[1rem] ${chk.supera ? 'text-crit' : 'text-gris'}`; err.setAttribute('role', chk.supera ? 'alert' : 'status'); }
+    const pt = document.getElementById(`p2m-pt-${plu}`);
+    if (pt) { pt.className = claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, t.value, est.margenLocales, est.ivaPct), c)); pt.innerHTML = celdaPrecio(c, t.value); }
+    if (err) { err.textContent = chk.supera ? `${chk.texto} (se pide confirmar al guardar)` : ''; err.className = `block text-[11px] min-h-[1rem] ${chk.supera ? 'text-warn' : 'text-gris'}`; err.setAttribute('role', 'status'); }
   }
 
   let enlazado = false;
@@ -173,9 +203,9 @@
       pintarFila(plu, true);
     });
     raiz.addEventListener('click', ev => {
-      const b = ev.target.closest('[data-mp-igualar],[data-mp-reintentar]');
+      const b = ev.target.closest('[data-mp-igualar],[data-mp-validar],[data-mp-reintentar]');
       if (!b) return;
-      if (b.dataset.mpIgualar) igualar(b.dataset.mpIgualar); else cargar(true);
+      if (b.dataset.mpIgualar) igualar(b.dataset.mpIgualar); else if (b.dataset.mpValidar) validar(b.dataset.mpValidar); else cargar(true);
     });
   }
   iniciar();

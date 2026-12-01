@@ -424,38 +424,35 @@ test('códigos de familia: el controlador usa dueño {tipo,id}; la vista dice fa
 // ── Etapa 4: vista general, tolerancia y badge ───────────────────────────────────────────────────
 const GEN = {
   plu: '500', nombre: 'Granola 500g', dueno: { tipo: 'receta', id: 'r1', nombre: 'Granola' }, tipo: 'minorista', variante: null,
-  costo: 100, costoVenta: 100, venta: 'presentacion', fuente: { tipo: 'receta', id: 'r1', costoKg: 200 }, margenPct: 20, precioVenta: 145.2, conIva: true, precioSiga: 140,
-  estado: 'a-revisar', motivos: [{ tipo: 'costo-plu', plu: '123', antes: 100, ahora: 105.2, variacionPct: 5.2 }, { tipo: 'sin-validar' }],
-  validado: { fecha: '2026-11-20T10:00:00.000Z', precio: 140 }, actualizado: 'T9',
+  costo: 100, costoVenta: 100, venta: 'presentacion', conIva: false, margenProduccion: 30, precioProduccion: 155, precioSiga: 160,
+  validadoProduccion: { costo: 100, margenProduccion: 30, margenLocales: 25, precio: 155, fecha: '2026-11-20T10:00:00.000Z' }, actualizado: 'T9',
 };
-const GEN_BULTO = { ...GEN, plu: '800', nombre: 'Granola x6', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, conIva: false, margenPct: null, precioVenta: null, precioSiga: null, estado: 'sin-margen', motivos: [], validado: null };
-const GEN_OK = { ...GEN, plu: '900', nombre: 'Avena', dueno: { tipo: 'familia', id: 'f1', nombre: 'Frutos' }, estado: 'ok', motivos: [], precioSiga: 150 };
+const GEN_BULTO = { ...GEN, plu: '800', nombre: 'Granola x6', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, margenProduccion: null, precioProduccion: null, precioSiga: null, validadoProduccion: null };
+const GEN_OK = { ...GEN, plu: '900', nombre: 'Avena', dueno: { tipo: 'familia', id: 'f1', nombre: 'Frutos' }, precioProduccion: 150, precioSiga: 150, validadoProduccion: null };
 
-test('general: motivos legibles, estados y tipos', () => {
+test('general: estado de la fila (márgenes) y tipos', () => {
   const { genModelo: M } = cargar();
-  assert.strictEqual(M.textoMotivo(GEN.motivos[0]), 'Costo de 123 subió 5,2 % (de 100 a 105,2)');
-  assert.match(M.textoMotivo({ tipo: 'costo-plu', plu: '1', antes: 10, ahora: 9, variacionPct: -10 }), /bajó 10 %/);
-  assert.match(M.textoMotivo({ tipo: 'sin-validar' }), /^Sin validar/);
-  assert.strictEqual(M.textoMotivo({ tipo: 'falta-costo', plus: ['456', '457'] }), 'Falta costo de 456, 457');
-  assert.strictEqual(M.textoMotivo({ tipo: 'fuente', plu: '789', antes: 'reventa', ahora: 'siga' }), 'Cambió la fuente de 789 (de reventa a siga)');
-  assert.match(M.textoMotivo({ tipo: 'componentes', nuevos: ['1'], quitados: [{ plu: '2' }] }), /nuevos: 1; quitados: 2/);
-  assert.match(M.textoMotivo({ tipo: 'por-actualizar', plu: '3' }), /3 está por actualizar/);
-  assert.match(M.textoMotivo({ tipo: 'costo', antes: 5, ahora: 6, variacionPct: 20 }), /subió 20 %/);
-  assert.deepStrictEqual(['a-revisar', 'sin-margen', 'ok'].map(e => M.estadoInfo(e).texto), ['A revisar', 'Sin margen', 'OK']);
+  assert.strictEqual(M.estadoVista(GEN), 'validado');
+  assert.strictEqual(M.estadoVista(GEN_OK), 'sin-validar', 'igual a SIGA sin validar');
+  assert.strictEqual(M.estadoVista({ ...GEN_OK, precioSiga: null }), 'sin-validar', 'sin referencia');
+  assert.strictEqual(M.estadoVista(GEN_BULTO), 'sin-margen');
+  assert.strictEqual(M.estadoVista({ ...GEN, costoVenta: null }), 'sin-costo', 'sin costo gana sobre sin margen');
+  assert.strictEqual(M.estadoVista({ ...GEN_BULTO, costoVenta: null }), 'sin-costo');
+  assert.strictEqual(M.estadoVista({ ...GEN, precioProduccion: 150 }), 'baja', 'vs validado');
+  assert.strictEqual(M.estadoVista({ ...GEN, precioProduccion: 170 }), 'sube', 'vs validado');
+  assert.strictEqual(M.estadoVista({ ...GEN_OK, precioProduccion: 140 }), 'baja', 'vs SIGA sin validar');
+  assert.strictEqual(M.estadoVista({ ...GEN_OK, precioProduccion: 170 }), 'sube');
+  assert.deepStrictEqual(['baja', 'sube', 'sin-validar', 'sin-margen', 'sin-costo', 'validado'].map(e => M.ESTADOS[e].texto), ['Baja', 'Sube', 'Sin validar', 'Sin margen', 'Sin costo', 'Validado']);
   const pack = { ...GEN_BULTO, variante: { ...GEN_BULTO.variante, tipo: 'pack' } };
   assert.deepStrictEqual([GEN, GEN_BULTO, pack, { ...GEN, tipo: 'mayorista' }].map(M.tipoTexto),
     ['Minorista', 'bulto · de 500', 'pack · de 500', 'Mayorista exclusivo']);
   assert.strictEqual(M.tipoClave(GEN_BULTO), 'bulto');
+  assert.strictEqual(M.duenoNombre(GEN), 'Granola');
+  assert.strictEqual(M.duenoNombre({ ...GEN, dueno: null }), '—');
 });
 
-test('general: precio en vivo con la fórmula del backend y validación de margen/tolerancia', () => {
+test('general: validación de margen/tolerancia/redondeo y diferencia vs SIGA', () => {
   const { genModelo: M } = cargar();
-  assert.strictEqual(M.precioVivo(GEN, '20', 21), 145.2); // 100 × 1,2 × 1,21
-  assert.strictEqual(M.precioVivo({ ...GEN, conIva: false }, '20,5', 21), 120.5);
-  assert.strictEqual(M.precioVivo(GEN, '', 21), null);
-  assert.strictEqual(M.precioVivo(GEN, '-100', 21), null);
-  assert.strictEqual(M.precioVivo({ ...GEN, costoVenta: null }, '10', 21), null);
-  assert.strictEqual(M.precioVivo({ ...GEN, costo: 600, costoVenta: 100, venta: 'kg' }, '20', 21), 145.2, 'usa costoVenta, no costo');
   assert.deepStrictEqual(plano(M.parsearMargen(' ')), { ok: true, valor: null });
   assert.deepStrictEqual(plano(M.parsearMargen('-50')), { ok: true, valor: -50 });
   for (const mal of ['-100', 'x', '-200']) assert.strictEqual(M.parsearMargen(mal).ok, false, mal);
@@ -464,9 +461,6 @@ test('general: precio en vivo con la fórmula del backend y validación de marge
   assert.deepStrictEqual(['0', '50', '100000', '2,5'].map(x => M.parsearRedondeo(x).valor), [0, 50, 100000, 2.5]);
   for (const mal of ['', '-1', '100001', 'a']) assert.strictEqual(M.parsearRedondeo(mal).ok, false, mal);
   assert.match(M.parsearRedondeo('x').error, /entre 0 y 100000/);
-  const sinIva = { ...GEN, costo: 100, conIva: false };
-  assert.strictEqual(M.precioVivo(sinIva, '30', 21, 50), 150);
-  assert.strictEqual(M.precioVivo(sinIva, '30', 21, 0), 130);
   assert.deepStrictEqual(plano(M.diferencia(145.2, 140)), { abs: 5.2, pct: 3.71 });
   assert.strictEqual(M.diferencia(null, 140), null);
 });
@@ -480,71 +474,55 @@ test('general: filtros, orden con vacíos al final, conteos y opciones de dueño
   assert.deepStrictEqual(plus(M.filtrar(lista, { texto: '900' })), ['900']);
   assert.deepStrictEqual(plus(M.filtrar(lista, { tipo: 'bulto' })), ['800']);
   assert.deepStrictEqual(plus(M.filtrar(lista, { dueno: 'familia:f1' })), ['900']);
-  assert.deepStrictEqual(plus(M.filtrar(lista, { estado: 'a-revisar' })), ['500']);
+  assert.deepStrictEqual(plus(M.filtrar(lista, { estado: 'validado' })), ['500']);
+  assert.deepStrictEqual(plus(M.filtrar(lista, { estado: 'sin-validar' })), ['900']);
+  assert.deepStrictEqual(plus(M.filtrar(lista, { estado: 'sin-margen' })), ['800']);
   const porKg = [{ ...GEN_OK, venta: 'kg' }, GEN, { ...GEN_BULTO }];
   assert.deepStrictEqual(plus(M.filtrar(porKg, { venta: 'kg' })), ['900']);
   assert.deepStrictEqual(plus(M.filtrar(porKg, { venta: 'presentacion' })), ['500', '800'], 'ausente = presentación');
-  assert.deepStrictEqual(plus(M.ordenar(porKg, { col: 'venta', dir: 'asc' })), ['900', '500', '800']);
-  assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'estado', dir: 'asc' })), ['500', '800', '900']);
-  assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'precio', dir: 'asc' })), ['500', '900', '800'], 'precios iguales: desempata por PLU; sin precio al final');
+  assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'estado', dir: 'asc' })), ['900', '800', '500']);
+  assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'precio', dir: 'asc' })), ['900', '500', '800'], 'sin precio al final');
   assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'precio', dir: 'desc' })), ['500', '900', '800']);
+  assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'validado', dir: 'asc' })), ['500', '800', '900'], 'sin validación al final, desempata por PLU');
   assert.deepStrictEqual(plus(M.ordenar(lista, { col: 'plu', dir: 'desc' })), ['900', '800', '500']);
-  assert.deepStrictEqual(plano(M.contar(lista)), { total: 3, aRevisar: 1, sinMargen: 1, ok: 1 });
+  assert.deepStrictEqual(plano(M.contar(lista)), { total: 3, baja: 0, sube: 0, sinValidar: 1, sinMargen: 1, sinCosto: 0, validado: 1 });
   assert.deepStrictEqual(plano(M.opcionesDueno(lista).map(o => o.clave)), ['familia:f1', 'receta:r1']);
   assert.strictEqual(JSON.stringify(lista), copia);
 });
 
-test('general: tabla accesible con aria-sort, margen editable, c/IVA s/IVA, motivos y estados de carga/vacío/error', () => {
+test('general: tabla de solo lectura con las 9 columnas, aria-sort y estados de carga/vacío/error', () => {
   const { genVista: V } = cargar();
-  const est = { cargando: false, error: null, codigos: [GEN, GEN_BULTO], filtro: {}, orden: { col: 'precio', dir: 'desc' }, expandidos: ['500'], filaEst: { 500: { tipo: 'ok', texto: 'Guardado' } }, ocupado: [] };
+  const est = { cargando: false, error: null, codigos: [GEN, GEN_BULTO, { ...GEN_OK, venta: 'kg' }], filtro: {}, orden: { col: 'precio', dir: 'desc' } };
   const h = V.tabla(est, est.codigos);
   assert.match(h, /<th scope="col" aria-sort="descending"[^>]*><button[^>]*data-gen-orden="precio"/);
   assert.match(h, /aria-sort="none"/);
-  assert.match(h, /<label for="p2g-m-500" class="sr-only">/);
-  assert.match(h, /data-gen-margen="500"[^>]*value="20"/);
-  assert.match(h, /data-gen-margen="800"[^>]*value=""/);
-  assert.match(h, /c\/IVA/);
-  assert.match(h, /s\/IVA/);
-  assert.match(h, /Costo de 123 subió 5,2 % \(de 100 a 105,2\)/);
-  assert.match(h, /aria-expanded="true" aria-controls="p2g-det-500"/);
+  const cab = [...h.matchAll(/data-gen-orden="[a-z]+"[^>]*>([^<▲▼]+)/g)].map(m => m[1].trim());
+  assert.deepStrictEqual(cab, ['Código', 'Producto', 'Familia / receta', 'Tipo', 'Costo', 'Precio venta', 'Precio SIGA', 'Estado', 'Última validación']);
+  assert.doesNotMatch(h, /Acciones|data-gen-margen|data-gen-validar|data-gen-igualar|<input|data-gen-det/);
   assert.match(h, /bulto · de 500/);
-  assert.match(h, /Receta · Granola/);
-  assert.match(h, /Guardado/);
-  assert.match(h, /data-gen-validar="800"[^>]*disabled/, 'sin margen no se puede validar');
-  assert.match(h, /data-gen-igualar="800"[^>]*disabled/, 'sin precio SIGA no se puede igualar');
-  assert.match(h, /Precio validado: \$ 140 · precio actual: \$ 145.2/);
+  assert.match(h, /<td[^>]*>Granola<span[^>]*>Receta<\/span>/);
+  assert.match(h, /<span class="[^"]*bg-ok\/10 text-ok">Validado<\/span>/);
+  assert.match(h, />Sin margen</);
+  assert.match(h, />Sin validar</);
+  assert.match(h, /\$ 150 \/kg/, 'por kg lleva /kg');
+  assert.match(h, /2026/, 'fecha de la última validación');
   assert.match(V.tabla({ ...est, cargando: true }, []), /Cargando códigos/);
   assert.match(V.tabla({ ...est, error: 'boom' }, []), /role="alert"[^>]*>boom[\s\S]*data-gen-reintentar/);
   assert.match(V.tabla({ ...est, codigos: [] }, []), /Todavía no hay códigos/);
   assert.match(V.tabla(est, []), /Ningún código coincide/);
-  assert.match(V.cuenta({ total: 3, aRevisar: 1, sinMargen: 1, ok: 1 }, 2), /3 códigos · <b[^>]*>1 a revisar<\/b> · 1 sin margen · 1 OK · mostrando 2/);
+  assert.match(V.cuenta({ total: 3, baja: 1, sube: 0, sinValidar: 1, sinMargen: 1, sinCosto: 0, validado: 0 }, 2), /3 códigos · <b[^>]*>1 bajan<\/b> · <b[^>]*>0 suben<\/b> · 1 sin validar · 1 sin margen · 0 sin costo · 0 validados · mostrando 2/);
   const c = V.cascara({ filtro: { texto: '', tipo: '', dueno: '', estado: '' }, tolerancia: 3 });
   assert.match(c, /<label for="p2g-tol"[^>]*>Tolerancia de cambio de costo/);
   assert.match(c, /<label for="p2g-texto"/);
-  assert.match(c, /borra su validación/);
+  assert.match(c, /<option value="sin-costo">Sin costo<\/option>/);
+  assert.doesNotMatch(c, /borra su validación/);
 });
 
-test('general: precio vivo repinta solo precio y diferencia', () => {
-  const { genVista: V } = cargar();
-  const nodos = { precio: { textContent: '' }, dif: { textContent: '' } };
-  const raiz = { querySelector: s => (s.includes('precio') ? nodos.precio : nodos.dif) };
-  V.pintarVivo(raiz, GEN, '30', 21);
-  assert.strictEqual(nodos.precio.textContent, '$ 157.3');
-  assert.match(nodos.dif.textContent, /^\+17,3 \(\+12,36 %\)$/);
-  V.pintarVivo(raiz, GEN, '', 21);
-  assert.strictEqual(nodos.precio.textContent, '—');
-});
-
-test('general: controlador con confirmaciones, 409 → recarga y modo general en el selector', () => {
+test('general: controlador de solo lectura (sin edición) y modo general en el selector', () => {
   const js = leer('public/js/prod2_general.js');
-  assert.match(js, /una sola vez/);
-  assert.match(js, /Después el margen queda fijo/);
-  assert.match(js, /AVISO_VALIDAR/);
-  assert.match(js, /Precio validado: .*Precio nuevo:/);
-  assert.match(js, /esConflictoVersion/);
-  assert.match(js, /ev\.key === 'Enter'/);
-  assert.match(js, /Escape/);
+  assert.doesNotMatch(js, /guardarMargen|igualar|validar\(|confirmar|esConflictoVersion|pintarVivo/);
   assert.match(js, /guardarConfig\(a\.cuerpo\(t\.valor\)\)/);
+  assert.doesNotMatch(leer('public/js/prod2_general_vista.js'), /pintarVivo|data-gen-margen|data-gen-validar/);
   const fam = leer('public/js/prod2_familias.js');
   assert.match(fam, /MODOS = \['recetas', 'familias', 'general'\]/);
   assert.match(fam, /P\.general\.abrir\(\)/);
@@ -556,8 +534,8 @@ test('general: controlador con confirmaciones, 409 → recarga y modo general en
 test('API general: rutas, verbos y payloads; el badge se refresca tras escribir', () => {
   const api = leer('public/js/prod2_api.js');
   assert.match(api, /BASE_GEN = '\/api\/precios\/prod2'/);
-  for (const r of ["'/general'", "'/alertas'", '/margen', '/igualar-siga', '/validar', "'/config'"]) assert.ok(api.includes(r), r);
-  assert.match(api, /method: 'PUT', body: \{ margenPct, actualizado \}/);
+  for (const r of ["'/general'", "'/alertas'", '/margen-produccion', '/validar-produccion', '/igualar-produccion', "'/config'"]) assert.ok(api.includes(r), r);
+  assert.doesNotMatch(api, /igualar-siga|\/margen`|\/validar`/, 'las rutas viejas ya no se usan desde el front');
   assert.match(api, /method !== 'GET' && P\.badge/);
   const back = leer('routes/rutas_prod2_general.js');
   for (const r of ['/codigos/:plu/margen', '/codigos/:plu/igualar-siga', '/codigos/:plu/validar', '/config', '/general', '/alertas']) assert.ok(back.includes(r), r);
@@ -869,7 +847,41 @@ test('paridad front/back con subreceta: costoKg del editor = el del back usando 
   assert.strictEqual(c.subtotalLote, costeo.subtotalLote);
 });
 
-test('márgenes: fórmula con márgenes sumados, bloqueo por SIGA y filtrado por dueño', () => {
+test('márgenes: estadoPrecioProduccion (validado, baja, sube, igual, null)', () => {
+  const { genModelo: M } = cargar();
+  const c = { precioSiga: 200, validadoProduccion: null };
+  assert.strictEqual(M.estadoPrecioProduccion(null, c), null, 'sin precio');
+  assert.strictEqual(M.estadoPrecioProduccion(150, { precioSiga: null, validadoProduccion: null }), null, 'sin referencia');
+  assert.strictEqual(M.estadoPrecioProduccion(200, c), 'igual', 'igual a SIGA sin validar');
+  assert.strictEqual(M.estadoPrecioProduccion(200.004, c), 'igual', 'tolerancia < 0.005');
+  assert.strictEqual(M.estadoPrecioProduccion(190, c), 'baja');
+  assert.strictEqual(M.estadoPrecioProduccion(210, c), 'sube');
+  const v = { precioSiga: 200, validadoProduccion: { precio: 180 } };
+  assert.strictEqual(M.estadoPrecioProduccion(180, v), 'validado', 'igual al validado');
+  assert.strictEqual(M.estadoPrecioProduccion(170, v), 'baja', 'la referencia es el validado, no SIGA');
+  assert.strictEqual(M.estadoPrecioProduccion(190, v), 'sube', 'sube vs validado aunque esté bajo SIGA');
+  assert.strictEqual(M.estadoPrecioProduccion(200, { precioSiga: null, validadoProduccion: { precio: 200 } }), 'validado', 'validado sin SIGA');
+});
+
+test('márgenes: pasar de SIGA solo advierte y la API manda forzar', async () => {
+  const { genModelo: M, api } = cargar();
+  const c = { ...GEN, costoVenta: 100, conIva: false, precioSiga: 150, margenProduccionMax: null };
+  const chk = M.chequearSigaProduccion(c, '30', 25, 21);
+  assert.strictEqual(chk.supera, true);
+  assert.match(chk.texto, /^Supera el precio de SIGA/);
+  assert.strictEqual(typeof api.general.validarProduccion, 'function');
+  const pedidos = [];
+  const ctx = { window: {}, fetch: async (u, o) => { pedidos.push({ u, b: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({}) }; }, console };
+  vm.createContext(ctx);
+  for (const n of ['prod2_ui', 'prod2_api']) vm.runInContext(leer(`public/js/${n}.js`), ctx);
+  const A = ctx.window.Prod2.api.general;
+  await A.margenProduccion('500', 30, 'v1', true);
+  await A.margenProduccion('500', 30, 'v1');
+  assert.strictEqual(pedidos[0].b.forzar, true);
+  assert.strictEqual('forzar' in pedidos[1].b, false);
+});
+
+test('márgenes: fórmula con márgenes sumados, aviso por SIGA y filtrado por dueño', () => {
   const { genModelo: M } = cargar();
   const c = { ...GEN, costoVenta: 100, conIva: false, precioSiga: 200, margenProduccionMax: 75 };
   assert.strictEqual(M.precioProduccionVivo(c, '30', 25, 21), 155);

@@ -74,11 +74,9 @@
   const general = {
     listar: () => gen('/general'),
     alertas: () => gen('/alertas'),
-    margen: (plu, margenPct, actualizado) => gen(`/codigos/${q(plu)}/margen`, { method: 'PUT', body: { margenPct, actualizado } }),
-    igualarSiga: (plu, actualizado) => gen(`/codigos/${q(plu)}/igualar-siga`, cuerpoV(actualizado)),
-    margenProduccion: (plu, margenProduccion, actualizado) => gen(`/codigos/${q(plu)}/margen-produccion`, { method: 'PUT', body: { margenProduccion, actualizado } }),
+    margenProduccion: (plu, margenProduccion, actualizado, forzar) => gen(`/codigos/${q(plu)}/margen-produccion`, { method: 'PUT', body: { margenProduccion, actualizado, ...(forzar ? { forzar: true } : {}) } }),
+    validarProduccion: (plu, actualizado) => gen(`/codigos/${q(plu)}/validar-produccion`, cuerpoV(actualizado)),
     igualarProduccion: (plu, actualizado) => gen(`/codigos/${q(plu)}/igualar-produccion`, cuerpoV(actualizado)),
-    validar: (plu, actualizado) => gen(`/codigos/${q(plu)}/validar`, cuerpoV(actualizado)),
     config: () => gen('/config'),
     guardarConfig: cuerpo => gen('/config', { method: 'PUT', body: cuerpo }),
   };

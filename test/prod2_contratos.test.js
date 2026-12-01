@@ -8,22 +8,12 @@ const vm = require('node:vm');
 const { snapshotValidado, estadoDe } = require('../lib/prod2_revision');
 const { crearFormulaSiga } = require('../routes/rutas_prod2');
 
-function genModelo() {
-  const ctx = { window: {}, esc: s => String(s ?? ''), fmtMoney: n => String(n) };
-  vm.createContext(ctx);
-  for (const n of ['prod2_ui', 'prod2_general_modelo']) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', `${n}.js`), 'utf8'), ctx, { filename: n });
-  }
-  return ctx.window.Prod2.genModelo;
-}
-
 test('motivo "componentes" del back se lee en el front (nuevos/quitados = PLU string)', () => {
   const validado = snapshotValidado({ costo: 10, precio: 20, fecha: 'F', componentes: [{ plu: '100', costo: 10, fuente: 'siga' }] });
   const { estado, motivos } = estadoDe({ costo: 10, margenPct: 50, validado, tolerancia: 3, componentes: [{ plu: '200', costo: 10, fuente: 'siga' }] });
   assert.strictEqual(estado, 'a-revisar');
   const m = motivos.find(x => x.tipo === 'componentes');
   assert.deepStrictEqual({ nuevos: m.nuevos, quitados: m.quitados }, { nuevos: ['200'], quitados: ['100'] });
-  assert.strictEqual(genModelo().textoMotivo(m), 'Cambiaron los componentes; nuevos: 200; quitados: 100');
 });
 
 test('validado sobrevive el JSON del store: misma fuente string no genera motivo "fuente"', () => {

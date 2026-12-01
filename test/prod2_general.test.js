@@ -277,3 +277,53 @@ test('margen de producción por kg: usa costoVenta (costo ÷ kgMP)', async () =>
     assert.strictEqual(g.margenProduccionMax, -25);
   } finally { t.cerrar(); }
 });
+
+test('margen-produccion con forzar: guarda aunque supere SIGA; sin forzar sigue 400', async () => {
+  const t = await montar();
+  try {
+    const sin = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 80, actualizado: t.min.actualizado });
+    assert.strictEqual(sin.status, 400);
+    const f = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 80, forzar: true, actualizado: t.min.actualizado });
+    assert.strictEqual(f.status, 200);
+    assert.strictEqual(f.body.margenProduccion, 80);
+    const noBool = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 90, forzar: 'si', actualizado: f.body.actualizado });
+    assert.strictEqual(noBool.status, 400); // solo true literal fuerza
+  } finally { t.cerrar(); }
+});
+
+test('validar-produccion: snapshot, 400 sin margen, 409, general lo devuelve y la edición lo conserva', async () => {
+  const t = await montar();
+  try {
+    assert.strictEqual((await t.pedir('POST', '/codigos/500/validar-produccion', {})).status, 400); // sin versión
+    const sinMargen = await t.pedir('POST', '/codigos/500/validar-produccion', { actualizado: t.min.actualizado });
+    assert.strictEqual(sinMargen.status, 400);
+    assert.match(sinMargen.body.error, /margen de producción/);
+    let g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
+    assert.strictEqual(g.validadoProduccion, null);
+    const m = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 30, actualizado: t.min.actualizado });
+    assert.strictEqual((await t.pedir('POST', '/codigos/500/validar-produccion', { actualizado: 'viejo' })).status, 409);
+    const v = await t.pedir('POST', '/codigos/500/validar-produccion', { actualizado: m.body.actualizado });
+    assert.strictEqual(v.status, 200);
+    const { fecha, ...snap } = v.body.validadoProduccion;
+    assert.deepStrictEqual(snap, { costo: 12.5, margenProduccion: 30, margenLocales: 25, precio: 23.44 });
+    assert.ok(!Number.isNaN(Date.parse(fecha)));
+    assert.strictEqual(v.body.validado, undefined); // independiente del validado de Vista general
+    g = (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === '500');
+    assert.deepStrictEqual(g.validadoProduccion, v.body.validadoProduccion);
+    // cambiar el margen no borra el snapshot
+    const m2 = await t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: 40, actualizado: v.body.actualizado });
+    assert.deepStrictEqual(m2.body.validadoProduccion, v.body.validadoProduccion);
+    const ig = await t.pedir('POST', '/codigos/500/igualar-produccion', { actualizado: m2.body.actualizado });
+    assert.deepStrictEqual(ig.body.validadoProduccion, v.body.validadoProduccion);
+    // edición normal: lo conserva y no deja inyectarlo
+    const e = await t.pedir('PUT', '/codigos/500', { ...ig.body, validadoProduccion: { precio: 1 } });
+    assert.strictEqual(e.status, 200);
+    assert.deepStrictEqual(e.body.validadoProduccion, v.body.validadoProduccion);
+    const masivo = await t.pedir('POST', '/codigos/insumos-masivo', { plus: ['500'], insumos: [{ plu: '302', cantidad: 1, rol: 'envase' }], modo: 'agregar', expectedActualizados: { 500: e.body.actualizado } });
+    assert.deepStrictEqual(masivo.body.codigos[0].validadoProduccion, v.body.validadoProduccion);
+    // alta nueva no puede traerlo
+    const nuevo = await t.pedir('POST', '/codigos', { plu: '900', dueno: { tipo: 'receta', id: t.receta.id }, kgMP: 1, tipo: 'minorista', insumos: [], validadoProduccion: { precio: 1 } });
+    assert.strictEqual(nuevo.status, 200);
+    assert.strictEqual(nuevo.body.validadoProduccion, undefined);
+  } finally { t.cerrar(); }
+});

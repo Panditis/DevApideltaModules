@@ -105,13 +105,14 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     return guardarCampos(c, actualizado, { margenPct });
   }));
 
-  // Margen de producción (tab Márgenes): el precio con locales no puede superar el de SIGA. SIGA caído o sin precio → se guarda igual.
+  // Margen de producción (tab Márgenes): el precio con locales no puede superar el de SIGA, salvo `forzar: true`.
+  // SIGA caído o sin precio → se guarda igual. No toca validadoProduccion (el front compara contra él).
   router.put(`${BASE}/codigos/:plu/margen-produccion`, ruta(async req => {
     const actualizado = exigirVersion(req.body);
     if (!('margenProduccion' in req.body)) throw new ErrorProd2('Falta margenProduccion', 400);
     const margenProduccion = margenDe(req.body.margenProduccion, 'margenProduccion');
     const { datos, c } = await codigoDe(req.params.plu);
-    if (margenProduccion != null) {
+    if (margenProduccion != null && req.body.forzar !== true) {
       const { filas, ivaPct, margenLocales } = await evaluar(datos);
       const fila = filas.find(f => f.c.plu === c.plu);
       const precioSiga = (await preciosDe([c.plu])).precios.get(c.plu);
@@ -135,6 +136,19 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     const margenProduccion = margenProduccionParaPrecio(precio, fila.costoVenta, margenLocales, { ivaPct, conIva: conIvaDe(c) });
     if (margenProduccion == null) throw new ErrorProd2('Con el precio de SIGA el margen de producción quedaría en -100 % o menos', 400);
     return guardarCampos(c, actualizado, { margenProduccion });
+  }));
+
+  // Snapshot del tab Márgenes; independiente del `validado` de Vista general.
+  router.post(`${BASE}/codigos/:plu/validar-produccion`, ruta(async req => {
+    const actualizado = exigirVersion(req.body);
+    const { datos, c } = await codigoDe(req.params.plu);
+    const { filas, ivaPct, margenLocales } = await evaluar(datos);
+    const fila = filas.find(f => f.c.plu === c.plu);
+    if (fila.costoVenta == null) throw new ErrorProd2('Falta costo: no se puede validar', 400);
+    if (c.margenProduccion == null) throw new ErrorProd2('Definí el margen de producción antes de validar', 400);
+    const precio = precioConLocales(fila.costoVenta, c.margenProduccion, margenLocales, { ivaPct, conIva: conIvaDe(c) });
+    const validadoProduccion = { costo: r2(fila.costoVenta), margenProduccion: c.margenProduccion, margenLocales, precio: r2(precio), fecha: new Date().toISOString() };
+    return guardarCampos(c, actualizado, { validadoProduccion });
   }));
 
   router.post(`${BASE}/codigos/:plu/validar`, ruta(async req => {
@@ -184,6 +198,7 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
         precioProduccion: r2(precioConLocales(costoVenta, margenProduccion, margenLocales, iva)),
         margenProduccionMax: pisoA2(margenProduccionParaPrecio(precioSiga, costoVenta, margenLocales, iva)),
         validado: c.validado ? { fecha: c.validado.fecha, precio: c.validado.precio } : null,
+        validadoProduccion: c.validadoProduccion || null,
         actualizado: c.actualizado,
       };
     });
