@@ -173,16 +173,18 @@
   }
 
   // ── importar de SIGA ───────────────────────────────────────────────────────────────────────────
-  function volcarCopia({ pluOrigen, copia, nombres = {} }) {
+  function volcarCopia({ pluOrigen, copia, nombres = {}, kg }) {
     const importacion = { pluOrigen, fecha: new Date().toISOString(), copia };
     const subs = est.borrador.ingredientes.filter(costeo.esSub); // las subrecetas se conservan
-    const b = editor.aBorrador({ ...est.borrador, ingredientes: [...copia, ...subs], importacion });
+    const rindeKg = editor.rindeAlImportar(est.borrador, kg);
+    const rindePrecargado = rindeKg !== String(est.borrador.rindeKg ?? '');
+    const b = editor.aBorrador({ ...est.borrador, rindeKg, ingredientes: [...copia, ...subs], importacion });
     // Producto del editor sin esperar al guardado: mismo mapa plu → { costoUnit, fuente, nombre } que arma costosDeReceta.
     const costos = new Map([
       ...copia.map(i => [String(i.plu), { costoUnit: null, fuente: null, nombre: nombres[i.plu] || null }]),
       ...[...est.costos].filter(([k]) => k.startsWith('receta:')),
     ]);
-    setEst({ borrador: b, costos, mensaje: { tipo: 'info', texto: `Se copiaron ${copia.length} ingredientes de SIGA (PLU ${pluOrigen}). Completá nombre y rinde y guardá la receta.` } });
+    setEst({ borrador: b, costos, mensaje: { tipo: 'info', texto: `Se copiaron ${copia.length} ingredientes de SIGA (PLU ${pluOrigen}). ${rindePrecargado ? `El rinde quedó en ${rindeKg} kg (revisalo si hay merma). Completá el nombre y guardá la receta.` : 'Completá nombre y rinde y guardá la receta.'}` } });
     pintarEditor();
   }
 

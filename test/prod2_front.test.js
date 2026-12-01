@@ -609,6 +609,15 @@ test('modal de importación: columna Producto en nuevos/quitados/cambiados, "—
   assert.match(recetas, /nombres\[i\.plu\]/);
 });
 
+test('importar receta nueva: rinde se precarga con los kg solo si está vacío/0', () => {
+  const { editor } = cargar();
+  assert.strictEqual(editor.rindeAlImportar({ rindeKg: '' }, 2.5), '2.5');
+  assert.strictEqual(editor.rindeAlImportar({ rindeKg: '0' }, 2.5), '2.5');
+  assert.strictEqual(editor.rindeAlImportar({ rindeKg: '10' }, 2.5), '10', 'no pisa el rinde cargado');
+  assert.strictEqual(editor.rindeAlImportar({ rindeKg: '' }, undefined), '', 'sin kg no toca');
+  assert.match(leer('public/js/prod2_recetas.js'), /rindeAlImportar\(est\.borrador, kg\)/);
+});
+
 const FILAS_ED = [{ plu: '301', cantidad: '1', rol: 'envase' }, { plu: '400', cantidad: '2', rol: 'otro' }];
 const COMPONENTES = [
   { plu: '301', nombre: 'Envase 1L', cantidad: 1, tipo: 'envase', sugeridoInsumo: true, yaEsInsumo: true },

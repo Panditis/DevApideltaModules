@@ -234,5 +234,8 @@
     });
   }
 
-  P.editor = { aBorrador, aPayload, validar, aplicarCambio, agregarFila, quitarFila, html, enlazar };
+  // Rinde del borrador tras importar con `kg`: solo se precarga si no hay uno cargado (vacío/0).
+  const rindeAlImportar = (b, kg) => (C.num(b.rindeKg) > 0 || !(kg > 0) ? s(b.rindeKg) : s(kg));
+
+  P.editor = { rindeAlImportar, aBorrador,aPayload, validar, aplicarCambio, agregarFila, quitarFila, html, enlazar };
 })();
