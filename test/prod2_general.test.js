@@ -332,25 +332,25 @@ test('validar-produccion: snapshot, 400 sin margen, 409, general lo devuelve y l
 });
 
 // ── Mayoristas con descuento ──
-// Variante (pack/bulto): base = precio SIGA del minorista ÷ IVA (sin IVA); no usa mp ni margen de locales.
+// Variante (pack/bulto): base = precio SIGA del minorista tal cual (precio final); no usa mp ni margen de locales.
 // Exclusivo: base = cv × (1 + mp/100) × IVA, sin margen de locales. cv 12.5; mp 700 → neto 100, con IVA 121.
 const filaDe = async (t, plu) => (await t.pedir('GET', '/general')).body.codigos.find(c => c.plu === plu);
 const exclusivo = t => t.pedir('POST', '/codigos', { plu: '900', dueno: { tipo: 'receta', id: t.receta.id }, kgMP: 0.5, tipo: 'mayorista', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }] });
 const mpMinorista = async (t, mp) => t.pedir('PUT', '/codigos/500/margen-produccion', { margenProduccion: mp, forzar: true, actualizado: (await filaDe(t, '500')).actualizado });
 
-test('descuento: variante sobre el SIGA del minorista sin IVA; exclusivo con IVA sin locales; pesable por kg; editar código lo conserva', async () => {
+test('descuento: variante sobre el SIGA final del minorista; exclusivo con IVA sin locales; pesable por kg; editar código lo conserva', async () => {
   const t = await montar();
   try {
-    // SIGA del minorista 30.25 con IVA → base 25; sin descuento → sin precio
+    // SIGA del minorista 30.25 (final) → base 30.25; sin descuento → sin precio
     let b = await filaDe(t, '800');
-    assert.deepStrictEqual([b.descuentoPct, b.margenProduccionEfectivo, b.precioProduccion, b.precioSinDescuento, b.margenProduccionMax, b.descuentoMin], [null, null, null, 25, null, null]);
+    assert.deepStrictEqual([b.descuentoPct, b.margenProduccionEfectivo, b.precioProduccion, b.precioSinDescuento, b.margenProduccionMax, b.descuentoMin], [null, null, null, 30.25, null, null]);
     assert.deepStrictEqual([b.baseDescuento, b.margenLocales], ['siga-minorista', 0]);
     const pack = await t.pedir('POST', '/codigos', { plu: '801', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'pack' }, insumos: [] });
     assert.strictEqual(pack.status, 200);
     assert.strictEqual(pack.body.descuentoPct, null);
     const ex = await exclusivo(t);
     assert.strictEqual(ex.status, 200);
-    t.estado.precios.set('500', 121);
+    t.estado.precios.set('500', 100);
     assert.strictEqual((await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 20, actualizado: t.bulto.actualizado })).status, 200);
     assert.strictEqual((await t.pedir('PUT', '/codigos/801/descuento', { descuentoPct: 10, actualizado: pack.body.actualizado })).status, 200);
     b = await filaDe(t, '800');
@@ -385,7 +385,7 @@ test('descuento: variante sobre el SIGA del minorista sin IVA; exclusivo con IVA
     t.estado.precios.delete('500');
     b = await filaDe(t, '800');
     assert.deepStrictEqual([b.precioSinDescuento, b.precioProduccion], [null, null]);
-    t.estado.precios.set('500', 121);
+    t.estado.precios.set('500', 100);
     t.estado.sigaCaido = true;
     b = await filaDe(t, '800');
     assert.deepStrictEqual([b.precioSinDescuento, b.precioProduccion], [null, null]);
@@ -411,8 +411,8 @@ test('PUT descuento: validación, solo mayoristas, 409, chequeo vs SIGA con desc
     const n = await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: null, actualizado: v });
     assert.strictEqual(n.status, 200);
     assert.strictEqual(n.body.descuentoPct, null);
-    // variante: SIGA minorista 121 → base 100; SIGA del bulto 75 → mínimo 25
-    t.estado.precios.set('500', 121);
+    // variante: SIGA minorista 100 → base 100 (sin tocar IVA); SIGA del bulto 75 → mínimo 25
+    t.estado.precios.set('500', 100);
     t.estado.precios.set('800', 75);
     assert.strictEqual((await filaDe(t, '800')).descuentoMin, 25);
     const vSupera = await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 10, actualizado: n.body.actualizado });
@@ -454,7 +454,7 @@ test('igualar-produccion en mayoristas: variante contra el SIGA del minorista; e
     assert.strictEqual(exSin.status, 400);
     assert.match(exSin.body.error, /margen de producción/);
     // el minorista no necesita margen de producción
-    t.estado.precios.set('500', 121);
+    t.estado.precios.set('500', 100);
     const r = await t.pedir('POST', '/codigos/800/igualar-produccion', { actualizado: t.bulto.actualizado });
     assert.strictEqual(r.status, 200);
     cerca(r.body.descuentoPct, 25);
@@ -477,12 +477,12 @@ test('igualar-produccion en mayoristas: variante contra el SIGA del minorista; e
   } finally { t.cerrar(); }
 });
 
-// Minorista validado → base de la variante = su precio calculado sin IVA: r2(cv 12.5 × (1 + mp/100 + ml 25/100)).
+// Minorista validado → base de la variante = su precio final: r2(cv 12.5 × (1 + mp/100 + ml 25/100) × 1.21).
 test('variante con minorista validado: base precio-minorista, sigue el margen del minorista, igualar/descuentoMin/validar sobre esa base', async () => {
   const t = await montar();
   try {
-    t.estado.precios.set('500', 121);
-    let b = await filaDe(t, '800'); // no validado → SIGA ÷ IVA
+    t.estado.precios.set('500', 100);
+    let b = await filaDe(t, '800'); // no validado → SIGA del minorista tal cual
     assert.deepStrictEqual([b.baseDescuento, b.precioSinDescuento, b.minoristaValidado], ['siga-minorista', 100, false]);
     assert.strictEqual((await filaDe(t, '500')).minoristaValidado, null);
     const m = await mpMinorista(t, 75);
@@ -490,15 +490,15 @@ test('variante con minorista validado: base precio-minorista, sigue el margen de
     assert.strictEqual((await filaDe(t, '800')).baseDescuento, 'siga-minorista');
     assert.strictEqual((await t.pedir('POST', '/codigos/500/validar-produccion', { actualizado: m.body.actualizado })).status, 200);
     b = await filaDe(t, '800');
-    assert.deepStrictEqual([b.baseDescuento, b.precioSinDescuento, b.minoristaValidado], ['precio-minorista', 25, true]); // 12.5 × 2
+    assert.deepStrictEqual([b.baseDescuento, b.precioSinDescuento, b.minoristaValidado], ['precio-minorista', 30.25, true]); // 12.5 × 2 × 1.21
     assert.strictEqual((await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 20, actualizado: b.actualizado })).status, 200);
-    assert.strictEqual((await filaDe(t, '800')).precioProduccion, 20);
+    assert.strictEqual((await filaDe(t, '800')).precioProduccion, 24.2);
     // cambiar el margen del minorista mueve a la variante (no se persiste nada en ella)
     await mpMinorista(t, 135);
     b = await filaDe(t, '800');
-    assert.deepStrictEqual([b.precioSinDescuento, b.precioProduccion, b.descuentoPct], [32.5, 26, 20]); // 12.5 × 2.6
-    // descuentoMin y PUT descuento contra SIGA 16.25 sobre base 32.5 → 50 %
-    t.estado.precios.set('800', 16.25);
+    assert.deepStrictEqual([b.precioSinDescuento, b.precioProduccion, b.descuentoPct], [39.32, 31.46, 20]); // 12.5 × 2.6 × 1.21
+    // descuentoMin y PUT descuento contra SIGA 19.66 sobre base 39.32 → 50 %
+    t.estado.precios.set('800', 19.66);
     assert.strictEqual((await filaDe(t, '800')).descuentoMin, 50);
     const sup = await t.pedir('PUT', '/codigos/800/descuento', { descuentoPct: 40, actualizado: b.actualizado });
     assert.match(sup.body.error, /Descuento mínimo: 50 %/);
@@ -511,10 +511,10 @@ test('variante con minorista validado: base precio-minorista, sigue el margen de
     assert.match(caro.body.error, /subí el margen de producción del minorista 500/);
     // validar: snapshot con la base calculada; SIGA caído no la impide
     t.estado.sigaCaido = true;
-    assert.strictEqual((await filaDe(t, '800')).precioSinDescuento, 32.5);
+    assert.strictEqual((await filaDe(t, '800')).precioSinDescuento, 39.32);
     const v = await t.pedir('POST', '/codigos/800/validar-produccion', { actualizado: ig.body.actualizado });
     assert.strictEqual(v.status, 200);
-    assert.strictEqual(v.body.validadoProduccion.precioSinDescuento, 32.5);
+    assert.strictEqual(v.body.validadoProduccion.precioSinDescuento, 39.32);
   } finally { t.cerrar(); }
 });
 
@@ -525,7 +525,7 @@ test('validar-produccion en mayoristas: variante exige base SIGA y descuento; sn
     const sinBase = await t.pedir('POST', '/codigos/800/validar-produccion', { actualizado: t.bulto.actualizado });
     assert.strictEqual(sinBase.status, 400);
     assert.match(sinBase.body.error, /El minorista 500 no tiene precio en SIGA/);
-    t.estado.precios.set('500', 121);
+    t.estado.precios.set('500', 100);
     const sinD = await t.pedir('POST', '/codigos/800/validar-produccion', { actualizado: t.bulto.actualizado });
     assert.strictEqual(sinD.status, 400);
     assert.match(sinD.body.error, /descuento/);
@@ -560,32 +560,42 @@ test('variante pesable (minorista por kg, pack por unidad), base SIGA: base × k
   const t = await montar();
   try {
     await pesable(t);
-    t.estado.precios.set('600', 19265.31); // 15921.74/kg sin IVA
+    // caso real 3809: final $18.310/kg, kgMP 0,5 → base pack 9.155; pack SIGA 7.790 → 14,91 %
+    t.estado.precios.set('600', 18310);
     t.estado.precios.set('810', 7790);
     const min = await filaDe(t, '600');
     assert.deepStrictEqual([min.kgMP, min.venta], [0.5, 'kg']);
     let b = await filaDe(t, '810');
-    assert.deepStrictEqual([b.baseDescuento, b.factorUnidad, b.baseMinorista, b.precioSinDescuento], ['siga-minorista', 0.5, 15921.74, 7960.87]);
-    assert.strictEqual(b.descuentoMin, 2.15); // techo de 2.146
+    assert.deepStrictEqual([b.baseDescuento, b.factorUnidad, b.baseMinorista, b.precioSinDescuento], ['siga-minorista', 0.5, 18310, 9155]);
+    assert.strictEqual(b.descuentoMin, 14.91); // techo de 14.9099
     const ig = await t.pedir('POST', '/codigos/810/igualar-produccion', { actualizado: b.actualizado });
     assert.strictEqual(ig.status, 200);
-    cerca(ig.body.descuentoPct, (1 - 7790 / 7960.87) * 100);
+    cerca(ig.body.descuentoPct, (1 - 7790 / 9155) * 100);
     b = await filaDe(t, '810');
     assert.strictEqual(b.precioProduccion, 7790);
     // PUT descuento y snapshot de validar sobre la base convertida
-    assert.match((await t.pedir('PUT', '/codigos/810/descuento', { descuentoPct: 1, actualizado: b.actualizado })).body.error, /Descuento mínimo: 2.15 %/);
+    assert.match((await t.pedir('PUT', '/codigos/810/descuento', { descuentoPct: 1, actualizado: b.actualizado })).body.error, /Descuento mínimo: 14\.91 %/);
     const v = await t.pedir('POST', '/codigos/810/validar-produccion', { actualizado: b.actualizado });
     assert.strictEqual(v.status, 200);
-    assert.strictEqual(v.body.validadoProduccion.precioSinDescuento, 7960.87);
+    assert.strictEqual(v.body.validadoProduccion.precioSinDescuento, 9155);
+    // bulto del mismo minorista en SIGA a 7.380 → 19,39 %
+    await t.store.guardar('codigos', { plu: '811', dueno: { tipo: 'receta', id: t.receta.id }, kgMP: null, tipo: 'mayorista', insumos: [], margenPct: null, variante: { deMinorista: '600', tipo: 'bulto' } });
+    t.estado.precios.set('811', 7380);
+    const bu = await filaDe(t, '811');
+    assert.deepStrictEqual([bu.precioSinDescuento, bu.descuentoMin], [9155, 19.39]);
+    const igB = await t.pedir('POST', '/codigos/811/igualar-produccion', { actualizado: bu.actualizado });
+    assert.strictEqual(igB.status, 200);
+    cerca(igB.body.descuentoPct, (1 - 7380 / 9155) * 100);
+    assert.strictEqual((await filaDe(t, '811')).precioProduccion, 7380);
     // kgMP inválido en el minorista → sin base
     const m = (await t.store.leer()).codigos.find(c => c.plu === '600');
     await t.store.guardar('codigos', { ...m, kgMP: 0 });
     b = await filaDe(t, '810');
-    assert.deepStrictEqual([b.factorUnidad, b.precioSinDescuento, b.baseMinorista], [null, null, 15921.74]);
+    assert.deepStrictEqual([b.factorUnidad, b.precioSinDescuento, b.baseMinorista], [null, null, 18310]);
   } finally { t.cerrar(); }
 });
 
-test('variante pesable con minorista validado (precio-minorista): r2(r2(cv/kg) × (1 + mp + ml) × kgMP)', async () => {
+test('variante pesable con minorista validado (precio-minorista): r2(r2(cv/kg) × (1 + mp + ml) × IVA × kgMP)', async () => {
   const t = await montar();
   try {
     await pesable(t);
@@ -595,11 +605,11 @@ test('variante pesable con minorista validado (precio-minorista): r2(r2(cv/kg) �
     assert.strictEqual((await t.pedir('POST', '/codigos/600/validar-produccion', { actualizado: m.body.actualizado })).status, 200);
     assert.strictEqual((await filaDe(t, '600')).costoVenta, 25); // costo 12.5 ÷ 0.5 kg
     const b = await filaDe(t, '810');
-    assert.deepStrictEqual([b.baseDescuento, b.factorUnidad, b.baseMinorista, b.precioSinDescuento], ['precio-minorista', 0.5, 50, 25]); // 25 × 2 por kg; × 0.5 por unidad
-    t.estado.precios.set('810', 24.5);
+    assert.deepStrictEqual([b.baseDescuento, b.factorUnidad, b.baseMinorista, b.precioSinDescuento], ['precio-minorista', 0.5, 60.5, 30.25]); // 25 × 2 × 1.21 por kg; × 0.5 por unidad
+    t.estado.precios.set('810', 29.65);
     const ig = await t.pedir('POST', '/codigos/810/igualar-produccion', { actualizado: b.actualizado });
     assert.strictEqual(ig.status, 200);
-    cerca(ig.body.descuentoPct, 2);
-    assert.strictEqual((await filaDe(t, '810')).precioProduccion, 24.5);
+    cerca(ig.body.descuentoPct, (1 - 29.65 / 30.25) * 100);
+    assert.strictEqual((await filaDe(t, '810')).precioProduccion, 29.65);
   } finally { t.cerrar(); }
 });

@@ -54,12 +54,13 @@ const descuentoMinDe = (precioSiga, precioSinDescuento) => {
 
 // Precio de producción de una fila de evaluar(). `preciosSiga` = Map plu→precio SIGA (base de las variantes).
 // Minorista: cv × (1 + (mp+ml)/100) × IVA. Mayorista: precio = sin descuento × (1 − d/100); d null → precio null.
-//   Variante: sin descuento = baseVariante (precio calculado del minorista validado, o su SIGA sin IVA). No usa su propio mp.
+//   Variante: sin descuento = baseVariante (precio final del minorista validado, o su SIGA). No usa su propio mp.
 //   Exclusivo: sin descuento = cv × (1 + mp/100) × IVA, sin margen de locales.
 // `cambios` = valores a probar antes de guardar.
-// Base de descuento de una variante pack/bulto (sin IVA, a centavos: el front parte del mismo número).
-// Minorista validado con costo y mp → 'precio-minorista': r2(cv × (1 + mp/100 + ml/100)), sigue su margen al leer.
-// Si no → 'siga-minorista': SIGA del minorista ÷ IVA; sin SIGA → null.
+// Base de descuento de una variante pack/bulto: precio FINAL con IVA (Producción trabaja solo con valores finales),
+// a centavos: el front parte del mismo número. Se compara directo contra el SIGA de la variante.
+// Minorista validado con costo y mp → 'precio-minorista': r2(cv) × (1 + mp/100 + ml/100) × IVA, sigue su margen al leer.
+// Si no → 'siga-minorista': SIGA del minorista tal cual; sin SIGA → null.
 // La base sale por la unidad de venta del minorista (baseMinorista) y se pasa a la de la variante con
 // factorUnidad antes de redondear (pesable: minorista por kg, pack/bulto por unidad). Factor null → base null.
 function baseVariante(c, { filas, codigos, ivaPct, margenLocales }, preciosSiga) {
@@ -74,10 +75,10 @@ function baseVariante(c, { filas, codigos, ivaPct, margenLocales }, preciosSiga)
   const cvMin = filaMin ? r2(filaMin.costoVenta) : null; // el que muestra GET /general
   const mpMin = min ? min.margenProduccion : null;
   if (min && min.validadoProduccion?.fecha && Number.isFinite(cvMin) && Number.isFinite(mpMin)) {
-    return conFactor(cvMin * (1 + mpMin / 100 + margenLocales / 100), { baseDescuento: 'precio-minorista', minoristaValidado: true });
+    return conFactor(cvMin * (1 + mpMin / 100 + margenLocales / 100) * (1 + ivaPct / 100), { baseDescuento: 'precio-minorista', minoristaValidado: true });
   }
   const siga = preciosSiga.get(deMin) ?? null;
-  return conFactor(siga == null ? null : siga / (1 + ivaPct / 100), { baseDescuento: 'siga-minorista', minoristaValidado: false });
+  return conFactor(siga, { baseDescuento: 'siga-minorista', minoristaValidado: false });
 }
 
 function produccionDe({ c, costoVenta }, ev, preciosSiga, cambios = {}) {
