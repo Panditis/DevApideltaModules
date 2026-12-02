@@ -70,14 +70,8 @@
   // precio = costoVenta × (1 + mp/100 + ml/100) × (1 + IVA/100 si lleva IVA). null si falta costo o el margen tipeado no es válido/vacío.
   // Mayoristas: × (1 − d/100); la variante usa el margen efectivo (del minorista) y no lleva IVA; el exclusivo usa el margen tipeado y su IVA.
   // txtDesc undefined = el descuento guardado en el código.
-  // Margen de locales efectivo del código: el que manda el servidor por fila; si no, 0 para mayoristas (no aplican el 25 % fijo) y el global para minoristas.
-  function margenLocalesDe(c, mlGlobal) {
-    if (c.margenLocales != null) return c.margenLocales;
-    return esMayorista(c) ? 0 : (mlGlobal || 0);
-  }
   function precioProduccionVivo(c, txt, margenLocales, ivaPct, txtDesc) {
     if (c.costoVenta == null) return null;
-    const ml = margenLocalesDe(c, margenLocales);
     let mp;
     if (esVariante(c)) mp = margenEfectivo(c);
     else { const m = parsearMargen(txt); mp = m.ok ? m.valor : null; }
@@ -89,7 +83,7 @@
       desc = 1 - d.valor / 100;
     }
     const iva = c.conIva && !esVariante(c) ? 1 + (ivaPct || 0) / 100 : 1;
-    return r2(c.costoVenta * (1 + mp / 100 + ml / 100) * iva * desc);
+    return r2(c.costoVenta * (1 + mp / 100 + (margenLocales || 0) / 100) * iva * desc);
   }
   // Advierte (no bloquea) si el precio calculado supera el de SIGA, o el margen supera el máximo que informa el servidor. Sin precio de SIGA no hay aviso.
   // Mayoristas: se valida el precio contra SIGA + 0,005 y el aviso informa el descuento mínimo (descuentoMin del servidor).
@@ -171,6 +165,6 @@
 
   P.genModelo = {
     ESTADOS, esVariante, esMayorista, margenEfectivo, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
-    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, margenLocalesDe, precioProduccionVivo, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
+    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();
