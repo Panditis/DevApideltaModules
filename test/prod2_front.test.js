@@ -1004,8 +1004,7 @@ test('descuento: Márgenes y vista general muestran columna, filtro y repintan v
   const mg = leer('public/js/prod2_margenes.js');
   assert.match(mg, /\['Descuento %', 'text-right'\]/);
   assert.match(mg, /data-desc=/);
-  assert.ok(mg.includes('s/IVA'));
-  assert.match(mg, /Minorista sin precio SIGA/);
+  assert.match(mg, /El minorista no tiene precio en SIGA/);
   assert.match(mg, /api\.general\.descuento\(/);
   assert.match(mg, /x\.variante\.deMinorista === plu/);
   const vista = leer('public/js/prod2_general_vista.js');
@@ -1019,7 +1018,7 @@ test('descuento: Márgenes y vista general muestran columna, filtro y repintan v
 test('Márgenes: cada pack/bulto queda bajo su minorista, marcado como secundario, sin mutar la lista', () => {
   const src = leer('public/js/prod2_margenes.js');
   assert.match(src, /data-mp-variante=/);
-  assert.match(src, /= minorista/);
+  assert.match(src, /data-desc=/);
   const start = src.indexOf('function ordenar(');
   const fin = src.indexOf('function cuerpo()');
   const M = { esVariante: c => !!c.variante };
