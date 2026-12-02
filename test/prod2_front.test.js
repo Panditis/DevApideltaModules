@@ -1002,8 +1002,8 @@ test('descuento: api.general.descuento hace PUT con forzar solo si corresponde',
 
 test('descuento: Márgenes y vista general muestran columna, filtro y repintan variantes', () => {
   const mg = leer('public/js/prod2_margenes.js');
-  assert.match(mg, /\['Descuento %', 'text-right'\]/);
-  assert.match(mg, /data-desc=/);
+  assert.match(mg, /\['Descuento pack', R\]/);
+  assert.match(mg, /'data-desc'/);
   assert.match(mg, /El minorista no tiene precio en SIGA/);
   assert.match(mg, /api\.general\.descuento\(/);
   assert.match(mg, /x\.variante\.deMinorista === plu/);
@@ -1015,17 +1015,20 @@ test('descuento: Márgenes y vista general muestran columna, filtro y repintan v
   assert.ok(M.ESTADOS['sin-margen']);
 });
 
-test('Márgenes: cada pack/bulto queda bajo su minorista, marcado como secundario, sin mutar la lista', () => {
+test('Márgenes: agrupar pivota pack/bulto en la fila del minorista, el resto va a Otros, sin mutar la lista', () => {
   const src = leer('public/js/prod2_margenes.js');
-  assert.match(src, /data-mp-variante=/);
-  assert.match(src, /data-desc=/);
-  const start = src.indexOf('function ordenar(');
-  const fin = src.indexOf('function cuerpo()');
-  const M = { esVariante: c => !!c.variante };
-  const ordenar = new Function('M', `${src.slice(start, fin)}; return ordenar;`)(M);
+  assert.match(src, /data-mp-codigos=/);
+  assert.match(src, /data-mp-igualar=/);
+  assert.match(src, /data-mp-validar=/);
+  const start = src.indexOf('function agrupar(');
+  const fin = src.indexOf('function filaGrupo(');
+  const M = { esMayorista: c => !!c.variante || c.tipo === 'mayorista' };
+  const agrupar = new Function('M', `${src.slice(start, fin)}; return agrupar;`)(M);
   const v = (plu, tipo, de) => ({ plu, variante: { tipo, deMinorista: de } });
-  const lista = [v('9', 'bulto', 'A'), { plu: 'B' }, v('8', 'pack', 'A'), { plu: 'A' }, v('7', 'pack', 'Z'), v('1', 'pack', 'B')];
+  const lista = [v('9', 'bulto', 'A'), { plu: 'B' }, v('8', 'pack', 'A'), { plu: 'A' }, v('7', 'pack', 'Z'), v('10', 'pack', 'A'), { plu: 'X', tipo: 'mayorista' }];
   const copia = [...lista];
-  assert.deepStrictEqual(ordenar(lista).map(c => c.plu), ['B', '1', 'A', '8', '9', '7']);
+  const { grupos, otros } = agrupar(lista);
+  assert.deepStrictEqual(grupos.map(g => [g.base.plu, g.pack && g.pack.plu, g.bulto && g.bulto.plu]), [['B', null, null], ['A', '8', '9']]);
+  assert.deepStrictEqual(otros.map(c => c.plu), ['7', '10', 'X']);
   assert.deepStrictEqual(lista, copia);
 });
