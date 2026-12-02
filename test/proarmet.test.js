@@ -1,7 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { cfgProarmet, buscarDeposito, validarMovimiento, chequearLineas, historialMovimientos, usuarioMovimiento } = require('../lib/proarmet');
+const { cfgProarmet, buscarDeposito, validarMovimiento, chequearLineas, historialMovimientos, usuarioMovimiento,
+  usuariosDelModo, vistaUsuariosModo, normalizarUsuariosModo } = require('../lib/proarmet');
 
 test('cfg: defaults y central desde reserva', () => {
   assert.deepStrictEqual(cfgProarmet(undefined, 1), { idSucursal: 1, idDeposito: 'DepositoProarmet', idDepositoCentral: 1, idTipoMovimiento: 'BIENESUSO' });
@@ -78,4 +79,24 @@ test('historialMovimientos: resuelve id de usuario a nombre, deja tal cual lo vi
   const log = ['3', 'Juan Viejo', null].map((usuario, i) => ({ id: String(i), origen: 'traslado', idSucursal: 1, depOrigen: 1, depDestino: 4, usuario, lineas: [] }));
   const r = historialMovimientos(log, { idSucursal: 1, idDeposito: 4, limit: 10, nombres: new Map(), usuarios: new Map([['3', 'Juan Perez Gomez']]) });
   assert.deepStrictEqual(r.map(m => m.usuario), [null, 'Juan Viejo', 'Juan Perez Gomez']);
+});
+
+test('usuarios por modo: sin config todos, con config filtra', () => {
+  const us = [{ id: '3', nombre: 'Zoe' }, { id: '7', nombre: 'Ana' }];
+  assert.deepStrictEqual(usuariosDelModo(us, null, 'devolver'), us);
+  const cfg = { ingreso: ['7', '99'], devolver: [] };
+  assert.deepStrictEqual(usuariosDelModo(us, cfg, 'ingreso'), [{ id: '7', nombre: 'Ana' }]);
+  assert.deepStrictEqual(usuariosDelModo(us, cfg, 'devolver'), []);
+  assert.deepStrictEqual(vistaUsuariosModo(us, null), { configurado: false, usuarios: [
+    { id: '7', nombre: 'Ana', ingreso: true, devolver: true }, { id: '3', nombre: 'Zoe', ingreso: true, devolver: true }] });
+  assert.deepStrictEqual(vistaUsuariosModo(us, cfg).usuarios, [
+    { id: '7', nombre: 'Ana', ingreso: true, devolver: false }, { id: '3', nombre: 'Zoe', ingreso: false, devolver: false }]);
+  assert.deepStrictEqual(us.map(u => u.id), ['3', '7']); // no muta
+});
+
+test('normalizarUsuariosModo: valida, trim, dedup, solo activos', () => {
+  const us = [{ id: '3', nombre: 'Zoe' }, { id: '7', nombre: 'Ana' }];
+  assert.deepStrictEqual(normalizarUsuariosModo({ ingreso: [' 7', '7', '99'], devolver: ['3'] }, us), { ingreso: ['7'], devolver: ['3'] });
+  assert.deepStrictEqual(normalizarUsuariosModo({ ingreso: [], devolver: [] }, us), { ingreso: [], devolver: [] });
+  for (const b of [null, {}, { ingreso: [], devolver: 'x' }, { ingreso: [7], devolver: [] }]) assert.ok(normalizarUsuariosModo(b, us).error);
 });

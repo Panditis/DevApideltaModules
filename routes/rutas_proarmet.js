@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const ubic = require('../lib/proarmet_ubicaciones');
-const { cfgProarmet, buscarDeposito, validarMovimiento, chequearLineas, historialMovimientos, usuarioMovimiento } = require('../lib/proarmet');
+const { cfgProarmet, buscarDeposito, validarMovimiento, chequearLineas, historialMovimientos, usuarioMovimiento,
+  MODOS_USUARIO, usuariosDelModo, vistaUsuariosModo, normalizarUsuariosModo } = require('../lib/proarmet');
 const { SQL_USUARIOS } = require('./rutas_tickets');
 
 const USUARIOS_TTL_MS = 5 * 60 * 1000;
@@ -70,7 +71,36 @@ module.exports = function crearRutasProarmet(deps) {
     return { idSucursal: ctx.c.idSucursal, tipoMovimiento: ctx.c.idTipoMovimiento, depositos: ctx.depositos, defaultControlado: ctx.defaultControlado, defaultCentral: ctx.defaultCentral };
   }));
 
-  router.get('/api/proarmet/usuarios', apiRoute(async () => ({ usuarios: await usuariosActivos() })));
+  // Usuarios habilitados por modo: persistencia propia en JSON, no toca SIGA.
+  const USUARIOS_PATH = path.join(deps.DATA_DIR || path.join(__dirname, '..', 'data'), 'proarmet_usuarios.json');
+  // null = nunca configurado (todos en ambos modos). Corrupto → error explícito, no se asume "todos".
+  async function leerCfgUsuarios() {
+    let txt;
+    try { txt = await fs.promises.readFile(USUARIOS_PATH, 'utf8'); }
+    catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+    try {
+      const m = JSON.parse(txt);
+      return Object.fromEntries(MODOS_USUARIO.map(k => [k, Array.isArray(m && m[k]) ? m[k].map(String) : []]));
+    } catch (e) {
+      console.error('[proarmet] proarmet_usuarios.json corrupto:', e);
+      throw new Error('La configuración de usuarios de Proarmet está dañada. Volvé a guardarla desde el Centro de control.');
+    }
+  }
+  const modoInvalido = { error: `modo debe ser uno de: ${MODOS_USUARIO.join(', ')}` };
+
+  router.get('/api/proarmet/usuarios', apiRoute(async req => {
+    if (!MODOS_USUARIO.includes(req.query.modo)) return modoInvalido;
+    return { usuarios: usuariosDelModo(await usuariosActivos(), await leerCfgUsuarios(), req.query.modo) };
+  }));
+
+  router.get('/api/admin/proarmet/usuarios', apiRoute(async () => vistaUsuariosModo(await usuariosActivos(), await leerCfgUsuarios())));
+
+  router.put('/api/admin/proarmet/usuarios', apiRoute(async req => {
+    const r = normalizarUsuariosModo(req.body, await usuariosActivos());
+    if (r.error) return r;
+    await ubic.escribir(USUARIOS_PATH, r);
+    return { ok: true };
+  }));
 
   // p = Productos del query exterior (correlacionado).
   const stockSub = (suc, dep) => `COALESCE((SELECT SUM(pd.Stock) FROM ProductosDepositos pd WHERE pd.IdProducto = p.IdProducto AND pd.IdSucursal = ${suc} AND pd.IdDeposito = ${dep}), 0)`;
@@ -138,7 +168,10 @@ module.exports = function crearRutasProarmet(deps) {
     const ctx = await contexto();
     const v = validarMovimiento(req.body, ctx.depositos.map(d => d.idDeposito));
     if (v.error) return v;
-    const u = usuarioMovimiento(await usuariosActivos(), req.body && req.body.idUsuario, USUARIO_MOV_MAX);
+    const modo = req.body && req.body.modo;
+    if (!MODOS_USUARIO.includes(modo)) return modoInvalido;
+    const habilitados = usuariosDelModo(await usuariosActivos(), await leerCfgUsuarios(), modo);
+    const u = usuarioMovimiento(habilitados, req.body.idUsuario, USUARIO_MOV_MAX);
     if (u.error) return u;
     const usuario = u.usuario;
     const idTipoMovimiento = ctx.c.idTipoMovimiento;

@@ -12,10 +12,11 @@
     { key: 'devolver', verbo: 'devolver', ok: 'Confirmar devolución', soloConStock: true, def: (ctl, central) => [ctl, central] },
   ];
 
-  // Usuarios responsables: se piden una sola vez y se comparten entre las dos tabs.
+  // Usuarios responsables: lista habilitada por modo (Centro de control → Módulo Proarmet), cacheada por modo.
   const LS_USUARIO = 'proarmet_usuario';
-  let usuariosP = null;
-  const cargarUsuarios = () => usuariosP || (usuariosP = api('/api/proarmet/usuarios').then(r => r.usuarios || []));
+  const usuariosP = {};
+  const cargarUsuarios = modo => usuariosP[modo] || (usuariosP[modo] = api('/api/proarmet/usuarios?modo=' + encodeURIComponent(modo)).then(r => r.usuarios || [])
+    .catch(e => { delete usuariosP[modo]; throw e; }));
   const leerUsuario = () => { try { return localStorage.getItem(LS_USUARIO) || ''; } catch (_) { return ''; } };
   const guardarUsuario = v => { try { localStorage.setItem(LS_USUARIO, v); } catch (_) { /* sin storage: sigue funcionando */ } };
 
@@ -46,8 +47,6 @@
         <th scope="col" style="width:200px">Ubicación</th><th scope="col" class="num" style="width:130px">Cantidad</th><th scope="col" style="width:90px"><span class="sr-only">Quitar</span></th></tr></thead>
         <tbody id="${k}-cuerpo"></tbody></table></div>
       <div class="mt-3 flex flex-wrap items-end gap-3">
-        <div><label class="lbl" for="${k}-ufil">Buscar usuario</label>
-          <input id="${k}-ufil" type="text" class="ctl" autocomplete="off" placeholder="Nombre o id"></div>
         <div><label class="lbl" for="${k}-usuario">Usuario responsable</label>
           <select id="${k}-usuario" class="ctl" required><option value="">Cargando usuarios…</option></select></div></div>
       <div class="mt-3"><label class="lbl" for="${k}-desc">Descripción del movimiento (obligatoria)</label>
@@ -162,24 +161,13 @@
       q('faltan').textContent = f.length ? 'Falta: ' + f.join(', ') : '';
     }
 
-    let todosUsuarios = [];
-    // Pinta las opciones filtradas por nombre/id; conserva la selección si sigue visible, y con una sola coincidencia la elige.
-    function pintarUsuarios() {
-      const t = norm(q('ufil').value.trim()), sel = q('usuario').value;
-      const vis = t ? todosUsuarios.filter(u => norm(u.nombre).includes(t) || norm(u.id).includes(t)) : todosUsuarios;
-      q('usuario').innerHTML = `<option value="">${vis.length ? 'Elegí un usuario…' : 'Sin coincidencias'}</option>`
-        + vis.map(u => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('');
-      q('usuario').value = vis.length === 1 && t ? String(vis[0].id) : vis.some(u => String(u.id) === sel) ? sel : '';
-      habilitar();
-    }
-    q('ufil').addEventListener('input', pintarUsuarios);
-
-    cargarUsuarios().then(us => {
-      todosUsuarios = us; pintarUsuarios();
+    cargarUsuarios(k).then(us => {
+      q('usuario').innerHTML = `<option value="">${us.length ? 'Elegí un usuario…' : 'Sin usuarios habilitados'}</option>`
+        + us.map(u => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('');
       const g = leerUsuario();
       if (g && us.some(u => String(u.id) === g)) q('usuario').value = g;
       usuariosOk = us.length > 0;
-      if (!usuariosOk) { avisoUsuarios = 'No hay usuarios disponibles para asignar el movimiento.'; error(''); }
+      if (!usuariosOk) { avisoUsuarios = 'No hay usuarios habilitados para esta acción. Configuralos en Centro de control → Módulo Proarmet.'; error(''); }
       habilitar();
     }).catch(e => {
       q('usuario').innerHTML = '<option value="">No se pudieron cargar</option>';
@@ -239,7 +227,7 @@
       const idUsuario = String(q('usuario').value || '').trim(); // Usuarios.Id puede no ser numérico
       if (!idUsuario) { error('Elegí el usuario responsable del movimiento.'); q('usuario').setAttribute('aria-invalid', 'true'); q('usuario').focus(); return null; }
       q('usuario').removeAttribute('aria-invalid');
-      return { depOrigen: origen, depDestino: destino, descripcion, lineas, idUsuario };
+      return { modo: preset.key, depOrigen: origen, depDestino: destino, descripcion, lineas, idUsuario };
     }
 
     async function confirmar(body) {

@@ -167,6 +167,9 @@ body{color:var(--on-surf);font-size:14px;line-height:1.55}
       <button class="tab" id="tab-modulos" role="tab" aria-selected="false" type="button">
         <i data-lucide="layout-grid"></i>Módulos
       </button>
+      <button class="tab" id="tab-proarmet" role="tab" aria-selected="false" type="button">
+        <i data-lucide="warehouse"></i>Módulo Proarmet
+      </button>
     </div>
   </div>
 
@@ -231,6 +234,45 @@ body{color:var(--on-surf);font-size:14px;line-height:1.55}
       <p class="text-xs text-gris px-5 py-3 border-t border-[#ecece6]">
         El módulo <span class="mono">admin</span> es de sólo administradores y no puede modificarse.
       </p>
+    </div>
+  </section>
+
+  <!-- ── Sección Módulo Proarmet ────────────────────────────────────────── -->
+  <section id="sec-proarmet" class="fade-up" style="display:none" aria-labelledby="tab-proarmet">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Módulo Proarmet</div>
+          <p class="text-xs text-gris mt-0.5">Usuarios que pueden registrar cada movimiento en Depósito Proarmet.</p>
+        </div>
+        <button class="btn btn-primary" id="btn-guardar-proarmet" type="button" disabled>
+          <i data-lucide="save"></i>Guardar
+        </button>
+      </div>
+      <div class="panel-head" style="padding-top:12px;padding-bottom:12px">
+        <div class="field" style="flex:1;min-width:220px;max-width:360px">
+          <label for="pa-buscar" class="sr-only">Buscar usuario por nombre o id</label>
+          <input type="text" id="pa-buscar" autocomplete="off" placeholder="Buscar por nombre o id">
+        </div>
+        <span class="cell-sub" id="pa-contador" aria-live="polite"></span>
+      </div>
+      <p class="text-xs px-5 py-2.5 border-b border-[#ecece6]" id="pa-nota" style="display:none;background:#fff8dc;color:#8a5d00">
+        Todavía no se configuró: hoy todos los usuarios aparecen en ambas tabs.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>Usuario</th>
+              <th style="text-align:center">Ingresar mercadería</th>
+              <th style="text-align:center">Devolver a central</th>
+            </tr>
+          </thead>
+          <tbody id="tb-proarmet">
+            <tr><td colspan="3" class="empty"><span class="spin"></span> Cargando usuarios…</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -366,17 +408,21 @@ const tabUsuarios = document.getElementById('tab-usuarios');
 const tabModulos = document.getElementById('tab-modulos');
 const secUsuarios = document.getElementById('sec-usuarios');
 const secModulos = document.getElementById('sec-modulos');
+const tabProarmet = document.getElementById('tab-proarmet');
+const secProarmet = document.getElementById('sec-proarmet');
+let proarmetCargado = false;
 function activarTab(cual) {
-  const esU = cual === 'usuarios';
-  tabUsuarios.classList.toggle('active', esU);
-  tabModulos.classList.toggle('active', !esU);
-  tabUsuarios.setAttribute('aria-selected', String(esU));
-  tabModulos.setAttribute('aria-selected', String(!esU));
-  secUsuarios.style.display = esU ? '' : 'none';
-  secModulos.style.display = esU ? 'none' : '';
+  const tabs = { usuarios: [tabUsuarios, secUsuarios], modulos: [tabModulos, secModulos], proarmet: [tabProarmet, secProarmet] };
+  Object.entries(tabs).forEach(([k, [t, sec]]) => {
+    t.classList.toggle('active', k === cual);
+    t.setAttribute('aria-selected', String(k === cual));
+    sec.style.display = k === cual ? '' : 'none';
+  });
+  if (cual === 'proarmet' && !proarmetCargado) cargarProarmet();
 }
 tabUsuarios.addEventListener('click', () => activarTab('usuarios'));
 tabModulos.addEventListener('click', () => activarTab('modulos'));
+tabProarmet.addEventListener('click', () => activarTab('proarmet'));
 
 // ── Usuarios: carga y render ──────────────────────────────────────────────────
 const tbUsuarios = document.getElementById('tb-usuarios');
@@ -655,6 +701,70 @@ document.getElementById('btn-guardar-modulos').addEventListener('click', async (
     mostrarBanner(e.message, 'err');
   } finally {
     btn.disabled = false;
+  }
+});
+
+// ── Módulo Proarmet: usuarios habilitados por acción ─────────────────────────
+const tbProarmet = document.getElementById('tb-proarmet');
+const paBuscar = document.getElementById('pa-buscar');
+const paContador = document.getElementById('pa-contador');
+const paGuardar = document.getElementById('btn-guardar-proarmet');
+let proarmetUsuarios = [];   // lista completa con lo tildado; se reemplaza, no se muta
+let proarmetOriginal = '';   // huella de lo guardado, para habilitar Guardar solo con cambios
+const claveProarmet = () => JSON.stringify(proarmetUsuarios.map(u => [String(u.id), !!u.ingreso, !!u.devolver]));
+const normTxt = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+async function cargarProarmet() {
+  tbProarmet.innerHTML = '<tr><td colspan="3" class="empty"><span class="spin"></span> Cargando usuarios…</td></tr>';
+  try {
+    const r = await api('/api/admin/proarmet/usuarios');
+    proarmetUsuarios = (r && Array.isArray(r.usuarios) ? r.usuarios : []).map(u => ({
+      id: u.id, nombre: u.nombre, ingreso: !!u.ingreso, devolver: !!u.devolver
+    }));
+    proarmetOriginal = claveProarmet();
+    document.getElementById('pa-nota').style.display = r && r.configurado === false ? '' : 'none';
+    proarmetCargado = true;
+    renderProarmet();
+  } catch (e) {
+    tbProarmet.innerHTML = '<tr><td colspan="3" class="empty">No se pudieron cargar los usuarios.</td></tr>';
+    mostrarBanner(e.message, 'err');
+  }
+}
+function renderProarmet() {
+  const t = normTxt(paBuscar.value.trim());
+  const vis = proarmetUsuarios.filter(u => !t || normTxt(u.nombre).includes(t) || normTxt(u.id).includes(t));
+  paContador.textContent = vis.length + ' de ' + proarmetUsuarios.length + ' usuarios';
+  paGuardar.disabled = claveProarmet() === proarmetOriginal;
+  if (!vis.length) {
+    tbProarmet.innerHTML = '<tr><td colspan="3" class="empty">' + (proarmetUsuarios.length ? 'Sin coincidencias.' : 'No hay usuarios.') + '</td></tr>';
+    return;
+  }
+  const chk = (u, campo, rotulo) => `<td style="text-align:center"><label class="chk" style="justify-content:center">
+    <input type="checkbox" data-id="${esc(u.id)}" data-campo="${campo}" aria-label="${rotulo}: ${esc(u.nombre)}" ${u[campo] ? 'checked' : ''}></label></td>`;
+  tbProarmet.innerHTML = vis.map(u => `
+    <tr>
+      <td><span class="cell-user">${esc(u.nombre)}</span> <span class="cell-sub">· id ${esc(u.id)}</span></td>
+      ${chk(u, 'ingreso', 'Ingresar mercadería')}${chk(u, 'devolver', 'Devolver a central')}
+    </tr>`).join('');
+}
+paBuscar.addEventListener('input', renderProarmet);
+tbProarmet.addEventListener('change', (ev) => {
+  const c = ev.target.closest('input[data-campo]');
+  if (!c) return;
+  const id = c.getAttribute('data-id'), campo = c.getAttribute('data-campo');
+  proarmetUsuarios = proarmetUsuarios.map(u => String(u.id) === id ? { ...u, [campo]: c.checked } : u);
+  paGuardar.disabled = claveProarmet() === proarmetOriginal;
+});
+paGuardar.addEventListener('click', async () => {
+  const ids = campo => proarmetUsuarios.filter(u => u[campo]).map(u => u.id);
+  paGuardar.disabled = true;
+  try {
+    await api('/api/admin/proarmet/usuarios', { method: 'PUT', body: JSON.stringify({ ingreso: ids('ingreso'), devolver: ids('devolver') }) });
+    mostrarBanner('Usuarios de Módulo Proarmet guardados.', 'ok');
+    await cargarProarmet();
+  } catch (e) {
+    mostrarBanner(e.message, 'err');
+    paGuardar.disabled = claveProarmet() === proarmetOriginal;
   }
 });
 
