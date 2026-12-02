@@ -114,6 +114,8 @@
     if (!(k > 0) || !Number.isFinite(k)) return null;
     return vm === 'kg' ? k : 1 / k;
   }
+  // Precio expresado en la unidad del minorista (referencia): precio / factorUnidad. null si falta precio o factor, o si el factor no convierte nada.
+  const precioEquivalenteMinorista = (precio, f) => (precio == null || f == null || !(f > 0) || f === 1 ? null : r2(precio / f));
   // Advierte (no bloquea) si el precio calculado supera el de SIGA, o el margen supera el máximo que informa el servidor. Sin precio de SIGA no hay aviso.
   // Mayoristas: se valida el precio contra SIGA + 0,005 y el aviso informa el descuento mínimo (descuentoMin del servidor).
   function chequearSigaProduccion(c, txt, margenLocales, ivaPct, txtDesc) {
@@ -194,6 +196,6 @@
 
   P.genModelo = {
     ESTADOS, esVariante, esMayorista, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
-    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, factorUnidad, ventaDe, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
+    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, factorUnidad, precioEquivalenteMinorista, ventaDe, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

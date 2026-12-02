@@ -981,6 +981,14 @@ test('pesables: factorUnidad y base del pack/bulto por unidad', () => {
   assert.strictEqual(M.precioProduccionVivo(packU, '', 25, 21, undefined, M.baseVarianteViva(packU, minKg, '30', 25)), 69.75, '77,5 × 0,9');
 });
 
+test('precioEquivalenteMinorista: precio / factor, null sin factor ni precio', () => {
+  const { genModelo: M } = cargar();
+  assert.strictEqual(M.precioEquivalenteMinorista(7790, 0.5), 15580);
+  assert.strictEqual(M.precioEquivalenteMinorista(7790, null), null);
+  assert.strictEqual(M.precioEquivalenteMinorista(null, 0.5), null);
+  assert.strictEqual(M.precioEquivalenteMinorista(7790, 1), null, 'sin conversión no hay línea');
+});
+
 test('descuento: chequeo vs SIGA en mayoristas usa descuentoMin y tolerancia 0,005', () => {
   const { genModelo: M } = cargar();
   const pack = { ...GEN_BULTO, costoVenta: 100, conIva: false, precioSinDescuento: 150, descuentoPct: 10, precioSiga: 135, descuentoMin: 10 };

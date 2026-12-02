@@ -98,13 +98,21 @@
     const min = M.esVariante(c) && codigo(c.variante.deMinorista);
     return min ? M.baseVarianteViva(c, min, valoresFila(min.plu).m, est.margenLocales) : undefined;
   }
+  // Referencia en la unidad del minorista ("$X/kg" o "$X/u") cuando la variante vende en otra unidad. '' si no aplica.
+  function equivalente(c, precio) {
+    const min = M.esVariante(c) && codigo(c.variante.deMinorista);
+    const eq = min ? M.precioEquivalenteMinorista(precio, M.factorUnidad(c, min)) : null;
+    return eq == null ? '' : `${M.dinero(eq)}${M.ventaDe(min) === 'kg' ? '/kg' : '/u'}`;
+  }
   function celdaPrecio(c, txt, txtD, base) {
     const precio = M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct, txtD, base);
     const e = M.estadoPrecioProduccion(precio, c);
     const v = c.validadoProduccion;
     const val = v && v.fecha ? `validado ${String(v.fecha).slice(0, 10)}${v.precio != null ? ` · ${montoKg(c, v.precio)}` : ''}` : '';
     const tit = precio == null && M.esVariante(c) && M.sinBase(c) ? 'El minorista no tiene precio en SIGA' : [e ? ESTADO_PRECIO[e].texto : '', `SIGA ${montoKg(c, c.precioSiga)}`, textoBase(c), textoConversion(c), val].filter(Boolean).join(' · ');
-    return `<span class="inline-flex items-center justify-end gap-1"><span class="font-semibold" title="${esc(tit)}">${esc(precio == null ? '—' : montoKg(c, precio))}<span class="sr-only"> ${esc(tit)}</span></span>${btnValidar(c)}</span>`;
+    const eq = equivalente(c, precio);
+    const lineaEq = eq ? `<span class="block text-[11px] text-gris tabular-nums">${esc(eq)}</span>` : '';
+    return `<span class="inline-flex items-center justify-end gap-1"><span class="font-semibold" title="${esc(tit)}">${esc(precio == null ? '—' : montoKg(c, precio))}<span class="sr-only"> ${esc(tit)}</span>${lineaEq}${eq ? `<span class="sr-only">, equivale a ${esc(eq)}</span>` : ''}</span>${btnValidar(c)}</span>`;
   }
   const tdPrecio = c => `<td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(estadoVivo(c, txtMargen(c), txtDesc(c)))}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>`;
   const tdVariante = v => (v ? `<td class="${TD} text-right">${celdaDescuento(v, true)}</td>${tdPrecio(v)}` : `<td class="${TD} text-right">${NA}</td><td class="${TD}"></td>`);
