@@ -42,8 +42,9 @@
   function permisos(c) {
     const may = M.esMayorista(c);
     const sinB = M.sinBase(c);
-    const off = ocup(c) || c.costoVenta == null || c.precioSiga == null || sinB;
-    const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : (sinB ? (M.esVariante(c) ? 'El minorista no tiene precio en SIGA' : 'Falta el margen de producción') : (may ? 'Calcula el descuento para llegar al precio de SIGA' : 'Calcula el margen de producción para llegar al precio de SIGA')));
+    const sinBIgualar = may && sinB; // minorista: igualar calcula el margen, no necesita base
+    const off = ocup(c) || c.costoVenta == null || c.precioSiga == null || sinBIgualar;
+    const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : (sinBIgualar ? (M.esVariante(c) ? 'El minorista no tiene precio en SIGA' : 'Falta el margen de producción') : (may ? 'Calcula el descuento para llegar al precio de SIGA' : 'Calcula el margen de producción para llegar al precio de SIGA')));
     const offV = ocup(c) || c.costoVenta == null || sinB || (may && c.descuentoPct == null);
     const tipV = offV && !ocup(c) ? 'Falta el costo, el precio base o margen, o el descuento' : 'Fija el margen y el costo actuales como valores validados: el precio se pinta de rojo si baja y de amarillo si sube respecto de este.';
     return { off, tip, offV, tipV };

@@ -1098,3 +1098,18 @@ test('Márgenes: agrupar pivota pack/bulto en la fila del minorista, el resto va
   assert.deepStrictEqual(otros.map(c => c.plu), ['7', '10', 'X']);
   assert.deepStrictEqual(lista, copia);
 });
+
+test('Márgenes: igualar en minorista sin margen queda habilitado; en mayorista sin base sigue bloqueado', () => {
+  const src = leer('public/js/prod2_margenes.js');
+  const start = src.indexOf('function permisos(');
+  const fin = src.indexOf('const btnIgualar');
+  const M = { esMayorista: c => !!c.variante || c.tipo === 'mayorista', sinBase: c => c.margen == null && !c.variante, esVariante: c => !!c.variante };
+  const permisos = new Function('M', 'ocup', `${src.slice(start, fin)}; return permisos;`)(M, () => false);
+  const base = { costoVenta: 10, precioSiga: 20 };
+  const min = permisos({ ...base, margen: null });
+  assert.strictEqual(min.off, false);
+  assert.strictEqual(min.offV, true, 'validar sin margen sigue bloqueado');
+  const may = permisos({ ...base, tipo: 'mayorista', margen: null });
+  assert.strictEqual(may.off, true);
+  assert.strictEqual(may.tip, 'Falta el margen de producción');
+});
