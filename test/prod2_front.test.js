@@ -1004,8 +1004,8 @@ test('descuento: Márgenes y vista general muestran columna, filtro y repintan v
   const mg = leer('public/js/prod2_margenes.js');
   assert.match(mg, /\['Descuento %', 'text-right'\]/);
   assert.match(mg, /data-desc=/);
-  assert.match(mg, /Base: SIGA del minorista/);
-  assert.match(mg, /no tiene precio en SIGA/);
+  assert.ok(mg.includes('s/IVA'));
+  assert.match(mg, /Minorista sin precio SIGA/);
   assert.match(mg, /api\.general\.descuento\(/);
   assert.match(mg, /x\.variante\.deMinorista === plu/);
   const vista = leer('public/js/prod2_general_vista.js');
@@ -1014,4 +1014,19 @@ test('descuento: Márgenes y vista general muestran columna, filtro y repintan v
   assert.match(V.cascara({ filtro: { texto: '', tipo: '', venta: '', dueno: '', estado: 'sin-descuento' }, tolerancia: 5, redondeo: 0 }), /<option value="sin-descuento" selected>Sin descuento<\/option>/);
   assert.match(V.fila({ ...GEN, tipo: 'mayorista', descuentoPct: 12 }), /Descuento 12 %/);
   assert.ok(M.ESTADOS['sin-margen']);
+});
+
+test('Márgenes: cada pack/bulto queda bajo su minorista, marcado como secundario, sin mutar la lista', () => {
+  const src = leer('public/js/prod2_margenes.js');
+  assert.match(src, /data-mp-variante=/);
+  assert.match(src, /= minorista/);
+  const start = src.indexOf('function ordenar(');
+  const fin = src.indexOf('function cuerpo()');
+  const M = { esVariante: c => !!c.variante };
+  const ordenar = new Function('M', `${src.slice(start, fin)}; return ordenar;`)(M);
+  const v = (plu, tipo, de) => ({ plu, variante: { tipo, deMinorista: de } });
+  const lista = [v('9', 'bulto', 'A'), { plu: 'B' }, v('8', 'pack', 'A'), { plu: 'A' }, v('7', 'pack', 'Z'), v('1', 'pack', 'B')];
+  const copia = [...lista];
+  assert.deepStrictEqual(ordenar(lista).map(c => c.plu), ['B', '1', 'A', '8', '9', '7']);
+  assert.deepStrictEqual(lista, copia);
 });

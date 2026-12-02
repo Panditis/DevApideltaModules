@@ -37,22 +37,21 @@
   const describe = c => `aria-describedby="p2m-c-${esc(c.plu)} p2m-e-${esc(c.plu)}"`;
 
   function celdaMargen(c) {
-    if (M.esVariante(c)) {
-      const base = c.variante.deMinorista;
-      const sb = c.precioSinDescuento;
-      return `<span class="text-gris" aria-label="No aplica">—</span><span class="block text-[11px] text-gris">${sb == null ? `El minorista ${esc(base)} no tiene precio en SIGA` : `Base: SIGA del minorista ${esc(base)} ${esc(M.dinero(sb))} sin IVA`}</span>`;
-    }
+    if (M.esVariante(c)) return '<span class="text-gris" aria-label="No aplica">—</span>';
     return `<label for="p2m-m-${esc(c.plu)}" class="sr-only">Margen de producción del PLU ${esc(c.plu)}, en porcentaje</label>
       <input id="p2m-m-${esc(c.plu)}" data-mp="${esc(c.plu)}" type="text" inputmode="decimal" value="${esc(txtMargen(c))}" placeholder="—" autocomplete="off" ${describe(c)} class="w-20 text-right tabular-nums ${U.INPUT}"${est.ocupado.includes(c.plu) ? ' disabled' : ''}>
       ${bloqueMsg(c)}`;
   }
+
+  // Base de la variante: precio SIGA del minorista sin IVA, en una línea chica.
+  const lineaBase = c => `<span class="block text-[11px] text-gris tabular-nums">${c.precioSinDescuento == null ? 'Minorista sin precio SIGA' : `sobre ${esc(M.dinero(c.precioSinDescuento))} s/IVA`}</span>`;
 
   // Descuento sobre el minorista: input solo en mayoristas (variantes y exclusivo); los minoristas no tienen.
   function celdaDescuento(c) {
     if (!M.esMayorista(c)) return '<span class="text-gris" aria-label="No aplica">—</span>';
     return `<label for="p2m-d-${esc(c.plu)}" class="sr-only">Descuento del PLU ${esc(c.plu)} sobre el minorista, en porcentaje</label>
       <input id="p2m-d-${esc(c.plu)}" data-desc="${esc(c.plu)}" type="text" inputmode="decimal" value="${esc(txtDesc(c))}" placeholder="—" autocomplete="off" ${describe(c)} class="w-20 text-right tabular-nums ${U.INPUT}"${est.ocupado.includes(c.plu) ? ' disabled' : ''}>
-      ${M.esVariante(c) ? bloqueMsg(c) : (c.descuentoMin != null ? `<span class="block text-[11px] text-gris">mín. ${esc(M.pct(c.descuentoMin))} para igualar SIGA</span>` : '')}`;
+      ${M.esVariante(c) ? `${lineaBase(c)}${bloqueMsg(c)}` : (c.descuentoMin != null ? `<span class="block text-[11px] text-gris">mín. ${esc(M.pct(c.descuentoMin))} para igualar SIGA</span>` : '')}`;
   }
 
   // «Precio calculado $ X» y la diferencia vs SIGA (en vivo mientras se tipea). Texto plano: se escapa al usarlo.
@@ -70,7 +69,7 @@
     sube: { clase: 'bg-warn/10 text-warn', texto: '↑ sube' },
     igual: { clase: '', texto: '= SIGA' },
   };
-  const claseCeldaPrecio = e => `${U.TD} text-right tabular-nums ${e ? ESTADO_PRECIO[e].clase : ''}`;
+  const claseCeldaPrecio = (e, c) => `${U.TD}${M.esVariante(c) ? ' !py-0.5' : ''} text-right tabular-nums ${e ? ESTADO_PRECIO[e].clase : ''}`;
   function celdaPrecio(c, txt, txtD) {
     const precio = M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct, txtD);
     const e = M.estadoPrecioProduccion(precio, c);
@@ -87,11 +86,29 @@
     const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : (sinB ? (M.esVariante(c) ? 'El minorista no tiene precio en SIGA' : 'Falta el margen de producción') : (may ? 'Calcula el descuento para llegar al precio de SIGA' : 'Calcula el margen de producción para llegar al precio de SIGA')));
     const offV = ocup || c.costoVenta == null || sinB || (may && c.descuentoPct == null);
     const tipV = offV && !ocup ? 'Falta el costo, el precio base o margen, o el descuento' : 'Fija el margen y el costo actuales como valores validados: el precio se pinta de rojo si baja y de amarillo si sube respecto de este.';
-    return `<button type="button" data-mp-igualar="${esc(c.plu)}" title="${esc(tip)}" class="${BTN_FILA}"${off ? ' disabled' : ''}>Igualar a SIGA</button>
+    const btn = M.esVariante(c) ? BTN_FILA.replace('py-1', 'py-0.5') : BTN_FILA;
+    return `<button type="button" data-mp-igualar="${esc(c.plu)}" title="${esc(tip)}" class="${btn}"${off ? ' disabled' : ''}>Igualar a SIGA</button>
       <button type="button" data-mp-validar="${esc(c.plu)}" title="${esc(tipV)}" class="${BTN_FILA}"${offV ? ' disabled' : ''}>Validar</button>`;
   }
 
+  // Pack/bulto: código secundario, compacto y sangrado bajo su minorista.
+  function filaVariante(c) {
+    const tipo = c.variante.tipo === 'bulto' ? 'Bulto' : 'Pack';
+    const td = `${U.TD} !py-0.5`;
+    const gris = '<span class="text-gris" aria-label="No aplica">—</span>';
+    return `<tr data-mp-fila="${esc(c.plu)}" data-mp-variante="${esc(c.variante.deMinorista)}" class="bg-bg/40 text-xs hover:bg-bg/60">
+      <th scope="row" class="${td} pl-6 text-left font-semibold tabular-nums"><span aria-hidden="true" class="text-gris font-normal">↳ </span>${esc(c.plu)}</th>
+      <td class="${td}">${esc(c.nombre || '—')} <span class="inline-block rounded-full border border-borde bg-white px-1.5 text-[10px] font-semibold text-gris">${tipo}</span><span class="text-[11px] text-gris"> de ${esc(c.variante.deMinorista)}</span></td>
+      <td class="${td} text-right text-gris">= minorista</td>
+      <td class="${td} text-right">${celdaMargen(c)}</td>
+      <td class="${td} text-right">${celdaDescuento(c)}</td>
+      <td class="${td} text-right">${gris}</td>
+      <td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, txtMargen(c), est.margenLocales, est.ivaPct, txtDesc(c)), c), c)}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>
+      <td class="${td} whitespace-nowrap">${acciones(c)}</td></tr>`;
+  }
+
   function fila(c) {
+    if (M.esVariante(c)) return filaVariante(c);
     return `<tr data-mp-fila="${esc(c.plu)}" class="hover:bg-bg/60">
       <th scope="row" class="${U.TD} text-left font-semibold tabular-nums">${esc(c.plu)}</th>
       <td class="${U.TD}">${esc(c.nombre || '—')}<span class="block text-[11px] text-gris">${esc(M.tipoTexto(c))}</span></td>
@@ -99,8 +116,18 @@
       <td class="${U.TD} text-right">${celdaMargen(c)}</td>
       <td class="${U.TD} text-right">${celdaDescuento(c)}</td>
       <td class="${U.TD} text-right tabular-nums">${M.esMayorista(c) ? '<span class="text-gris" aria-label="No aplica">—</span>' : esc(M.pct(est.margenLocales))}</td>
-      <td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, txtMargen(c), est.margenLocales, est.ivaPct, txtDesc(c)), c))}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>
+      <td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, txtMargen(c), est.margenLocales, est.ivaPct, txtDesc(c)), c), c)}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>
       <td class="${U.TD} whitespace-nowrap">${acciones(c)}</td></tr>`;
+  }
+
+  // Cada pack/bulto va bajo su minorista (pack antes que bulto, luego PLU); los huérfanos al final. Devuelve una copia.
+  function ordenar(codigos) {
+    const esBase = c => !M.esVariante(c);
+    const bases = new Set(codigos.filter(esBase).map(c => c.plu));
+    const rank = c => (c.variante.tipo === 'bulto' ? 1 : 0);
+    const hijos = b => codigos.filter(c => c.variante && c.variante.deMinorista === b).sort((x, y) => rank(x) - rank(y) || String(x.plu).localeCompare(String(y.plu), undefined, { numeric: true }));
+    const huerfanos = codigos.filter(c => M.esVariante(c) && !bases.has(c.variante.deMinorista));
+    return [...codigos.filter(esBase).flatMap(c => [c, ...hijos(c.plu)]), ...huerfanos];
   }
 
   function cuerpo() {
@@ -109,7 +136,7 @@
     if (!est.codigos.length) return '<p class="p-6 text-sm text-gris">Todavía no hay códigos cargados. Crealos en la pestaña Códigos.</p>';
     const cab = [['PLU', ''], ['Producto', ''], ['Costo de la presentación', 'text-right'], ['Margen de producción', 'text-right'], ['Descuento %', 'text-right'], ['Margen de locales', 'text-right'], ['Precio de venta', 'text-right'], ['Acciones', '']]
       .map(([t, a]) => `<th scope="col" class="${U.TH} ${a} whitespace-nowrap">${t}</th>`).join('');
-    return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Márgenes de producción de los códigos</caption><thead><tr>${cab}</tr></thead><tbody>${est.codigos.map(fila).join('')}</tbody></table></div>`;
+    return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Márgenes de producción de los códigos</caption><thead><tr>${cab}</tr></thead><tbody>${ordenar(est.codigos).map(fila).join('')}</tbody></table></div>`;
   }
 
   function pintar() {
@@ -117,7 +144,7 @@
     if (!raiz) return;
     const banner = !est.sigaDisponible && !est.cargando ? '<div class="mb-3">' + U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA ni se puede igualar a SIGA por ahora.') + '</div>' : '';
     const aviso = est.aviso ? `<div class="mb-3">${U.aviso(est.aviso.tipo, est.aviso.texto)}</div>` : '';
-    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">El precio se calcula sumando el margen de producción y el de locales sobre el costo. Los mayoristas no llevan margen de locales: el mayorista exclusivo suma su margen de producción al costo y aplica su descuento; packs y bultos descuentan sobre el precio de SIGA del minorista (sin IVA). Podés poner un margen que supere el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. Validar fija el margen y el costo. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
+    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">El precio se calcula sumando el margen de producción y el de locales sobre el costo. Los mayoristas no llevan margen de locales: el mayorista exclusivo suma su margen de producción al costo y aplica su descuento; las filas con ↳ son packs y bultos: descuentan sobre el precio de SIGA (sin IVA) del minorista de arriba. Podés poner un margen que supere el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. Validar fija el margen y el costo. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
   }
 
   function pintarFila(plu, refoco = false) {
@@ -238,7 +265,7 @@
     const err = document.getElementById(`p2m-e-${plu}`);
     if (calc) calc.innerHTML = textoCalculado(c, v.m, v.d);
     const pt = document.getElementById(`p2m-pt-${plu}`);
-    if (pt) { pt.className = claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, v.m, est.margenLocales, est.ivaPct, v.d), c)); pt.innerHTML = celdaPrecio(c, v.m, v.d); }
+    if (pt) { pt.className = claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, v.m, est.margenLocales, est.ivaPct, v.d), c), c); pt.innerHTML = celdaPrecio(c, v.m, v.d); }
     if (err) { err.textContent = chk.supera ? `${chk.texto} (se pide confirmar al guardar)` : ''; err.className = `block text-[11px] min-h-[1rem] ${chk.supera ? 'text-warn' : 'text-gris'}`; err.setAttribute('role', 'status'); }
   }
 
