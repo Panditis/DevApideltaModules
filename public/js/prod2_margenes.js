@@ -78,13 +78,19 @@
     igual: { clase: '', texto: '= SIGA' },
   };
   const claseCeldaPrecio = e => `${TD} text-right tabular-nums ${e ? ESTADO_PRECIO[e].clase : ''}`;
-  const estadoVivo = (c, txt, txtD) => M.estadoPrecioProduccion(M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct, txtD), c);
-  function celdaPrecio(c, txt, txtD) {
-    const precio = M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct, txtD);
+  const estadoVivo = (c, txt, txtD, base) => M.estadoPrecioProduccion(M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct, txtD, base), c);
+  const textoBase = c => (M.esVariante(c) ? (c.baseDescuento === 'precio-minorista' ? 'Base: precio calculado del minorista' : 'Base: SIGA del minorista') : '');
+  // Base viva de una variante: sigue el margen del minorista (tipeado si hay input, si no el guardado). undefined = la del servidor.
+  function baseViva(c) {
+    const min = M.esVariante(c) && codigo(c.variante.deMinorista);
+    return min ? M.baseVarianteViva(c, min, valoresFila(min.plu).m, est.margenLocales) : undefined;
+  }
+  function celdaPrecio(c, txt, txtD, base) {
+    const precio = M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct, txtD, base);
     const e = M.estadoPrecioProduccion(precio, c);
     const v = c.validadoProduccion;
     const val = v && v.fecha ? `validado ${String(v.fecha).slice(0, 10)}${v.precio != null ? ` · ${montoKg(c, v.precio)}` : ''}` : '';
-    const tit = precio == null && M.esVariante(c) && M.sinBase(c) ? 'El minorista no tiene precio en SIGA' : [e ? ESTADO_PRECIO[e].texto : '', `SIGA ${montoKg(c, c.precioSiga)}`, val].filter(Boolean).join(' · ');
+    const tit = precio == null && M.esVariante(c) && M.sinBase(c) ? 'El minorista no tiene precio en SIGA' : [e ? ESTADO_PRECIO[e].texto : '', `SIGA ${montoKg(c, c.precioSiga)}`, textoBase(c), val].filter(Boolean).join(' · ');
     return `<span class="inline-flex items-center justify-end gap-1"><span class="font-semibold" title="${esc(tit)}">${esc(precio == null ? '—' : montoKg(c, precio))}<span class="sr-only"> ${esc(tit)}</span></span>${btnValidar(c)}</span>`;
   }
   const tdPrecio = c => `<td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(estadoVivo(c, txtMargen(c), txtDesc(c)))}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>`;
@@ -142,7 +148,7 @@
     if (!raiz) return;
     const banner = !est.sigaDisponible && !est.cargando ? '<div class="mb-3">' + U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA ni se puede igualar a SIGA por ahora.') + '</div>' : '';
     const aviso = est.aviso ? `<div class="mb-3">${U.aviso(est.aviso.tipo, est.aviso.texto)}</div>` : '';
-    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">Precio final = costo × (1 + margen + ${esc(M.pct(est.margenLocales))} de locales) con IVA. El pack y el bulto llevan solo un descuento sobre el precio del minorista de su fila; el mayorista exclusivo (en «Otros códigos») suma su margen al costo y aplica su descuento, sin margen de locales. Podés superar el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. «=» iguala a SIGA, «✓» valida. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
+    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">Precio final = costo × (1 + margen + ${esc(M.pct(est.margenLocales))} de locales) con IVA. El pack y el bulto llevan solo un descuento sobre el precio del minorista de su fila: con el minorista validado descuentan sobre su precio calculado, si no sobre su precio de SIGA; el mayorista exclusivo (en «Otros códigos») suma su margen al costo y aplica su descuento, sin margen de locales. Podés superar el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. «=» iguala a SIGA, «✓» valida. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
   }
 
   // Repinta el <tr> que contiene el código (su grupo entero) y devuelve el foco donde estaba.
@@ -230,7 +236,22 @@
       forzar = await confirmar(`El precio calculado ${montoKg(c, precio)} supera el de SIGA ${montoKg(c, c.precioSiga)}. ¿Guardar igual?`, { textoOk: 'Guardar igual' });
       if (!forzar) { marcarFila(plu, null); return pintarFila(plu, true); } // vuelve al valor guardado
     }
+    const cambios = cambiosVariantes(c, txt);
+    if (cambios.length) { // el minorista validado es la base de sus variantes: se recalculan y hay que revalidarlas
+      const lista = cambios.map(x => `${x.tipo === 'pack' ? 'Pack' : 'Bulto'} PLU ${x.plu} ${M.dinero(x.antes)} → ${M.dinero(x.despues)}`).join(' · ');
+      const ok = await confirmar(`Cambiar el margen recalcula: ${lista}. Vas a tener que revalidarlos.`, { textoOk: 'Guardar y recalcular' });
+      if (!ok) { marcarFila(plu, null); return pintarFila(plu, true); }
+    }
     return accionFila(plu, 'Guardado', x => api.general.margenProduccion(plu, m.valor, x.actualizado, forzar), refoco);
+  }
+
+  // Variantes con base 'precio-minorista' cuyo precio cambia al guardar el margen tipeado del minorista.
+  function cambiosVariantes(min, txt) {
+    return est.codigos.filter(v => v.variante && v.variante.deMinorista === min.plu && v.baseDescuento === 'precio-minorista').map(v => ({
+      plu: v.plu, tipo: v.variante.tipo,
+      antes: M.precioProduccionVivo(v, '', est.margenLocales, est.ivaPct),
+      despues: M.precioProduccionVivo(v, '', est.margenLocales, est.ivaPct, undefined, M.baseVarianteViva(v, min, txt, est.margenLocales)),
+    })).filter(x => x.despues != null && x.antes !== x.despues);
   }
 
   async function guardarDescuento(plu, txt, refoco) {
@@ -271,7 +292,16 @@
     const chk = M.chequearSigaProduccion(c, v.m, est.margenLocales, est.ivaPct, v.d);
     const err = document.getElementById(`p2m-e-${plu}`);
     const pt = document.getElementById(`p2m-pt-${plu}`);
-    if (pt) { pt.className = claseCeldaPrecio(estadoVivo(c, v.m, v.d)); pt.innerHTML = celdaPrecio(c, v.m, v.d); }
+    const base = baseViva(c);
+    if (pt) { pt.className = claseCeldaPrecio(estadoVivo(c, v.m, v.d, base)); pt.innerHTML = celdaPrecio(c, v.m, v.d, base); }
+    if (t.dataset.mp) { // el margen del minorista mueve el precio de su pack y bulto con base calculada
+      est.codigos.filter(x => x.variante && x.variante.deMinorista === plu && x.baseDescuento === 'precio-minorista').forEach(x => {
+        const td = document.getElementById(`p2m-pt-${x.plu}`);
+        const bx = baseViva(x);
+        const dx = valoresFila(x.plu).d;
+        if (td) { td.className = claseCeldaPrecio(estadoVivo(x, '', dx, bx)); td.innerHTML = celdaPrecio(x, '', dx, bx); }
+      });
+    }
     if (err) { err.textContent = chk.supera ? `${chk.texto} (se pide confirmar al guardar)` : ''; err.className = `block text-[11px] ${chk.supera ? 'text-warn' : 'text-gris'}`; err.setAttribute('role', 'status'); }
   }
 

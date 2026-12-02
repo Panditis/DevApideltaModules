@@ -88,6 +88,28 @@ test('contrato: precio en vivo del front == precioProduccion del back (minorista
   } finally { t.cerrar(); }
 });
 
+test('contrato: variante con minorista validado (precio-minorista): back == front, y sigue el margen del minorista', async () => {
+  const t = await montar();
+  try {
+    const { genModelo: M } = cargarFront();
+    t.precios.set('500', 31.47);
+    assert.strictEqual((await t.put('500', 'margenProduccion', 137.3, { forzar: true })).status, 200);
+    assert.strictEqual((await t.pedir('POST', '/codigos/500/validar-produccion', { actualizado: (await t.fila('500')).actualizado })).status, 200);
+    for (const [plu, d] of [['800', 17.5], ['801', 8.25]]) assert.strictEqual((await t.put(plu, 'descuentoPct', d)).status, 200, plu);
+    for (const mp of [137.3, 61.7]) {
+      if (mp !== 137.3) await t.put('500', 'margenProduccion', mp, { forzar: true });
+      const g = await t.general();
+      const min = g.codigos.find(x => x.plu === '500');
+      for (const plu of ['800', '801']) {
+        const c = g.codigos.find(x => x.plu === plu);
+        assert.deepStrictEqual([c.baseDescuento, c.minoristaValidado], ['precio-minorista', true], plu);
+        assert.strictEqual(c.precioSinDescuento, Math.round(min.costoVenta * (1 + mp / 100 + g.margenLocales / 100) * 100) / 100, `${plu} mp ${mp}`);
+        assert.strictEqual(M.precioProduccionVivo(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct, txt(c.descuentoPct)), c.precioProduccion, `${plu} mp ${mp}`);
+      }
+    }
+  } finally { t.cerrar(); }
+});
+
 test('contrato: el aviso "supera SIGA" del front coincide con el 400 del back alrededor del descuento mínimo', async () => {
   const t = await montar();
   try {

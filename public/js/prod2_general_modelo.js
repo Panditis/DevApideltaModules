@@ -74,20 +74,32 @@
   // Variante pack/bulto: c.precioSinDescuento (SIGA del minorista sin IVA, lo calcula el servidor) × (1 − d/100); sin margenes ni costo.
   // Mayorista exclusivo: costoVenta × (1 + mp/100) × (1 + IVA/100) × (1 − d/100); SIN margen de locales.
   // txtDesc undefined = el descuento guardado en el código.
-  function precioProduccionVivo(c, txt, margenLocales, ivaPct, txtDesc) {
+  // baseVar (opcional, solo variantes): base de descuento viva (ver baseVarianteViva); undefined = c.precioSinDescuento, null = sin base.
+  function precioProduccionVivo(c, txt, margenLocales, ivaPct, txtDesc, baseVar) {
     let desc = 1;
     if (esMayorista(c)) {
       const d = txtDesc === undefined ? { ok: true, valor: c.descuentoPct == null ? null : c.descuentoPct } : parsearDescuento(txtDesc);
       if (!d.ok || d.valor == null) return null;
       desc = 1 - d.valor / 100;
     }
-    if (esVariante(c)) return c.precioSinDescuento == null ? null : r2(c.precioSinDescuento * desc);
+    if (esVariante(c)) {
+      const base = baseVar === undefined ? c.precioSinDescuento : baseVar;
+      return base == null ? null : r2(base * desc);
+    }
     if (c.costoVenta == null) return null;
     const m = parsearMargen(txt);
     if (!m.ok || m.valor == null) return null;
     const ml = esMayorista(c) ? 0 : (margenLocales || 0);
     const iva = c.conIva ? 1 + (ivaPct || 0) / 100 : 1;
     return r2(c.costoVenta * (1 + m.valor / 100 + ml / 100) * iva * desc);
+  }
+  // Base de descuento viva de una variante. Con base 'precio-minorista' (minorista validado) sigue el margen tipeado del minorista:
+  // r2(costoVenta × (1 + m/100 + ml/100)), sin IVA, igual que el servidor. null si el margen no parsea; si no, el precioSinDescuento del servidor.
+  function baseVarianteViva(variante, minorista, txtMargenMin, ml) {
+    if (variante.baseDescuento !== 'precio-minorista') return variante.precioSinDescuento;
+    const m = parsearMargen(txtMargenMin);
+    if (!m.ok || m.valor == null || minorista.costoVenta == null) return null;
+    return r2(minorista.costoVenta * (1 + m.valor / 100 + (ml || 0) / 100));
   }
   // Advierte (no bloquea) si el precio calculado supera el de SIGA, o el margen supera el máximo que informa el servidor. Sin precio de SIGA no hay aviso.
   // Mayoristas: se valida el precio contra SIGA + 0,005 y el aviso informa el descuento mínimo (descuentoMin del servidor).
@@ -169,6 +181,6 @@
 
   P.genModelo = {
     ESTADOS, esVariante, esMayorista, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
-    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
+    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();
