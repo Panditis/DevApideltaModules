@@ -66,7 +66,7 @@
   function celdaDescuento(c, conPlu) {
     if (!M.esMayorista(c)) return NA;
     const f = conPlu ? factorDe(c) : 1;
-    const conv = f != null && f !== 1 ? ` <span title="${esc(textoConversion(c))}">${f > 1 ? `×${esc(kgTxt(f))} kg` : `÷${esc(kgTxt(1 / f))} kg`}</span>` : '';
+    const conv = f != null && f !== 1 ? ` <span title="${esc(textoConversion(c))}">${esc(indicadorConversion(c, f))}</span>` : '';
     const plu = conPlu ? `<span class="text-[11px] text-gris tabular-nums">${esc(c.plu)}${conv}</span>` : '';
     const min = !M.esVariante(c) && c.descuentoMin != null ? `<span class="block text-[11px] text-gris">mín. ${esc(M.pct(c.descuentoMin))} para igualar SIGA</span>` : '';
     return `${flex(plu + inputPct(c, 'data-desc', 'd', txtDesc(c), 'Descuento sobre el minorista') + btnIgualar(c))}${M.esVariante(c) ? bloqueMsg(c) : min}`;
@@ -84,12 +84,14 @@
   // Factor de unidad de una variante respecto de su minorista (1 si no hay conversión).
   const factorDe = c => { const min = M.esVariante(c) && codigo(c.variante.deMinorista); return min ? M.factorUnidad(c, min) : 1; };
   const kgTxt = n => M.num(n);
+  // La dirección de la conversión la fija la venta del minorista (no la magnitud de f, que con kgMP < 1 engaña).
+  const porKgDelMinorista = c => { const min = M.esVariante(c) && codigo(c.variante.deMinorista); return !!min && M.ventaDe(min) === 'kg'; };
+  const indicadorConversion = (c, f) => (porKgDelMinorista(c) ? `×${kgTxt(f)} kg` : `÷${kgTxt(1 / f)} kg`);
   // Explica la conversión de la base por kg a precio por unidad (o al revés). '' si no hay conversión.
   function textoConversion(c) {
     const f = factorDe(c);
     if (f == null || f === 1 || c.baseMinorista == null) return '';
-    const porKg = f > 1;
-    return porKg ? `Base: ${M.dinero(c.baseMinorista)}/kg del minorista × ${kgTxt(f)} kg = ${M.dinero(c.precioSinDescuento)} por unidad`
+    return porKgDelMinorista(c) ?`Base: ${M.dinero(c.baseMinorista)}/kg del minorista × ${kgTxt(f)} kg = ${M.dinero(c.precioSinDescuento)} por unidad`
       : `Base: ${M.dinero(c.baseMinorista)} por unidad del minorista ÷ ${kgTxt(1 / f)} kg = ${M.dinero(c.precioSinDescuento)}/kg`;
   }
   const textoBase = c => (M.esVariante(c) ? (c.baseDescuento === 'precio-minorista' ? 'Base: precio calculado del minorista' : 'Base: SIGA del minorista') : '');

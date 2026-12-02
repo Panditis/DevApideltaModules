@@ -1052,6 +1052,22 @@ test('descuento: Márgenes y vista general muestran columna, filtro y repintan v
   assert.ok(M.ESTADOS['sin-margen']);
 });
 
+test('Márgenes: la conversión se decide por la venta del minorista, no por f (kgMP 0,5 => ×0,5 kg)', () => {
+  const src = leer('public/js/prod2_margenes.js');
+  const t = src.slice(src.indexOf('const porKgDelMinorista'), src.indexOf('// Explica la conversión'));
+  const ventas = { MIN_KG: 'kg', MIN_U: 'u' };
+  const M = { esVariante: c => !!c.variante, ventaDe: m => ventas[m.plu], num: n => String(n).replace('.', ',') };
+  const codigo = plu => ({ plu });
+  const kgTxt = n => M.num(n);
+  const { porKgDelMinorista, indicadorConversion } = new Function('M', 'codigo', 'kgTxt', `${t}; return { porKgDelMinorista, indicadorConversion };`)(M, codigo, kgTxt);
+  const kg = { variante: { deMinorista: 'MIN_KG' } };
+  const u = { variante: { deMinorista: 'MIN_U' } };
+  assert.strictEqual(porKgDelMinorista(kg), true);
+  assert.strictEqual(indicadorConversion(kg, 0.5), '×0,5 kg');
+  assert.strictEqual(porKgDelMinorista(u), false);
+  assert.strictEqual(indicadorConversion(u, 0.5), '÷2 kg');
+});
+
 test('Márgenes: agrupar pivota pack/bulto en la fila del minorista, el resto va a Otros, sin mutar la lista', () => {
   const src = leer('public/js/prod2_margenes.js');
   assert.match(src, /data-mp-codigos=/);
