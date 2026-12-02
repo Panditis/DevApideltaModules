@@ -98,7 +98,7 @@
       <td class="${U.TD} text-right tabular-nums">${esc(montoKg(c, c.costoVenta))}</td>
       <td class="${U.TD} text-right">${celdaMargen(c)}</td>
       <td class="${U.TD} text-right">${celdaDescuento(c)}</td>
-      <td class="${U.TD} text-right tabular-nums">${esc(M.pct(est.margenLocales))}</td>
+      <td class="${U.TD} text-right tabular-nums">${M.esMayorista(c) ? '<span title="No aplica a mayoristas" aria-label="No aplica a mayoristas">—</span>' : esc(M.pct(M.margenLocalesDe(c, est.margenLocales)))}</td>
       <td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, txtMargen(c), est.margenLocales, est.ivaPct, txtDesc(c)), c))}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>
       <td class="${U.TD} whitespace-nowrap">${acciones(c)}</td></tr>`;
   }
@@ -223,7 +223,7 @@
     const c = codigo(plu);
     if (!c) return;
     const que = M.esMayorista(c) ? 'el descuento' : 'el margen de producción';
-    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula ${que} una sola vez para que el precio final sea ${montoKg(c, c.precioSiga)} (con el margen de locales de ${M.pct(est.margenLocales)}). Después queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
+    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula ${que} una sola vez para que el precio final sea ${montoKg(c, c.precioSiga)}${M.esMayorista(c) ? '' : ` (con el margen de locales de ${M.pct(M.margenLocalesDe(c, est.margenLocales))})`}. Después queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
     if (ok) accionFila(plu, M.esMayorista(c) ? 'Descuento igualado a SIGA' : 'Margen igualado a SIGA', x => api.general.igualarProduccion(plu, x.actualizado));
   }
 
