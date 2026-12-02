@@ -25,8 +25,9 @@
     const root = P.$('panel-' + k);
     const q = id => root.querySelector('#' + k + '-' + id);
     const lista = new Map();    // idProducto -> cantidad (string); "Productos a mover", se conserva al cambiar origen/destino
+    const aceptadas = new Map(); // idProducto -> cantidad con stock negativo ya aceptada (vale solo para esa cantidad)
     let ultimo = null;          // último producto agregado: a él vuelve el foco al cerrar el listado
-    let avisoBody = null, catalogo = null, pedido = 0, enviando = false, iniciado = false, usuariosOk = false;
+    let negCtx = null, catalogo = null, pedido = 0, enviando = false, iniciado = false, usuariosOk = false;
 
     root.innerHTML = `<form novalidate>
       <div class="flex flex-wrap items-end gap-3 mb-3">
@@ -178,7 +179,7 @@
     async function cargarCatalogo() {
       const { origen, destino } = par();
       error('');
-      catalogo = null; cerrarModal(); habilitar(); q('estado').textContent = '';
+      catalogo = null; aceptadas.clear(); cerrarModal(); habilitar(); q('estado').textContent = '';
       const mio = ++pedido;
       if (!origen || !destino) { renderLista(); return; }
       if (origen === destino) { renderLista(); error('El origen y el destino no pueden ser el mismo depósito.'); return; }
@@ -201,7 +202,7 @@
       const quitados = [];
       for (const id of [...lista.keys()]) {
         const p = hallar(id);
-        if (!p || (preset.soloConStock && !(Number(p.stockOrigen) > 0))) { lista.delete(id); quitados.push(id); renderLista(); continue; }
+        if (!p || (preset.soloConStock && !(Number(p.stockOrigen) > 0))) { lista.delete(id); aceptadas.delete(id); quitados.push(id); renderLista(); continue; }
       }
       const m = [];
       if (quitados.length) m.push(`Se quitaron del listado productos que no están en el nuevo origen (${quitados.join(', ')}).`);
@@ -247,7 +248,7 @@
           usuario: selU ? selU.textContent : '', descripcion: body.descripcion,
           lineas: body.lineas.map(l => ({ ...l, descripcion: (catalogo.find(p => p.idProducto === l.idProducto) || {}).descripcion || null })),
         };
-        lista.clear(); renderLista(); q('desc').value = '';
+        lista.clear(); aceptadas.clear(); renderLista(); q('desc').value = '';
         P.ubicaciones.cargar(true); // refresca el mapa vigente
         P.movimientoHecho();
         P.imprimirRemito(remito);
@@ -271,7 +272,7 @@
         q('origen').innerHTML = opts; q('destino').innerHTML = opts;
         const [o, d] = preset.def(ctl, central);
         q('origen').value = String(o); q('destino').value = String(d);
-        q('desc').value = ''; lista.clear(); renderLista();
+        q('desc').value = ''; lista.clear(); aceptadas.clear(); renderLista();
       }
       cargarCatalogo();
       P.ubicaciones.cargar().then(() => { renderLista(); if (q('modal').open) pintarModal(); });
@@ -306,26 +307,60 @@
     q('cuerpo').addEventListener('click', e => {
       const tr = e.target.closest('tr[data-id]');
       if (!tr || !e.target.closest('[data-quitar]')) return;
-      lista.delete(tr.dataset.id); renderLista();
+      lista.delete(tr.dataset.id); aceptadas.delete(tr.dataset.id); renderLista();
       q('estado').textContent = `Producto quitado. ${lista.size} en el listado.`;
       q('ver').focus();
     });
+    // Aviso de stock negativo (un solo <dialog>): negCtx = { id, prev } (aviso por línea) o { body } (submit).
+    const acepta = (id, c) => aceptadas.get(id) === Number(c);
+    function abrirNeg(titulo, filas, ctx) {
+      q('negtit').textContent = titulo;
+      q('negcuerpo').innerHTML = filas.map(({ id, p, cantidad }) => `<tr><td class="num">${esc(id)}</td><td>${esc(p.descripcion)}</td>
+        <td class="num">${fmt(p.stockOrigen)}</td><td class="num">${fmt(cantidad)}</td>
+        <td class="num text-crit font-semibold">${fmt(Number(p.stockOrigen) - cantidad)}</td></tr>`).join('');
+      negCtx = ctx;
+      q('neg').showModal();
+    }
+    // Cantidad válida anterior: la previa si no excedía (o ya estaba aceptada); si no, el stock origen (>0) o vacío.
+    function restaurar(id, prev) {
+      const p = hallar(id), n = Number(prev);
+      const valida = prev !== '' && p && (!(n > Number(p.stockOrigen)) || acepta(id, n));
+      lista.set(id, valida ? prev : (p && Number(p.stockOrigen) > 0 ? String(p.stockOrigen) : ''));
+      renderLista(id);
+    }
+    // change = al perder el foco (o Enter) tras editar; no `input`, para no abrir el aviso mientras tipea.
+    q('cuerpo').addEventListener('focusin', e => { if (e.target.matches('[data-qty]')) e.target.dataset.prev = e.target.value; });
+    q('cuerpo').addEventListener('change', e => {
+      const tr = e.target.closest('tr[data-id]');
+      if (!tr || !e.target.matches('[data-qty]') || q('neg').open) return;
+      const id = tr.dataset.id, p = hallar(id), cantidad = Number(e.target.value);
+      if (!p || !(cantidad > Number(p.stockOrigen)) || acepta(id, cantidad)) return;
+      abrirNeg(`El depósito ${P.nombreDep(par().origen) || par().origen} queda con stock negativo`, [{ id, p, cantidad }], { id, prev: e.target.dataset.prev || '' });
+    });
     root.querySelector('form').addEventListener('submit', e => {
       e.preventDefault();
-      if (!catalogo || !usuariosOk) return;
+      if (!catalogo || !usuariosOk || q('neg').open) return;
       const body = armar();
       if (!body) return;
-      const neg = body.lineas.map(l => ({ l, p: hallar(l.idProducto) })).filter(({ l, p }) => p && l.cantidad > Number(p.stockOrigen));
+      const neg = body.lineas.map(l => ({ id: l.idProducto, cantidad: l.cantidad, p: hallar(l.idProducto) })).filter(({ cantidad, p }) => p && cantidad > Number(p.stockOrigen));
       if (!neg.length) { confirmar(body); return; }
-      q('negtit').textContent = `El depósito ${P.nombreDep(body.depOrigen) || body.depOrigen} queda con stock negativo`;
-      q('negcuerpo').innerHTML = neg.map(({ l, p }) => `<tr><td class="num">${esc(l.idProducto)}</td><td>${esc(p.descripcion)}</td>
-        <td class="num">${fmt(p.stockOrigen)}</td><td class="num">${fmt(l.cantidad)}</td>
-        <td class="num text-crit font-semibold">${fmt(Number(p.stockOrigen) - l.cantidad)}</td></tr>`).join('');
-      avisoBody = { ...body, forzarNegativo: true };
-      q('neg').showModal();
+      const pend = neg.filter(({ id, cantidad }) => !acepta(id, cantidad));
+      const forzado = { ...body, forzarNegativo: true };
+      if (!pend.length) { confirmar(forzado); return; }
+      abrirNeg(`El depósito ${P.nombreDep(body.depOrigen) || body.depOrigen} queda con stock negativo`, pend, { body: forzado });
     });
-    q('neg-cancel').addEventListener('click', () => { avisoBody = null; q('neg').close(); });
-    q('neg-ok').addEventListener('click', () => { const b = avisoBody; avisoBody = null; q('neg').close(); if (b) confirmar(b); });
+    q('neg-cancel').addEventListener('click', () => q('neg').close());
+    q('neg-ok').addEventListener('click', () => {
+      const c = negCtx; negCtx = null; q('neg').close();
+      if (!c) return;
+      if (c.body) confirmar(c.body);
+      else aceptadas.set(c.id, Number(lista.get(c.id)));
+    });
+    // Cancelar / Esc: si el aviso no se resolvió con "Mover igual", se revierte la cantidad de la línea.
+    q('neg').addEventListener('close', () => {
+      const c = negCtx; negCtx = null;
+      if (c && c.id != null && lista.has(c.id)) restaurar(c.id, c.prev);
+    });
     return { mostrar, invalidar };
   }
 
