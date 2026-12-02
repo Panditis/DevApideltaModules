@@ -547,3 +547,59 @@ test('validar-produccion en mayoristas: variante exige base SIGA y descuento; sn
     assert.deepStrictEqual(snapE, { costo: 12.5, margenProduccion: 700, margenLocales: 0, precio: 108.9, precioSinDescuento: 121, descuentoPct: 10 });
   } finally { t.cerrar(); }
 });
+
+// Pesable tipo "Mix Tropic 500G": minorista por kg (kgMP 0.5), pack por unidad = el paquete del minorista.
+// La base por kg del minorista se pasa a unidad (× 0.5) antes de redondear: el descuento sale chico, no enorme.
+const pesable = async t => {
+  const dueno = { tipo: 'receta', id: t.receta.id };
+  await t.store.guardar('codigos', { plu: '600', dueno, kgMP: 0.5, tipo: 'minorista', venta: 'kg', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }], margenPct: null });
+  await t.store.guardar('codigos', { plu: '810', dueno, kgMP: null, tipo: 'mayorista', insumos: [], margenPct: null, variante: { deMinorista: '600', tipo: 'pack' } });
+};
+
+test('variante pesable (minorista por kg, pack por unidad), base SIGA: base × kgMP, igualar da descuento chico', async () => {
+  const t = await montar();
+  try {
+    await pesable(t);
+    t.estado.precios.set('600', 19265.31); // 15921.74/kg sin IVA
+    t.estado.precios.set('810', 7790);
+    const min = await filaDe(t, '600');
+    assert.deepStrictEqual([min.kgMP, min.venta], [0.5, 'kg']);
+    let b = await filaDe(t, '810');
+    assert.deepStrictEqual([b.baseDescuento, b.factorUnidad, b.baseMinorista, b.precioSinDescuento], ['siga-minorista', 0.5, 15921.74, 7960.87]);
+    assert.strictEqual(b.descuentoMin, 2.15); // techo de 2.146
+    const ig = await t.pedir('POST', '/codigos/810/igualar-produccion', { actualizado: b.actualizado });
+    assert.strictEqual(ig.status, 200);
+    cerca(ig.body.descuentoPct, (1 - 7790 / 7960.87) * 100);
+    b = await filaDe(t, '810');
+    assert.strictEqual(b.precioProduccion, 7790);
+    // PUT descuento y snapshot de validar sobre la base convertida
+    assert.match((await t.pedir('PUT', '/codigos/810/descuento', { descuentoPct: 1, actualizado: b.actualizado })).body.error, /Descuento mínimo: 2.15 %/);
+    const v = await t.pedir('POST', '/codigos/810/validar-produccion', { actualizado: b.actualizado });
+    assert.strictEqual(v.status, 200);
+    assert.strictEqual(v.body.validadoProduccion.precioSinDescuento, 7960.87);
+    // kgMP inválido en el minorista → sin base
+    const m = (await t.store.leer()).codigos.find(c => c.plu === '600');
+    await t.store.guardar('codigos', { ...m, kgMP: 0 });
+    b = await filaDe(t, '810');
+    assert.deepStrictEqual([b.factorUnidad, b.precioSinDescuento, b.baseMinorista], [null, null, 15921.74]);
+  } finally { t.cerrar(); }
+});
+
+test('variante pesable con minorista validado (precio-minorista): r2(r2(cv/kg) × (1 + mp + ml) × kgMP)', async () => {
+  const t = await montar();
+  try {
+    await pesable(t);
+    t.estado.precios.set('600', 60.5);
+    const m = await t.pedir('PUT', '/codigos/600/margen-produccion', { margenProduccion: 75, forzar: true, actualizado: (await filaDe(t, '600')).actualizado });
+    assert.strictEqual(m.status, 200);
+    assert.strictEqual((await t.pedir('POST', '/codigos/600/validar-produccion', { actualizado: m.body.actualizado })).status, 200);
+    assert.strictEqual((await filaDe(t, '600')).costoVenta, 25); // costo 12.5 ÷ 0.5 kg
+    const b = await filaDe(t, '810');
+    assert.deepStrictEqual([b.baseDescuento, b.factorUnidad, b.baseMinorista, b.precioSinDescuento], ['precio-minorista', 0.5, 50, 25]); // 25 × 2 por kg; × 0.5 por unidad
+    t.estado.precios.set('810', 24.5);
+    const ig = await t.pedir('POST', '/codigos/810/igualar-produccion', { actualizado: b.actualizado });
+    assert.strictEqual(ig.status, 200);
+    cerca(ig.body.descuentoPct, 2);
+    assert.strictEqual((await filaDe(t, '810')).precioProduccion, 24.5);
+  } finally { t.cerrar(); }
+});

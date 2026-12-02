@@ -65,7 +65,9 @@
   // Descuento sobre el minorista: input solo en mayoristas (variantes y exclusivo). conPlu: muestra el PLU del código al lado.
   function celdaDescuento(c, conPlu) {
     if (!M.esMayorista(c)) return NA;
-    const plu = conPlu ? `<span class="text-[11px] text-gris tabular-nums">${esc(c.plu)}</span>` : '';
+    const f = conPlu ? factorDe(c) : 1;
+    const conv = f != null && f !== 1 ? ` <span title="${esc(textoConversion(c))}">${f > 1 ? `×${esc(kgTxt(f))} kg` : `÷${esc(kgTxt(1 / f))} kg`}</span>` : '';
+    const plu = conPlu ? `<span class="text-[11px] text-gris tabular-nums">${esc(c.plu)}${conv}</span>` : '';
     const min = !M.esVariante(c) && c.descuentoMin != null ? `<span class="block text-[11px] text-gris">mín. ${esc(M.pct(c.descuentoMin))} para igualar SIGA</span>` : '';
     return `${flex(plu + inputPct(c, 'data-desc', 'd', txtDesc(c), 'Descuento sobre el minorista') + btnIgualar(c))}${M.esVariante(c) ? bloqueMsg(c) : min}`;
   }
@@ -79,6 +81,17 @@
   };
   const claseCeldaPrecio = e => `${TD} text-right tabular-nums ${e ? ESTADO_PRECIO[e].clase : ''}`;
   const estadoVivo = (c, txt, txtD, base) => M.estadoPrecioProduccion(M.precioProduccionVivo(c, txt, est.margenLocales, est.ivaPct, txtD, base), c);
+  // Factor de unidad de una variante respecto de su minorista (1 si no hay conversión).
+  const factorDe = c => { const min = M.esVariante(c) && codigo(c.variante.deMinorista); return min ? M.factorUnidad(c, min) : 1; };
+  const kgTxt = n => M.num(n);
+  // Explica la conversión de la base por kg a precio por unidad (o al revés). '' si no hay conversión.
+  function textoConversion(c) {
+    const f = factorDe(c);
+    if (f == null || f === 1 || c.baseMinorista == null) return '';
+    const porKg = f > 1;
+    return porKg ? `Base: ${M.dinero(c.baseMinorista)}/kg del minorista × ${kgTxt(f)} kg = ${M.dinero(c.precioSinDescuento)} por unidad`
+      : `Base: ${M.dinero(c.baseMinorista)} por unidad del minorista ÷ ${kgTxt(1 / f)} kg = ${M.dinero(c.precioSinDescuento)}/kg`;
+  }
   const textoBase = c => (M.esVariante(c) ? (c.baseDescuento === 'precio-minorista' ? 'Base: precio calculado del minorista' : 'Base: SIGA del minorista') : '');
   // Base viva de una variante: sigue el margen del minorista (tipeado si hay input, si no el guardado). undefined = la del servidor.
   function baseViva(c) {
@@ -90,7 +103,7 @@
     const e = M.estadoPrecioProduccion(precio, c);
     const v = c.validadoProduccion;
     const val = v && v.fecha ? `validado ${String(v.fecha).slice(0, 10)}${v.precio != null ? ` · ${montoKg(c, v.precio)}` : ''}` : '';
-    const tit = precio == null && M.esVariante(c) && M.sinBase(c) ? 'El minorista no tiene precio en SIGA' : [e ? ESTADO_PRECIO[e].texto : '', `SIGA ${montoKg(c, c.precioSiga)}`, textoBase(c), val].filter(Boolean).join(' · ');
+    const tit = precio == null && M.esVariante(c) && M.sinBase(c) ? 'El minorista no tiene precio en SIGA' : [e ? ESTADO_PRECIO[e].texto : '', `SIGA ${montoKg(c, c.precioSiga)}`, textoBase(c), textoConversion(c), val].filter(Boolean).join(' · ');
     return `<span class="inline-flex items-center justify-end gap-1"><span class="font-semibold" title="${esc(tit)}">${esc(precio == null ? '—' : montoKg(c, precio))}<span class="sr-only"> ${esc(tit)}</span></span>${btnValidar(c)}</span>`;
   }
   const tdPrecio = c => `<td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(estadoVivo(c, txtMargen(c), txtDesc(c)))}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>`;
@@ -148,7 +161,7 @@
     if (!raiz) return;
     const banner = !est.sigaDisponible && !est.cargando ? '<div class="mb-3">' + U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA ni se puede igualar a SIGA por ahora.') + '</div>' : '';
     const aviso = est.aviso ? `<div class="mb-3">${U.aviso(est.aviso.tipo, est.aviso.texto)}</div>` : '';
-    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">Precio final = costo × (1 + margen + ${esc(M.pct(est.margenLocales))} de locales) con IVA. El pack y el bulto llevan solo un descuento sobre el precio del minorista de su fila: con el minorista validado descuentan sobre su precio calculado, si no sobre su precio de SIGA; el mayorista exclusivo (en «Otros códigos») suma su margen al costo y aplica su descuento, sin margen de locales. Podés superar el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. «=» iguala a SIGA, «✓» valida. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
+    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">Precio final = costo × (1 + margen + ${esc(M.pct(est.margenLocales))} de locales) con IVA. El pack y el bulto llevan solo un descuento sobre el precio del minorista de su fila: con el minorista validado descuentan sobre su precio calculado, si no sobre su precio de SIGA; el mayorista exclusivo (en «Otros códigos») suma su margen al costo y aplica su descuento, sin margen de locales. En pesables, la base del pack/bulto se pasa a precio por unidad (precio por kg × kg del paquete). Podés superar el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. «=» iguala a SIGA, «✓» valida. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
   }
 
   // Repinta el <tr> que contiene el código (su grupo entero) y devuelve el foco donde estaba.

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { precioDeVenta, margenParaPrecio, precioConLocales, margenProduccionParaPrecio, descuentoParaPrecio, conIvaDe, costoDeVenta } = require('../lib/prod2_precio');
+const { precioDeVenta, margenParaPrecio, precioConLocales, margenProduccionParaPrecio, descuentoParaPrecio, conIvaDe, costoDeVenta, factorUnidad } = require('../lib/prod2_precio');
 const { estadoDe, snapshotValidado } = require('../lib/prod2_revision');
 
 const IVA = { ivaPct: 21, conIva: true };
@@ -107,5 +107,19 @@ test('descuentoParaPrecio: inverso del descuento; puede dar < 0; inválidos → 
   for (const d of [0, 7.5, 33.333]) {
     const sinD = precioConLocales(73.21, 40, 25, IVA);
     assert.ok(Math.abs(descuentoParaPrecio(precioConLocales(73.21, 40, 25, { ...IVA, descuentoPct: d }), sinD) - d) < 1e-9);
+  }
+});
+
+test('factorUnidad: kg→presentación × kgMP, presentación→kg ÷ kgMP, iguales 1 (sin kgMP), kgMP inválido con conversión → null', () => {
+  const v = venta => ({ kgMP: null, venta, variante: { deMinorista: '1' } });
+  assert.strictEqual(factorUnidad(v('presentacion'), { kgMP: 0.5, venta: 'kg' }), 0.5);
+  assert.strictEqual(factorUnidad(v(undefined), { kgMP: 0.5, venta: 'kg' }), 0.5); // venta ausente = presentacion
+  assert.strictEqual(factorUnidad(v('kg'), { kgMP: 0.5 }), 2);
+  assert.strictEqual(factorUnidad(v('kg'), { kgMP: 0.5, venta: 'kg' }), 1);
+  assert.strictEqual(factorUnidad(v('presentacion'), { kgMP: null }), 1);
+  assert.strictEqual(factorUnidad(v('kg'), { kgMP: null, venta: 'kg' }), 1);
+  for (const kgMP of [0, -1, null, undefined, NaN]) {
+    assert.strictEqual(factorUnidad(v('presentacion'), { kgMP, venta: 'kg' }), null, String(kgMP));
+    assert.strictEqual(factorUnidad(v('kg'), { kgMP }), null, String(kgMP));
   }
 });

@@ -5,7 +5,7 @@
 const express = require('express');
 const { ErrorProd2 } = require('../lib/prod2_store');
 const { costearCodigos } = require('../lib/prod2_costear');
-const { precioDeVenta, margenParaPrecio, precioConLocales, margenProduccionParaPrecio, descuentoParaPrecio, descuentoValido, conIvaDe, costoDeVenta, MARGEN_MIN } = require('../lib/prod2_precio');
+const { precioDeVenta, margenParaPrecio, precioConLocales, margenProduccionParaPrecio, descuentoParaPrecio, descuentoValido, conIvaDe, costoDeVenta, factorUnidad, MARGEN_MIN } = require('../lib/prod2_precio');
 const { componentesDe, snapshotValidado, estadoDe } = require('../lib/prod2_revision');
 const { redondear2 } = require('../lib/precios_costeo');
 const { redondearMultiplo } = require('../lib/precios_esquema');
@@ -60,17 +60,24 @@ const descuentoMinDe = (precioSiga, precioSinDescuento) => {
 // Base de descuento de una variante pack/bulto (sin IVA, a centavos: el front parte del mismo número).
 // Minorista validado con costo y mp → 'precio-minorista': r2(cv × (1 + mp/100 + ml/100)), sigue su margen al leer.
 // Si no → 'siga-minorista': SIGA del minorista ÷ IVA; sin SIGA → null.
+// La base sale por la unidad de venta del minorista (baseMinorista) y se pasa a la de la variante con
+// factorUnidad antes de redondear (pesable: minorista por kg, pack/bulto por unidad). Factor null → base null.
 function baseVariante(c, { filas, codigos, ivaPct, margenLocales }, preciosSiga) {
   const deMin = c.variante.deMinorista;
   const min = codigos.get(deMin);
-  const filaMin = filas.find(f => f.c.plu === deMin);
+  const f = min ? factorUnidad(c, min) : null;
+  const conFactor = (exacta, extra) => ({
+    precioSinDescuento: exacta == null || f == null ? null : redondear2(exacta * f),
+    baseMinorista: r2(exacta), factorUnidad: f, ...extra,
+  });
+  const filaMin = filas.find(x => x.c.plu === deMin);
   const cvMin = filaMin ? r2(filaMin.costoVenta) : null; // el que muestra GET /general
   const mpMin = min ? min.margenProduccion : null;
   if (min && min.validadoProduccion?.fecha && Number.isFinite(cvMin) && Number.isFinite(mpMin)) {
-    return { precioSinDescuento: redondear2(cvMin * (1 + mpMin / 100 + margenLocales / 100)), baseDescuento: 'precio-minorista', minoristaValidado: true };
+    return conFactor(cvMin * (1 + mpMin / 100 + margenLocales / 100), { baseDescuento: 'precio-minorista', minoristaValidado: true });
   }
   const siga = preciosSiga.get(deMin) ?? null;
-  return { precioSinDescuento: siga == null ? null : redondear2(siga / (1 + ivaPct / 100)), baseDescuento: 'siga-minorista', minoristaValidado: false };
+  return conFactor(siga == null ? null : siga / (1 + ivaPct / 100), { baseDescuento: 'siga-minorista', minoristaValidado: false });
 }
 
 function produccionDe({ c, costoVenta }, ev, preciosSiga, cambios = {}) {
@@ -297,7 +304,7 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
       const p = produccionDe(fila, ev, precios);
       return {
         plu: c.plu, nombre: c.nombre, dueno: duenoDe(c.dueno), tipo: c.tipo, variante: c.variante || null,
-        costo, venta: c.venta, costoVenta: r2(costoVenta), fuente: c.fuente, margenPct: c.margenPct, precioVenta: r2(precio), conIva: conIvaDe(c),
+        costo, venta: c.venta, kgMP: c.kgMP ?? null, costoVenta: r2(costoVenta), fuente: c.fuente, margenPct: c.margenPct, precioVenta: r2(precio), conIva: conIvaDe(c),
         precioSiga, estado, motivos,
         margenProduccion: c.margenProduccion ?? null,
         margenProduccionEfectivo: p.margenProduccion,
@@ -305,6 +312,8 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
         margenLocales: p.margenLocales, // efectivo: 0 en mayoristas
         baseDescuento: p.baseDescuento, // 'precio-minorista' | 'siga-minorista' | 'costo' | null (minorista)
         minoristaValidado: c.variante ? p.minoristaValidado : null,
+        factorUnidad: c.variante ? p.factorUnidad : null, // base del minorista → unidad de la variante
+        baseMinorista: c.variante ? p.baseMinorista : null, // base sin convertir, por la unidad de venta del minorista
         precioSinDescuento: p.esMayorista ? r2(p.precioSinDescuento) : null,
         precioProduccion: r2(p.precio),
         margenProduccionMax: p.esMayorista ? null : pisoA2(margenProduccionParaPrecio(precioSiga, costoVenta, margenLocales, p.iva)),

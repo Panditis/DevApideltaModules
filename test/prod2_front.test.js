@@ -966,6 +966,21 @@ test('descuento: baseVarianteViva y precio vivo de variante con base calculada d
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21), 135, 'sin base viva pasada: usa la del servidor');
 });
 
+test('pesables: factorUnidad y base del pack/bulto por unidad', () => {
+  const { genModelo: M } = cargar();
+  const minKg = { ...GEN, venta: 'kg', kgMP: 0.5, costoVenta: 100 };
+  const packU = { ...GEN_BULTO, variante: { deMinorista: '500', tipo: 'pack' }, venta: 'presentacion', baseDescuento: 'precio-minorista', precioSinDescuento: 77.5, descuentoPct: 10 };
+  assert.strictEqual(M.factorUnidad(packU, minKg), 0.5, 'kg -> presentación: kg del paquete');
+  assert.strictEqual(M.factorUnidad({ ...packU, venta: 'kg' }, { ...minKg, venta: 'presentacion' }), 2, 'presentación -> kg: 1/kgMP');
+  assert.strictEqual(M.factorUnidad({ ...packU, venta: 'kg' }, minKg), 1, 'venden igual');
+  assert.strictEqual(M.factorUnidad({ ...packU, venta: undefined }, { ...minKg, venta: undefined }), 1, 'venta ausente = presentación');
+  assert.strictEqual(M.factorUnidad(packU, { ...minKg, kgMP: 0 }), null, 'kgMP inválido');
+  assert.strictEqual(M.factorUnidad(packU, { ...minKg, kgMP: null }), null, 'kgMP ausente');
+  assert.strictEqual(M.baseVarianteViva(packU, minKg, '30', 25), 77.5, '100 × 1,55 × 0,5');
+  assert.strictEqual(M.baseVarianteViva(packU, { ...minKg, kgMP: 0 }, '30', 25), null, 'sin factor, sin base');
+  assert.strictEqual(M.precioProduccionVivo(packU, '', 25, 21, undefined, M.baseVarianteViva(packU, minKg, '30', 25)), 69.75, '77,5 × 0,9');
+});
+
 test('descuento: chequeo vs SIGA en mayoristas usa descuentoMin y tolerancia 0,005', () => {
   const { genModelo: M } = cargar();
   const pack = { ...GEN_BULTO, costoVenta: 100, conIva: false, precioSinDescuento: 150, descuentoPct: 10, precioSiga: 135, descuentoMin: 10 };

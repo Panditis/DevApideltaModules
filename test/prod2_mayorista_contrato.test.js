@@ -177,3 +177,33 @@ test('contrato: igualar-produccion en mayorista devuelve descuentoPct y el front
     }
   } finally { t.cerrar(); }
 });
+
+test('contrato pesable: minorista por kg, pack por unidad; factorUnidad y precio en vivo back == front (SIGA y precio-minorista)', async () => {
+  const t = await montar();
+  try {
+    const { genModelo: M } = cargarFront();
+    const r = await t.pedir('POST', '/codigos', { plu: '600', dueno: (await t.fila('500')).dueno, kgMP: 0.45, tipo: 'minorista', venta: 'kg', insumos: [{ plu: '301', cantidad: 1, rol: 'envase' }] });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const rv = await t.pedir('POST', '/codigos', { plu: '810', tipo: 'mayorista', variante: { deMinorista: '600', tipo: 'pack' }, insumos: [] });
+    assert.strictEqual(rv.status, 200, JSON.stringify(rv.body));
+    t.precios.set('600', 77.13);
+    assert.strictEqual((await t.put('810', 'descuentoPct', 3.7)).status, 200);
+    const revisar = async base => {
+      const g = await t.general();
+      const min = g.codigos.find(x => x.plu === '600');
+      const c = g.codigos.find(x => x.plu === '810');
+      assert.strictEqual(c.baseDescuento, base);
+      assert.strictEqual(c.factorUnidad, 0.45);
+      assert.strictEqual(M.factorUnidad(c, min), c.factorUnidad);
+      assert.strictEqual(M.precioProduccionVivo(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct, txt(c.descuentoPct)), c.precioProduccion);
+      return { g, min, c };
+    };
+    const s = await revisar('siga-minorista');
+    assert.strictEqual(s.c.baseMinorista, Math.round(77.13 / 1.21 * 100) / 100);
+    assert.strictEqual(s.c.precioSinDescuento, Math.round(77.13 / 1.21 * 0.45 * 100) / 100);
+    const m = await t.put('600', 'margenProduccion', 41.3, { forzar: true });
+    assert.strictEqual((await t.pedir('POST', '/codigos/600/validar-produccion', { actualizado: m.body.actualizado })).status, 200);
+    const { g, min, c } = await revisar('precio-minorista');
+    assert.strictEqual(M.baseVarianteViva(c, min, txt(min.margenProduccion), g.margenLocales), c.precioSinDescuento);
+  } finally { t.cerrar(); }
+});

@@ -99,7 +99,20 @@
     if (variante.baseDescuento !== 'precio-minorista') return variante.precioSinDescuento;
     const m = parsearMargen(txtMargenMin);
     if (!m.ok || m.valor == null || minorista.costoVenta == null) return null;
-    return r2(minorista.costoVenta * (1 + m.valor / 100 + (ml || 0) / 100));
+    const f = factorUnidad(variante, minorista);
+    if (f == null) return null;
+    return r2(minorista.costoVenta * (1 + m.valor / 100 + (ml || 0) / 100) * f);
+  }
+  // Venta ausente = 'presentacion'. Idéntica a la del servidor.
+  const ventaDe = c => (c && c.venta === 'kg' ? 'kg' : 'presentacion');
+  // Factor para pasar la base del minorista a la unidad de la variante (idéntica a la del servidor): kg del paquete si el minorista vende
+  // por kg y la variante no; 1/kg en el caso inverso; 1 si venden igual; null si hacen falta los kg y no son válidos.
+  function factorUnidad(variante, minorista) {
+    const vv = ventaDe(variante), vm = ventaDe(minorista);
+    if (vv === vm) return 1;
+    const k = Number(minorista && minorista.kgMP);
+    if (!(k > 0) || !Number.isFinite(k)) return null;
+    return vm === 'kg' ? k : 1 / k;
   }
   // Advierte (no bloquea) si el precio calculado supera el de SIGA, o el margen supera el máximo que informa el servidor. Sin precio de SIGA no hay aviso.
   // Mayoristas: se valida el precio contra SIGA + 0,005 y el aviso informa el descuento mínimo (descuentoMin del servidor).
@@ -181,6 +194,6 @@
 
   P.genModelo = {
     ESTADOS, esVariante, esMayorista, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
-    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
+    parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, factorUnidad, ventaDe, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();
