@@ -52,25 +52,31 @@ const descuentoMinDe = (precioSiga, precioSinDescuento) => {
   return d == null ? null : Math.max(0, techoA2(d));
 };
 
-// Precio de producción de una fila de evaluar(). Variante: usa el margen de producción del minorista (el suyo se ignora).
-// Mayorista: precio = sin descuento × (1 − d/100); d null → precio null. `cambios` = valores a probar antes de guardar.
-function produccionDe({ c, costoVenta }, { codigos, ivaPct, margenLocales }, cambios = {}) {
+// Precio de producción de una fila de evaluar(). `preciosSiga` = Map plu→precio SIGA (base de las variantes).
+// Minorista: cv × (1 + (mp+ml)/100) × IVA. Mayorista: precio = sin descuento × (1 − d/100); d null → precio null.
+//   Variante: sin descuento = SIGA del minorista (con IVA) ÷ IVA, a 2 decimales → sin IVA; sin precio SIGA → null. No usa mp ni ml.
+//   Exclusivo: sin descuento = cv × (1 + mp/100) × IVA, sin margen de locales.
+// `cambios` = valores a probar antes de guardar.
+function produccionDe({ c, costoVenta }, { ivaPct, margenLocales }, preciosSiga, cambios = {}) {
   const esMayorista = c.tipo === 'mayorista';
-  const margenProduccion = 'margenProduccion' in cambios ? cambios.margenProduccion
-    : (c.variante ? (codigos.get(c.variante.deMinorista) || {}).margenProduccion : c.margenProduccion) ?? null;
-  const descuentoPct = !esMayorista ? null : 'descuentoPct' in cambios ? cambios.descuentoPct : c.descuentoPct ?? null;
   const iva = { ivaPct, conIva: conIvaDe(c) };
-  return {
-    esMayorista, margenProduccion, descuentoPct, iva,
-    precioSinDescuento: precioConLocales(costoVenta, margenProduccion, margenLocales, iva),
-    precio: precioConLocales(costoVenta, margenProduccion, margenLocales, { ...iva, descuentoPct: esMayorista ? descuentoPct : 0 }),
-  };
+  const margenProduccion = c.variante ? null : ('margenProduccion' in cambios ? cambios.margenProduccion : c.margenProduccion) ?? null;
+  if (!esMayorista) {
+    const precio = precioConLocales(costoVenta, margenProduccion, margenLocales, iva);
+    return { esMayorista, margenProduccion, descuentoPct: null, iva, margenLocales, baseDescuento: null, precioSinDescuento: precio, precio };
+  }
+  const descuentoPct = ('descuentoPct' in cambios ? cambios.descuentoPct : c.descuentoPct) ?? null;
+  const sigaMinorista = c.variante ? preciosSiga.get(c.variante.deMinorista) ?? null : null;
+  const precioSinDescuento = c.variante
+    ? (sigaMinorista == null ? null : redondear2(sigaMinorista / (1 + ivaPct / 100))) // a centavos: el front parte del mismo número
+    : precioConLocales(costoVenta, margenProduccion, 0, iva);
+  const precio = precioSinDescuento == null || !descuentoValido(descuentoPct) ? null : precioSinDescuento * (1 - descuentoPct / 100);
+  return { esMayorista, margenProduccion, descuentoPct, iva, margenLocales: 0, baseDescuento: c.variante ? 'siga-minorista' : 'costo', precioSinDescuento, precio };
 }
 
-// Variante cuyo minorista no tiene margen → el mensaje nombra al minorista.
-const sinMargenProduccion = (c, accion) => (c.variante
-  ? new ErrorProd2(`El minorista ${c.variante.deMinorista} no tiene margen de producción`, 400)
-  : new ErrorProd2(`Definí el margen de producción antes de ${accion}`, 400));
+// PLUs de SIGA que necesita produccionDe para un código (la variante, además, el de su minorista).
+const plusDe = c => (c.variante ? [c.plu, c.variante.deMinorista] : [c.plu]);
+const sinPrecioMinorista = c => new ErrorProd2(`El minorista ${c.variante.deMinorista} no tiene precio en SIGA`, 400);
 
 const exigirVersion = body => {
   if (!body || !body.actualizado) throw new ErrorProd2('Falta `actualizado` (la versión que editaste)', 400);
@@ -108,12 +114,15 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
   // Guarda solo campos de E4 sobre el código tal cual está (sin validarCodigo: no cambia nada más). 409 por versión.
   const guardarCampos = (c, actualizado, campos) => store.guardar('codigos', { ...c, ...campos, actualizado });
 
-  // Precio SIGA de un PLU para escribir: caído → 503, sin precio → 400.
-  async function precioSigaExigido(plu) {
-    let precios;
-    try { precios = await preciosSiga([plu]); }
+  // Precios SIGA para escribir: caído → 503.
+  async function preciosSigaExigidos(plus) {
+    try { return await preciosSiga(plus); }
     catch (err) { console.error('[prod2] precio SIGA:', err.message); throw sigaCaido(); }
-    const precio = precios.get(plu);
+  }
+
+  // Precio SIGA de un PLU para escribir: caído → 503, sin precio → 400. `precios` ya leídos, opcional.
+  async function precioSigaExigido(plu, precios) {
+    const precio = (precios || await preciosSigaExigidos([plu])).get(plu);
     if (precio == null) throw new ErrorProd2(`El PLU ${plu} no tiene precio de venta en SIGA`, 400);
     return precio;
   }
@@ -148,8 +157,9 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     if (margenProduccion != null && req.body.forzar !== true) {
       const ev = await evaluar(datos);
       const fila = ev.filas.find(f => f.c.plu === c.plu);
-      const p = produccionDe(fila, ev, { margenProduccion });
-      const precioSiga = (await preciosDe([c.plu])).precios.get(c.plu);
+      const { precios } = await preciosDe([c.plu]);
+      const p = produccionDe(fila, ev, precios, { margenProduccion });
+      const precioSiga = precios.get(c.plu);
       if (precioSiga != null && p.precio != null && p.precio > precioSiga + TOLERANCIA_SIGA) {
         if (p.esMayorista) throw new ErrorProd2(`Con ese margen el precio supera el de SIGA ($ ${precioSiga}). Descuento mínimo: ${descuentoMinDe(precioSiga, p.precioSinDescuento)} %`, 400);
         const max = pisoA2(margenProduccionParaPrecio(precioSiga, fila.costoVenta, ev.margenLocales, p.iva));
@@ -168,8 +178,9 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     if (c.tipo !== 'mayorista') throw new ErrorProd2('El descuento es solo para códigos mayoristas', 400);
     if (descuentoPct != null && req.body.forzar !== true) {
       const ev = await evaluar(datos);
-      const p = produccionDe(ev.filas.find(f => f.c.plu === c.plu), ev, { descuentoPct });
-      const precioSiga = (await preciosDe([c.plu])).precios.get(c.plu);
+      const { precios } = await preciosDe(plusDe(c));
+      const p = produccionDe(ev.filas.find(f => f.c.plu === c.plu), ev, precios, { descuentoPct });
+      const precioSiga = precios.get(c.plu);
       if (precioSiga != null && p.precio != null && p.precio > precioSiga + TOLERANCIA_SIGA) {
         throw new ErrorProd2(`Con ese descuento el precio supera el de SIGA ($ ${precioSiga}). Descuento mínimo: ${descuentoMinDe(precioSiga, p.precioSinDescuento)} %`, 400);
       }
@@ -184,14 +195,20 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     const ev = await evaluar(datos);
     const { ivaPct, margenLocales } = ev;
     const fila = ev.filas.find(f => f.c.plu === c.plu);
-    if (fila.costoVenta == null) throw new ErrorProd2('Falta costo: completá los costos antes de igualar a SIGA', 400);
+    // La variante no usa costo: su base es el precio SIGA del minorista.
+    if (!c.variante && fila.costoVenta == null) throw new ErrorProd2('Falta costo: completá los costos antes de igualar a SIGA', 400);
     if (c.tipo === 'mayorista') {
-      const p = produccionDe(fila, ev);
-      if (p.margenProduccion == null) throw sinMargenProduccion(c, 'igualar a SIGA');
+      if (!c.variante && c.margenProduccion == null) throw new ErrorProd2('Definí el margen de producción antes de igualar a SIGA', 400);
+      const precios = await preciosSigaExigidos(plusDe(c));
+      const p = produccionDe(fila, ev, precios);
+      if (c.variante && p.precioSinDescuento == null) throw sinPrecioMinorista(c);
       if (p.precioSinDescuento == null) throw new ErrorProd2('Con ese margen no hay precio sin descuento para igualar a SIGA', 400);
-      const precio = await precioSigaExigido(c.plu);
+      const precio = await precioSigaExigido(c.plu, precios);
       const descuentoPct = descuentoParaPrecio(precio, p.precioSinDescuento);
-      if (descuentoPct < 0) throw new ErrorProd2(`El precio de SIGA ($ ${precio}) supera el precio sin descuento ($ ${r2(p.precioSinDescuento)}): subí el margen de producción`, 400);
+      if (descuentoPct < 0) {
+        const pista = c.variante ? `revisá el precio del minorista ${c.variante.deMinorista} en SIGA` : 'subí el margen de producción';
+        throw new ErrorProd2(`El precio de SIGA ($ ${precio}) supera el precio sin descuento ($ ${r2(p.precioSinDescuento)}): ${pista}`, 400);
+      }
       if (!descuentoValido(descuentoPct)) throw new ErrorProd2('Con el precio de SIGA el descuento quedaría en 100 % o más', 400);
       return guardarCampos(c, actualizado, { descuentoPct });
     }
@@ -207,14 +224,20 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     const { datos, c } = await codigoDe(req.params.plu);
     const ev = await evaluar(datos);
     const fila = ev.filas.find(f => f.c.plu === c.plu);
-    if (fila.costoVenta == null) throw new ErrorProd2('Falta costo: no se puede validar', 400);
-    const p = produccionDe(fila, ev);
-    if (p.margenProduccion == null) throw sinMargenProduccion(c, 'validar');
+    let precios = new Map();
+    if (c.variante) {
+      const leidos = await preciosDe(plusDe(c));
+      if (!leidos.sigaDisponible) throw sigaCaido();
+      precios = leidos.precios;
+    } else if (fila.costoVenta == null) throw new ErrorProd2('Falta costo: no se puede validar', 400);
+    const p = produccionDe(fila, ev, precios);
+    if (c.variante && p.precioSinDescuento == null) throw sinPrecioMinorista(c);
+    if (!c.variante && p.margenProduccion == null) throw new ErrorProd2('Definí el margen de producción antes de validar', 400);
     if (p.esMayorista && p.descuentoPct == null) throw new ErrorProd2('Definí el descuento antes de validar', 400);
-    // margenProduccion = el efectivo (variante: el del minorista); descuentoPct solo en mayoristas.
+    // Variante: margenProduccion null y margenLocales 0; mayoristas suman la base (precioSinDescuento) y descuentoPct.
     const validadoProduccion = {
-      costo: r2(fila.costoVenta), margenProduccion: p.margenProduccion, margenLocales: ev.margenLocales, precio: r2(p.precio),
-      ...(p.esMayorista ? { descuentoPct: p.descuentoPct } : {}), fecha: new Date().toISOString(),
+      costo: r2(fila.costoVenta), margenProduccion: p.margenProduccion, margenLocales: p.margenLocales, precio: r2(p.precio),
+      ...(p.esMayorista ? { precioSinDescuento: r2(p.precioSinDescuento), descuentoPct: p.descuentoPct } : {}), fecha: new Date().toISOString(),
     };
     return guardarCampos(c, actualizado, { validadoProduccion });
   }));
@@ -250,7 +273,7 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
   router.get(`${BASE}/general`, ruta(async () => {
     const ev = await evaluar(await store.leer());
     const { filas, ivaPct, tolerancia, redondeo, margenLocales, recetas, familias } = ev;
-    const { precios, sigaDisponible } = await preciosDe(filas.map(f => f.c.plu));
+    const { precios, sigaDisponible } = await preciosDe([...new Set(filas.flatMap(f => plusDe(f.c)))]);
     const duenoDe = d => {
       const e = d && (d.tipo === 'receta' ? recetas : familias).get(d.id);
       return d ? { tipo: d.tipo, id: d.id, nombre: e ? e.nombre : null } : null;
@@ -258,7 +281,7 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     const codigos = filas.map(fila => {
       const { c, costo, costoVenta, precio, estado, motivos } = fila;
       const precioSiga = precios.get(c.plu) ?? null;
-      const p = produccionDe(fila, ev);
+      const p = produccionDe(fila, ev, precios);
       return {
         plu: c.plu, nombre: c.nombre, dueno: duenoDe(c.dueno), tipo: c.tipo, variante: c.variante || null,
         costo, venta: c.venta, costoVenta: r2(costoVenta), fuente: c.fuente, margenPct: c.margenPct, precioVenta: r2(precio), conIva: conIvaDe(c),
@@ -266,6 +289,8 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
         margenProduccion: c.margenProduccion ?? null,
         margenProduccionEfectivo: p.margenProduccion,
         descuentoPct: p.descuentoPct,
+        margenLocales: p.margenLocales, // efectivo: 0 en mayoristas
+        baseDescuento: p.baseDescuento, // 'siga-minorista' | 'costo' | null (minorista)
         precioSinDescuento: p.esMayorista ? r2(p.precioSinDescuento) : null,
         precioProduccion: r2(p.precio),
         margenProduccionMax: p.esMayorista ? null : pisoA2(margenProduccionParaPrecio(precioSiga, costoVenta, margenLocales, p.iva)),

@@ -63,6 +63,7 @@ test('contrato: precio en vivo del front == precioProduccion del back (minorista
   const t = await montar();
   try {
     const { genModelo: M } = cargarFront();
+    t.precios.set('500', 31.47); // base de las variantes: SIGA del minorista ÷ IVA
     assert.strictEqual((await t.put('500', 'margenProduccion', 137.3, { forzar: true })).status, 200);
     for (const [plu, d] of [['800', 17.5], ['801', 8.25], ['900', 12.4], ['901', 33.33]]) assert.strictEqual((await t.put(plu, 'descuentoPct', d)).status, 200, plu);
     for (const plu of ['900', '901']) assert.strictEqual((await t.put(plu, 'margenProduccion', 88.8)).status, 200, plu);
@@ -74,13 +75,16 @@ test('contrato: precio en vivo del front == precioProduccion del back (minorista
       assert.strictEqual(typeof c.conIva, 'boolean', `${plu} conIva`);
       assert.notStrictEqual(c.precioProduccion, null, plu);
       // lo que pinta la tab Márgenes al cargar: input de margen con lo guardado y descuento guardado
-      const vivo = M.precioProduccionVivo(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct, txt(c.descuentoPct));
+      const vivo = M.precioProduccionVivo(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct, txt(c.descuentoPct));
       assert.strictEqual(vivo, c.precioProduccion, `${plu}: front ${vivo} vs back ${c.precioProduccion}`);
-      assert.strictEqual(M.precioProduccionVivo(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct), c.precioProduccion, `${plu} con descuento guardado`);
+      assert.strictEqual(M.precioProduccionVivo(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct), c.precioProduccion, `${plu} con descuento guardado`);
     }
     // variantes sin IVA, exclusivos con IVA; el pesable va por kg
     assert.deepStrictEqual(['800', '801', '900', '901'].map(p => g.codigos.find(x => x.plu === p).conIva), [false, false, true, true]);
     assert.strictEqual(g.codigos.find(x => x.plu === '901').venta, 'kg');
+    assert.deepStrictEqual(['500', '800', '801', '900', '901'].map(p => g.codigos.find(x => x.plu === p).baseDescuento), [null, 'siga-minorista', 'siga-minorista', 'costo', 'costo']);
+    assert.deepStrictEqual(['500', '800', '900'].map(p => g.codigos.find(x => x.plu === p).margenLocales), [g.margenLocales, 0, 0]);
+    assert.strictEqual(g.codigos.find(x => x.plu === '800').precioSinDescuento, 26.01); // 31.47 ÷ 1.21
   } finally { t.cerrar(); }
 });
 
@@ -88,6 +92,7 @@ test('contrato: el aviso "supera SIGA" del front coincide con el 400 del back al
   const t = await montar();
   try {
     const { genModelo: M } = cargarFront();
+    t.precios.set('500', 31.47);
     await t.put('500', 'margenProduccion', 137.3, { forzar: true });
     await t.put('900', 'margenProduccion', 88.8);
     t.precios.set('800', 15.37);
@@ -97,11 +102,11 @@ test('contrato: el aviso "supera SIGA" del front coincide con el 400 del back al
       const c = g.codigos.find(x => x.plu === plu);
       assert.ok(c.descuentoMin > 0, `${plu} descuentoMin ${c.descuentoMin}`);
       // el mínimo informado no supera SIGA en ninguno de los dos lados
-      assert.strictEqual(M.chequearSigaProduccion(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct, String(c.descuentoMin)).supera, false);
+      assert.strictEqual(M.chequearSigaProduccion(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct, String(c.descuentoMin)).supera, false);
       let vistoSupera = false;
       for (let k = -60; k <= 5; k++) { // barrido de centésimos alrededor del mínimo (incluye la tolerancia de 0,005)
         const d = Math.round((c.descuentoMin + k / 100) * 100) / 100;
-        const front = M.chequearSigaProduccion(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct, String(d)).supera;
+        const front = M.chequearSigaProduccion(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct, String(d)).supera;
         const r = await t.put(plu, 'descuentoPct', d);
         assert.strictEqual(r.status === 400, front, `${plu} d=${d}: front supera=${front}, back ${r.status} ${r.body.error || ''}`);
         if (front) {
@@ -132,6 +137,7 @@ test('contrato: igualar-produccion en mayorista devuelve descuentoPct y el front
   const t = await montar();
   try {
     const { genModelo: M } = cargarFront();
+    t.precios.set('500', 31.47);
     await t.put('500', 'margenProduccion', 137.3, { forzar: true });
     await t.put('901', 'margenProduccion', 88.8);
     t.precios.set('801', 14.03);
@@ -143,7 +149,7 @@ test('contrato: igualar-produccion en mayorista devuelve descuentoPct y el front
       const g = await t.general();
       const c = g.codigos.find(x => x.plu === plu);
       assert.strictEqual(c.descuentoPct, r.body.descuentoPct);
-      const vivo = M.precioProduccionVivo(c, txt(c.margenProduccion), g.margenLocales, g.ivaPct);
+      const vivo = M.precioProduccionVivo(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct);
       assert.strictEqual(vivo, c.precioSiga, `${plu}: front ${vivo} vs SIGA ${c.precioSiga}`);
       assert.strictEqual(M.estadoVista(c), 'sin-validar');
     }

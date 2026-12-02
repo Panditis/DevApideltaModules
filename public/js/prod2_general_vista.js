@@ -52,7 +52,7 @@
 
   function cuenta(c, visibles) {
     const filtrado = visibles === c.total ? '' : ` · mostrando ${visibles}`;
-    return `${c.total} ${c.total === 1 ? 'código' : 'códigos'} · <b class="text-crit">${c.baja} bajan</b> · <b class="text-warn">${c.sube} suben</b> · ${c.sinValidar} sin validar · ${c.sinMargen} sin margen · ${c.sinDescuento} sin descuento · ${c.sinCosto} sin costo · ${c.validado} validados${filtrado}`;
+    return `${c.total} ${c.total === 1 ? 'código' : 'códigos'} · <b class="text-crit">${c.baja} bajan</b> · <b class="text-warn">${c.sube} suben</b> · ${c.sinValidar} sin validar · ${c.sinMargen} sin margen · ${c.sinBase ? `${c.sinBase} sin precio minorista · ` : ''}${c.sinDescuento} sin descuento · ${c.sinCosto} sin costo · ${c.validado} validados${filtrado}`;
   }
 
   const bannerSiga = () => U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA por ahora.');

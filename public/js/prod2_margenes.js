@@ -38,9 +38,9 @@
 
   function celdaMargen(c) {
     if (M.esVariante(c)) {
-      const mp = M.margenEfectivo(c);
       const base = c.variante.deMinorista;
-      return `<span class="tabular-nums">${esc(mp == null ? '—' : M.pct(mp))}</span><span class="block text-[11px] text-gris">${mp == null ? `El minorista ${esc(base)} no tiene margen` : `del minorista ${esc(base)}`}</span>`;
+      const sb = c.precioSinDescuento;
+      return `<span class="text-gris" aria-label="No aplica">—</span><span class="block text-[11px] text-gris">${sb == null ? `El minorista ${esc(base)} no tiene precio en SIGA` : `Base: SIGA del minorista ${esc(base)} ${esc(M.dinero(sb))} sin IVA`}</span>`;
     }
     return `<label for="p2m-m-${esc(c.plu)}" class="sr-only">Margen de producción del PLU ${esc(c.plu)}, en porcentaje</label>
       <input id="p2m-m-${esc(c.plu)}" data-mp="${esc(c.plu)}" type="text" inputmode="decimal" value="${esc(txtMargen(c))}" placeholder="—" autocomplete="off" ${describe(c)} class="w-20 text-right tabular-nums ${U.INPUT}"${est.ocupado.includes(c.plu) ? ' disabled' : ''}>
@@ -82,11 +82,11 @@
   function acciones(c) {
     const ocup = est.ocupado.includes(c.plu);
     const may = M.esMayorista(c);
-    const sinMp = M.margenEfectivo(c) == null;
-    const off = ocup || c.costoVenta == null || c.precioSiga == null || (may && sinMp);
-    const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : (may && sinMp ? 'Falta el margen de producción (del minorista)' : (may ? 'Calcula el descuento para llegar al precio de SIGA' : 'Calcula el margen de producción para llegar al precio de SIGA')));
-    const offV = ocup || c.costoVenta == null || sinMp || (may && c.descuentoPct == null);
-    const tipV = offV && !ocup ? 'Falta el costo, el margen de producción o el descuento' : 'Fija el margen y el costo actuales como valores validados: el precio se pinta de rojo si baja y de amarillo si sube respecto de este.';
+    const sinB = M.sinBase(c);
+    const off = ocup || c.costoVenta == null || c.precioSiga == null || sinB;
+    const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : (sinB ? (M.esVariante(c) ? 'El minorista no tiene precio en SIGA' : 'Falta el margen de producción') : (may ? 'Calcula el descuento para llegar al precio de SIGA' : 'Calcula el margen de producción para llegar al precio de SIGA')));
+    const offV = ocup || c.costoVenta == null || sinB || (may && c.descuentoPct == null);
+    const tipV = offV && !ocup ? 'Falta el costo, el precio base o margen, o el descuento' : 'Fija el margen y el costo actuales como valores validados: el precio se pinta de rojo si baja y de amarillo si sube respecto de este.';
     return `<button type="button" data-mp-igualar="${esc(c.plu)}" title="${esc(tip)}" class="${BTN_FILA}"${off ? ' disabled' : ''}>Igualar a SIGA</button>
       <button type="button" data-mp-validar="${esc(c.plu)}" title="${esc(tipV)}" class="${BTN_FILA}"${offV ? ' disabled' : ''}>Validar</button>`;
   }
@@ -98,7 +98,7 @@
       <td class="${U.TD} text-right tabular-nums">${esc(montoKg(c, c.costoVenta))}</td>
       <td class="${U.TD} text-right">${celdaMargen(c)}</td>
       <td class="${U.TD} text-right">${celdaDescuento(c)}</td>
-      <td class="${U.TD} text-right tabular-nums">${esc(M.pct(est.margenLocales))}</td>
+      <td class="${U.TD} text-right tabular-nums">${M.esMayorista(c) ? '<span class="text-gris" aria-label="No aplica">—</span>' : esc(M.pct(est.margenLocales))}</td>
       <td id="p2m-pt-${esc(c.plu)}" class="${claseCeldaPrecio(M.estadoPrecioProduccion(M.precioProduccionVivo(c, txtMargen(c), est.margenLocales, est.ivaPct, txtDesc(c)), c))}">${celdaPrecio(c, txtMargen(c), txtDesc(c))}</td>
       <td class="${U.TD} whitespace-nowrap">${acciones(c)}</td></tr>`;
   }
@@ -117,7 +117,7 @@
     if (!raiz) return;
     const banner = !est.sigaDisponible && !est.cargando ? '<div class="mb-3">' + U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA ni se puede igualar a SIGA por ahora.') + '</div>' : '';
     const aviso = est.aviso ? `<div class="mb-3">${U.aviso(est.aviso.tipo, est.aviso.texto)}</div>` : '';
-    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">El precio se calcula sumando el margen de producción y el de locales sobre el costo. Los mayoristas (packs, bultos y mayorista exclusivo) llevan además un descuento sobre ese precio; packs y bultos toman el margen de producción de su minorista. Podés poner un margen que supere el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. Validar fija el margen y el costo. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
+    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">El precio se calcula sumando el margen de producción y el de locales sobre el costo. Los mayoristas no llevan margen de locales: el mayorista exclusivo suma su margen de producción al costo y aplica su descuento; packs y bultos descuentan sobre el precio de SIGA del minorista (sin IVA). Podés poner un margen que supere el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. Validar fija el margen y el costo. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
   }
 
   function pintarFila(plu, refoco = false) {
@@ -223,7 +223,7 @@
     const c = codigo(plu);
     if (!c) return;
     const que = M.esMayorista(c) ? 'el descuento' : 'el margen de producción';
-    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula ${que} una sola vez para que el precio final sea ${montoKg(c, c.precioSiga)} (con el margen de locales de ${M.pct(est.margenLocales)}). Después queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
+    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula ${que} una sola vez para que el precio final sea ${montoKg(c, c.precioSiga)} ${M.esMayorista(c) ? '' : ` (con el margen de locales de ${M.pct(est.margenLocales)})`}. Después queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
     if (ok) accionFila(plu, M.esMayorista(c) ? 'Descuento igualado a SIGA' : 'Margen igualado a SIGA', x => api.general.igualarProduccion(plu, x.actualizado));
   }
 
