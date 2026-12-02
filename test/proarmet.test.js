@@ -39,6 +39,14 @@ test('chequearLineas', () => {
   assert.strictEqual(chequearLineas([{ idProducto: '1', cantidad: 4 }], p), null);
 });
 
+test('chequearLineas: permitirNegativo saltea solo el stock', () => {
+  const p = new Map([['1', { activo: true, stockOrigen: 4 }], ['2', { activo: false, stockOrigen: 10 }]]);
+  const o = { permitirNegativo: true };
+  assert.strictEqual(chequearLineas([{ idProducto: '1', cantidad: 5 }], p, o), null);
+  assert.match(chequearLineas([{ idProducto: '2', cantidad: 1 }], p, o), /inactivo/);
+  assert.match(chequearLineas([{ idProducto: '9', cantidad: 1 }], p, o), /no existe/);
+});
+
 test('historialMovimientos: filtra, ordena, normaliza', () => {
   const log = [
     { id: 'a', origen: 'traslado', idSucursal: 1, depOrigen: 1, depDestino: 4, fechaHora: 't1', estado: 'confirmado', observacion: 'ida', lineas: [{ plu: '10', nombre: null, cantidad: 2 }] },

@@ -72,23 +72,30 @@ module.exports = function crearRutasProarmet(deps) {
 
   router.get('/api/proarmet/usuarios', apiRoute(async () => ({ usuarios: await usuariosActivos() })));
 
+  // p = Productos del query exterior (correlacionado).
+  const stockSub = (suc, dep) => `COALESCE((SELECT SUM(pd.Stock) FROM ProductosDepositos pd WHERE pd.IdProducto = p.IdProducto AND pd.IdSucursal = ${suc} AND pd.IdDeposito = ${dep}), 0)`;
+
   router.get('/api/proarmet/stock', apiRoute(async req => {
     const ctx = await contexto();
     const pedido = req.query.idDeposito;
     const tieneParam = pedido !== undefined && pedido !== '';
     const idDep = tieneParam ? depValido(ctx, pedido) : ctx.defaultControlado;
     if (tieneParam && idDep === null) return { error: `El depósito ${pedido} no está activo en la sucursal ${ctx.c.idSucursal}` };
-    if (idDep === null) return { deposito: null, tipoMovimiento: ctx.c.idTipoMovimiento, productos: [] };
+    if (idDep === null) return { deposito: null, central: null, tipoMovimiento: ctx.c.idTipoMovimiento, productos: [] };
     const d = ctx.depositos.find(x => x.idDeposito === idDep);
-    const productos = await query(`SELECT RTRIM(pd.IdProducto) AS idProducto, RTRIM(p.NombreProducto) AS descripcion, SUM(pd.Stock) AS stock
+    // Central = defaultCentral de la misma sucursal; si no hay o es el mismo depósito, no se informa.
+    const idCentral = ctx.defaultCentral !== null && ctx.defaultCentral !== idDep ? ctx.defaultCentral : null;
+    const filas = await query(`SELECT RTRIM(pd.IdProducto) AS idProducto, RTRIM(p.NombreProducto) AS descripcion, SUM(pd.Stock) AS stock
+        ${idCentral === null ? '' : `, ${stockSub(ctx.c.idSucursal, idCentral)} AS stockCentral`}
       FROM ProductosDepositos pd INNER JOIN Productos p ON p.IdProducto = pd.IdProducto
       WHERE pd.IdSucursal = ${ctx.c.idSucursal} AND pd.IdDeposito = ${idDep}
-      GROUP BY pd.IdProducto, p.NombreProducto HAVING SUM(pd.Stock) <> 0
+      GROUP BY pd.IdProducto, p.IdProducto, p.NombreProducto HAVING SUM(pd.Stock) <> 0
       ORDER BY p.NombreProducto`);
-    return { deposito: { idSucursal: ctx.c.idSucursal, ...d }, tipoMovimiento: ctx.c.idTipoMovimiento, productos };
+    const central = idCentral === null ? null : { idDeposito: idCentral, nombre: ctx.depositos.find(x => x.idDeposito === idCentral).nombre };
+    const productos = filas.map(f => ({ idProducto: f.idProducto, descripcion: f.descripcion, stock: Number(f.stock), stockCentral: idCentral === null ? null : Number(f.stockCentral) }));
+    return { deposito: { idSucursal: ctx.c.idSucursal, ...d }, central, tipoMovimiento: ctx.c.idTipoMovimiento, productos };
   }));
 
-  const stockSub = (suc, dep) => `COALESCE((SELECT SUM(pd.Stock) FROM ProductosDepositos pd WHERE pd.IdProducto = p.IdProducto AND pd.IdSucursal = ${suc} AND pd.IdDeposito = ${dep}), 0)`;
   const sqlProductos = (suc, origen, destino, filtro) => `SELECT RTRIM(p.IdProducto) AS idProducto, RTRIM(p.NombreProducto) AS descripcion, p.Activo AS activo,
       ${stockSub(suc, origen)} AS stockOrigen, ${stockSub(suc, destino)} AS stockDestino
     FROM Productos p WHERE ${filtro} ORDER BY p.NombreProducto`;
@@ -143,7 +150,8 @@ module.exports = function crearRutasProarmet(deps) {
     if (ids.some(id => !/^[A-Za-z0-9_-]+$/.test(id))) return { error: 'idProducto con caracteres inválidos' };
     const filas = await query(sqlProductos(ctx.c.idSucursal, v.depOrigen, v.depDestino, `p.IdProducto IN (${ids.map(id => `'${id}'`).join(',')})`));
     const productos = new Map(filas.map(f => [String(f.idProducto).trim(), { activo: !!f.activo, stockOrigen: Number(f.stockOrigen) }]));
-    const err = chequearLineas(v.lineas, productos);
+    // forzarNegativo solo lo manda el front tras confirmar el aviso; SIGA acepta stock negativo.
+    const err = chequearLineas(v.lineas, productos, { permitirNegativo: req.body.forzarNegativo === true });
     if (err) return { error: err };
 
     const cr = cfgReserva();

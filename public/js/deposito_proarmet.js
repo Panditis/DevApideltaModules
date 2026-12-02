@@ -74,19 +74,25 @@
     const q = norm($('flBuscar').value.trim());
     const lista = stock.productos.filter(p => !q || String(p.idProducto).includes(q) || norm(p.descripcion).includes(q));
     $('conteo').textContent = `${lista.length} de ${stock.productos.length} productos`;
-    $('cuerpo').innerHTML = lista.length ? lista.map(p => `<tr><td class="num">${esc(p.idProducto)}</td><td>${esc(p.descripcion)}</td><td class="num">${fmt(p.stock)}</td></tr>`).join('')
-      : `<tr><td colspan="3"><div class="vacio"><b>${stock.productos.length ? 'Sin coincidencias' : 'No hay stock en este depósito'}</b>${stock.productos.length ? 'Probá con otra búsqueda.' : 'Usá "Ingresar mercadería" para cargar productos.'}</div></td></tr>`;
+    const hayCentral = !!stock.central;
+    const celdaCentral = p => {
+      if (!hayCentral || p.stockCentral == null) return '<td class="num">—</td>';
+      const n = Number(p.stockCentral);
+      return `<td class="num${n < 0 ? ' text-crit font-semibold' : n === 0 ? ' text-gris' : ''}">${fmt(n)}</td>`;
+    };
+    $('cuerpo').innerHTML = lista.length ? lista.map(p => `<tr><td class="num">${esc(p.idProducto)}</td><td>${esc(p.descripcion)}</td><td class="num">${fmt(p.stock)}</td>${celdaCentral(p)}</tr>`).join('')
+      : `<tr><td colspan="4"><div class="vacio"><b>${stock.productos.length ? 'Sin coincidencias' : 'No hay stock en este depósito'}</b>${stock.productos.length ? 'Probá con otra búsqueda.' : 'Usá "Ingresar mercadería" para cargar productos.'}</div></td></tr>`;
   }
   function vacioStock(texto) {
     stock = null;
-    $('cuerpo').innerHTML = texto ? `<tr><td colspan="3"><div class="vacio"><b>${esc(texto)}</b></div></td></tr>` : '';
+    $('cuerpo').innerHTML = texto ? `<tr><td colspan="4"><div class="vacio"><b>${esc(texto)}</b></div></td></tr>` : '';
     $('conteo').textContent = '';
   }
   async function cargarStock() {
     const id = idControlado();
     if (!id) return vacioStock('Elegí un depósito');
     const mio = ++pedStock;
-    $('cuerpo').innerHTML = sk(3);
+    $('cuerpo').innerHTML = sk(4);
     try {
       const r = await api(`/api/proarmet/stock?idDeposito=${id}`);
       if (mio !== pedStock) return;

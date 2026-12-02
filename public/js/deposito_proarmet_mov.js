@@ -25,7 +25,7 @@
     const q = id => root.querySelector('#' + k + '-' + id);
     const lista = new Map();    // idProducto -> cantidad (string); "Productos a mover", se conserva al cambiar origen/destino
     let ultimo = null;          // último producto agregado: a él vuelve el foco al cerrar el listado
-    let catalogo = null, pedido = 0, enviando = false, iniciado = false, usuariosOk = false;
+    let avisoBody = null, catalogo = null, pedido = 0, enviando = false, iniciado = false, usuariosOk = false;
 
     root.innerHTML = `<form novalidate>
       <div class="flex flex-wrap items-end gap-3 mb-3">
@@ -45,8 +45,11 @@
         <th scope="col" class="num" style="width:120px">Stock origen</th><th scope="col" class="num" style="width:120px">Stock destino</th>
         <th scope="col" style="width:200px">Ubicación</th><th scope="col" class="num" style="width:130px">Cantidad</th><th scope="col" style="width:90px"><span class="sr-only">Quitar</span></th></tr></thead>
         <tbody id="${k}-cuerpo"></tbody></table></div>
-      <div class="mt-3"><label class="lbl" for="${k}-usuario">Usuario responsable</label>
-        <select id="${k}-usuario" class="ctl" required><option value="">Cargando usuarios…</option></select></div>
+      <div class="mt-3 flex flex-wrap items-end gap-3">
+        <div><label class="lbl" for="${k}-ufil">Buscar usuario</label>
+          <input id="${k}-ufil" type="text" class="ctl" autocomplete="off" placeholder="Nombre o id"></div>
+        <div><label class="lbl" for="${k}-usuario">Usuario responsable</label>
+          <select id="${k}-usuario" class="ctl" required><option value="">Cargando usuarios…</option></select></div></div>
       <div class="mt-3"><label class="lbl" for="${k}-desc">Descripción del movimiento (obligatoria)</label>
         <input id="${k}-desc" type="text" class="ctl w-full" maxlength="120" autocomplete="off" required></div>
       <div id="${k}-error" class="error hidden mt-3" role="alert"></div>
@@ -64,6 +67,17 @@
         <th scope="col" class="num" style="width:110px">Stock origen</th><th scope="col" class="num" style="width:110px">Stock destino</th>
         <th scope="col" style="width:160px">Ubicación</th><th scope="col" style="width:180px"><span class="sr-only">Agregar</span></th></tr></thead>
         <tbody id="${k}-mcuerpo"></tbody></table></div>
+    </dialog>
+    <dialog id="${k}-neg" class="modal-prod" aria-labelledby="${k}-negtit">
+      <div class="mp-cab"><h3 id="${k}-negtit">Stock negativo</h3></div>
+      <div class="mp-cuerpo"><table class="tabla"><thead><tr>
+        <th scope="col" class="num" style="width:90px">Código</th><th scope="col">Producto</th>
+        <th scope="col" class="num" style="width:110px">Stock origen</th><th scope="col" class="num" style="width:110px">Cantidad</th>
+        <th scope="col" class="num" style="width:110px">Queda</th></tr></thead>
+        <tbody id="${k}-negcuerpo"></tbody></table></div>
+      <div class="m-3 flex justify-end gap-3">
+        <button type="button" class="btn" id="${k}-neg-cancel" autofocus>Cancelar</button>
+        <button type="button" class="btn btn-primario" id="${k}-neg-ok">Mover igual</button></div>
     </dialog>`;
 
     let avisoUsuarios = ''; // aviso persistente si no hay usuarios: error('') no lo borra
@@ -79,12 +93,12 @@
     function renderLista(foco) {
       q('cuerpo').innerHTML = lista.size ? [...lista].map(([id, c]) => {
         const p = hallar(id) || {};
-        const tope = Math.max(0, Number(p.stockOrigen) || 0);
+        const excede = Number(c) > Number(p.stockOrigen);
         return `<tr data-id="${esc(id)}"><td class="num">${esc(id)}</td><td>${esc(p.descripcion || '')}</td>
           <td class="num">${p.stockOrigen == null ? '—' : fmt(p.stockOrigen)}</td><td class="num">${p.stockDestino == null ? '—' : fmt(p.stockDestino)}</td>
           <td>${P.ubicaciones.html(id)}</td>
-          <td class="num"><input type="number" class="ctl qty" data-qty min="0" max="${esc(tope)}" step="any" inputmode="decimal"
-            aria-label="Cantidad a ${preset.verbo} de ${esc(p.descripcion || id)}" value="${esc(c)}"${Number(c) > tope ? ' aria-invalid="true"' : ''}></td>
+          <td class="num"><input type="number" class="ctl qty" data-qty min="0" step="any" inputmode="decimal"
+            aria-label="Cantidad a ${preset.verbo} de ${esc(p.descripcion || id)}" value="${esc(c)}"${excede ? ' style="border-color:#a4262c;color:#a4262c" title="Supera el stock en origen: el depósito quedará en negativo"' : ''}></td>
           <td class="num"><button type="button" class="btn btn-rem" data-quitar aria-label="Quitar ${esc(p.descripcion || id)} del listado">Quitar</button></td></tr>`;
       }).join('')
         : '<tr><td colspan="7"><div class="vacio">Todavía no agregaste productos. Abrí la lista de productos y agregalos.</div></td></tr>';
@@ -101,8 +115,7 @@
       q('mtotal').textContent = !todos.length ? 'Sin coincidencias. Probá con otro filtro.'
         : `${todos.length} producto${todos.length === 1 ? '' : 's'}${todos.length > vis.length ? `, mostrando ${vis.length}: afiná el filtro` : ''}.`;
       q('mcuerpo').innerHTML = vis.map(p => {
-        const ya = lista.has(p.idProducto), sin = !(Number(p.stockOrigen) > 0);
-        const razon = ya ? 'Agregado' : sin ? 'Sin stock en origen' : '';
+        const razon = lista.has(p.idProducto) ? 'Agregado' : '';
         return `<tr><td class="num">${esc(p.idProducto)}</td><td>${esc(p.descripcion)}</td>
           <td class="num">${fmt(p.stockOrigen)}</td><td class="num">${fmt(p.stockDestino)}</td><td>${P.ubicaciones.html(p.idProducto)}</td>
           <td class="num"><button type="button" class="btn btn-rem" data-id="${esc(p.idProducto)}"${razon ? ' disabled' : ''}
@@ -118,7 +131,7 @@
       if (q('modal').open) q('modal').close();
     }
     function agregar(p) {
-      if (!p || lista.has(p.idProducto) || !(Number(p.stockOrigen) > 0)) return;
+      if (!p || lista.has(p.idProducto)) return;
       lista.set(p.idProducto, ''); ultimo = p.idProducto;
       q('estado').textContent = `Agregado: ${p.descripcion}. ${lista.size} en el listado.`;
       error('');
@@ -137,7 +150,7 @@
       if (!q('desc').value.trim()) f.push('descripción');
       if (!lista.size) f.push('al menos un producto');
       else if (catalogo) {
-        const malas = [...lista].filter(([id, c]) => { const p = hallar(id); return !p || !(Number(c) > 0) || Number(c) > Number(p.stockOrigen); }).length;
+        const malas = [...lista].filter(([id, c]) => { const p = hallar(id); return !p || !(Number(c) > 0); }).length;
         if (malas) f.push(`cantidad válida en ${malas} producto${malas === 1 ? '' : 's'}`);
       }
       return f;
@@ -149,9 +162,20 @@
       q('faltan').textContent = f.length ? 'Falta: ' + f.join(', ') : '';
     }
 
+    let todosUsuarios = [];
+    // Pinta las opciones filtradas por nombre/id; conserva la selección si sigue visible, y con una sola coincidencia la elige.
+    function pintarUsuarios() {
+      const t = norm(q('ufil').value.trim()), sel = q('usuario').value;
+      const vis = t ? todosUsuarios.filter(u => norm(u.nombre).includes(t) || norm(u.id).includes(t)) : todosUsuarios;
+      q('usuario').innerHTML = `<option value="">${vis.length ? 'Elegí un usuario…' : 'Sin coincidencias'}</option>`
+        + vis.map(u => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('');
+      q('usuario').value = vis.length === 1 && t ? String(vis[0].id) : vis.some(u => String(u.id) === sel) ? sel : '';
+      habilitar();
+    }
+    q('ufil').addEventListener('input', pintarUsuarios);
+
     cargarUsuarios().then(us => {
-      q('usuario').innerHTML = '<option value="">Elegí un usuario…</option>'
-        + us.map(u => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('');
+      todosUsuarios = us; pintarUsuarios();
       const g = leerUsuario();
       if (g && us.some(u => String(u.id) === g)) q('usuario').value = g;
       usuariosOk = us.length > 0;
@@ -184,21 +208,19 @@
       }
     }
 
-    // Con el stock nuevo: quita lo que ya no se puede mover y avisa de cantidades que superan el tope.
+    // Con el stock nuevo: quita lo que ya no se puede mover.
     function reevaluar() {
-      const quitados = [], excede = [];
-      for (const [id, c] of [...lista]) {
+      const quitados = [];
+      for (const id of [...lista.keys()]) {
         const p = hallar(id);
         if (!p || (preset.soloConStock && !(Number(p.stockOrigen) > 0))) { lista.delete(id); quitados.push(id); renderLista(); continue; }
-        if (Number(c) > Number(p.stockOrigen)) excede.push(id);
       }
       const m = [];
       if (quitados.length) m.push(`Se quitaron del listado productos que no están en el nuevo origen (${quitados.join(', ')}).`);
-      if (excede.length) m.push(`Revisá la cantidad: supera el stock en origen en ${excede.join(', ')}.`);
       if (m.length) error(m.join(' '));
     }
 
-    // Valida cantidades (tope = stock en origen) y descripción; devuelve el body o null tras mostrar el error.
+    // Valida cantidades (> 0) y descripción; devuelve el body o null tras mostrar el error.
     function armar() {
       const { origen, destino } = par();
       if (!origen || !destino || origen === destino) { error('Elegí un origen y un destino distintos.'); return null; }
@@ -208,7 +230,6 @@
         const p = hallar(id);
         if (!p) continue;
         if (!(cantidad > 0)) { error(`Indicá una cantidad mayor a 0 para el producto ${id} o quitalo del listado.`); return null; }
-        if (cantidad > Number(p.stockOrigen)) { error(`La cantidad del producto ${id} supera el stock en origen (${fmt(p.stockOrigen)}).`); return null; }
         lineas.push({ idProducto: id, cantidad });
       }
       if (!lineas.length) { error('Agregá al menos un producto al listado con cantidad mayor a 0.'); return null; }
@@ -287,7 +308,9 @@
       if (!tr || !e.target.matches('[data-qty]')) return;
       const id = tr.dataset.id, p = hallar(id); // idProducto es texto (PLU de SIGA): no convertir a número
       lista.set(id, e.target.value);
-      if (p && Number(e.target.value) > Number(p.stockOrigen)) e.target.setAttribute('aria-invalid', 'true'); else e.target.removeAttribute('aria-invalid');
+      const excede = p && Number(e.target.value) > Number(p.stockOrigen);
+      e.target.style.borderColor = excede ? '#a4262c' : ''; e.target.style.color = excede ? '#a4262c' : '';
+      e.target.title = excede ? 'Supera el stock en origen: el depósito quedará en negativo' : '';
       habilitar();
     });
     q('desc').addEventListener('input', habilitar);
@@ -303,8 +326,18 @@
       e.preventDefault();
       if (!catalogo || !usuariosOk) return;
       const body = armar();
-      if (body) confirmar(body);
+      if (!body) return;
+      const neg = body.lineas.map(l => ({ l, p: hallar(l.idProducto) })).filter(({ l, p }) => p && l.cantidad > Number(p.stockOrigen));
+      if (!neg.length) { confirmar(body); return; }
+      q('negtit').textContent = `El depósito ${P.nombreDep(body.depOrigen) || body.depOrigen} queda con stock negativo`;
+      q('negcuerpo').innerHTML = neg.map(({ l, p }) => `<tr><td class="num">${esc(l.idProducto)}</td><td>${esc(p.descripcion)}</td>
+        <td class="num">${fmt(p.stockOrigen)}</td><td class="num">${fmt(l.cantidad)}</td>
+        <td class="num text-crit font-semibold">${fmt(Number(p.stockOrigen) - l.cantidad)}</td></tr>`).join('');
+      avisoBody = { ...body, forzarNegativo: true };
+      q('neg').showModal();
     });
+    q('neg-cancel').addEventListener('click', () => { avisoBody = null; q('neg').close(); });
+    q('neg-ok').addEventListener('click', () => { const b = avisoBody; avisoBody = null; q('neg').close(); if (b) confirmar(b); });
     return { mostrar, invalidar };
   }
 
