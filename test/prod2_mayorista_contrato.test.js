@@ -86,11 +86,11 @@ test('contrato: precio en vivo del front == precioProduccion del back (minorista
     assert.deepStrictEqual(['800', '801', '900', '901'].map(p => g.codigos.find(x => x.plu === p).conIva), [false, false, true, true]);
     assert.strictEqual(g.codigos.find(x => x.plu === '901').venta, 'kg');
     assert.deepStrictEqual(['500', '800', '801', '900', '901'].map(p => g.codigos.find(x => x.plu === p).baseDescuento), [null, 'siga-minorista', 'siga-minorista', null, null]);
-    // exclusivo: precio = cv × (1 + mp/100) × IVA, sin descuento ni locales
+    // exclusivo: precio = cv × (1 + mp/100), sin IVA, descuento ni locales (conIva true es solo de Vista general)
     for (const plu of ['900', '901']) {
       const c = g.codigos.find(x => x.plu === plu);
       assert.deepStrictEqual([c.descuentoPct, c.precioSinDescuento, c.descuentoMin], [null, null, null], plu);
-      assert.strictEqual(c.precioProduccion, Math.round(c.costoVenta * (1 + 88.8 / 100) * (1 + g.ivaPct / 100) * 100) / 100, plu);
+      assert.strictEqual(c.precioProduccion, Math.round(c.costoVenta * (1 + 88.8 / 100) * 100) / 100, plu);
     }
     assert.deepStrictEqual(['500', '800', '900'].map(p => g.codigos.find(x => x.plu === p).margenLocales), [g.margenLocales, 0, 0]);
     assert.strictEqual(g.codigos.find(x => x.plu === '800').precioSinDescuento, 31.47); // SIGA del minorista, sin dividir por IVA
@@ -202,6 +202,9 @@ test('contrato: igualar-produccion da descuento en la variante y margen en el ex
         assert.strictEqual(typeof r.body.margenProduccion, 'number');
         assert.strictEqual(r.body.descuentoPct ?? null, null);
         assert.deepStrictEqual([c.margenProduccion, c.descuentoPct], [r.body.margenProduccion, null]);
+        assert.ok(Math.abs(r.body.margenProduccion - (33.71 / c.costoVenta - 1) * 100) < 1e-6, `igualar sin IVA: ${r.body.margenProduccion}`);
+        assert.strictEqual(c.margenProduccionMax, Math.floor((33.71 / c.costoVenta - 1) * 100 * 100) / 100);
+        assert.strictEqual(c.precioProduccion, c.precioSiga);
       }
       const vivo = M.precioProduccionVivo(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct);
       assert.strictEqual(vivo, c.precioSiga, `${plu}: front ${vivo} vs SIGA ${c.precioSiga}`);

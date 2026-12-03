@@ -937,7 +937,7 @@ test('descuento: parsearDescuento acepta 0 ≤ d < 100 o vacío', () => {
   for (const malo of ['-1', '100', 'abc', '150']) assert.strictEqual(M.parsearDescuento(malo).ok, false, malo);
 });
 
-test('descuento: precio en vivo de variante (base SIGA del minorista con IVA) y de mayorista exclusivo (con IVA, sin margen de locales ni descuento)', () => {
+test('descuento: precio en vivo de variante (base SIGA del minorista con IVA) y de mayorista exclusivo (sin IVA, margen de locales ni descuento)', () => {
   const { genModelo: M } = cargar();
   const pack = { ...GEN_BULTO, variante: { deMinorista: '500', tipo: 'pack' }, costoVenta: 100, conIva: true, margenProduccion: 99, margenProduccionEfectivo: null, precioSinDescuento: 150, baseDescuento: 'siga-minorista', descuentoPct: 10 };
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21), 135, '150 × 0,9, sin margenes ni IVA extra (la base ya trae IVA)');
@@ -946,10 +946,11 @@ test('descuento: precio en vivo de variante (base SIGA del minorista con IVA) y 
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, '100'), null, 'descuento inválido');
   assert.strictEqual(M.precioProduccionVivo({ ...pack, precioSinDescuento: null }, '', 25, 21), null, 'minorista sin precio SIGA');
   const ex = { ...GEN, tipo: 'mayorista', costoVenta: 100, conIva: true, margenProduccion: 25, descuentoPct: 10 };
-  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21), 151.25, '100 × 1,25 × 1,21, sin margen de locales ni descuento');
-  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21, '50'), 151.25, 'ignora el descuento tipeado');
+  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21), 125, '100 × 1,25, sin IVA (conIva:true no cuenta), margen de locales ni descuento');
+  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21, '50'), 125, 'ignora el descuento tipeado');
   assert.strictEqual(M.precioProduccionVivo(ex, '', 25, 21), null, 'exclusivo sin margen');
-  assert.strictEqual(M.precioProduccionVivo({ ...ex, descuentoPct: null }, '25', 25, 21), 151.25, 'sin descuento definido no importa');
+  assert.strictEqual(M.precioProduccionVivo({ ...ex, conIva: false }, '25', 25, 21), 125, 'mismo precio con conIva:false');
+  assert.strictEqual(M.precioProduccionVivo({ ...ex, descuentoPct: null }, '25', 25, 21), 125, 'sin descuento definido no importa');
   assert.strictEqual(M.precioProduccionVivo({ ...GEN, costoVenta: 100, descuentoPct: 50 }, '30', 25, 21), 155, 'el minorista ignora el descuento');
 });
 

@@ -83,11 +83,13 @@ function baseVariante(c, { filas, codigos, ivaPct, margenLocales }, preciosSiga)
 
 // Locales del código: el mayorista exclusivo no los lleva (las variantes tampoco, pero no usan margen propio).
 const localesDe = (c, margenLocales) => (c.tipo === 'mayorista' ? 0 : margenLocales);
+// IVA de Producción (tab Márgenes): el mayorista exclusivo va sin IVA (costo × (1 + margen)). Vista general sigue con conIvaDe.
+const ivaProduccionDe = (c, ivaPct) => ({ ivaPct, conIva: c.tipo === 'mayorista' && !c.variante ? false : conIvaDe(c) });
 
 function produccionDe({ c, costoVenta }, ev, preciosSiga, cambios = {}) {
   const { ivaPct, margenLocales } = ev;
   const conDescuento = !!c.variante; // solo pack/bulto llevan descuento
-  const iva = { ivaPct, conIva: conIvaDe(c) };
+  const iva = ivaProduccionDe(c, ivaPct);
   if (!conDescuento) {
     // Minorista y mayorista exclusivo: margen directo; el exclusivo sin locales ni descuento (se ignora el guardado).
     const margenProduccion = ('margenProduccion' in cambios ? cambios.margenProduccion : c.margenProduccion) ?? null;
@@ -239,7 +241,7 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
     }
     if (fila.costoVenta == null) throw new ErrorProd2('Falta costo: completá los costos antes de igualar a SIGA', 400);
     const precio = await precioSigaExigido(c.plu);
-    const margenProduccion = margenProduccionParaPrecio(precio, fila.costoVenta, localesDe(c, margenLocales), { ivaPct, conIva: conIvaDe(c) });
+    const margenProduccion = margenProduccionParaPrecio(precio, fila.costoVenta, localesDe(c, margenLocales), ivaProduccionDe(c, ivaPct));
     if (margenProduccion == null) throw new ErrorProd2('Con el precio de SIGA el margen de producción quedaría en -100 % o menos', 400);
     return guardarCampos(c, actualizado, { margenProduccion });
   }));

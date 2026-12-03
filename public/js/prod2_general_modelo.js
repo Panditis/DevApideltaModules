@@ -73,7 +73,7 @@
   // ── margen de producción (tab Márgenes): márgenes SUMADOS, sin redondeo (el servidor da el valor final) ──────────────────────
   // Minorista: costoVenta × (1 + mp/100 + ml/100) × (1 + IVA/100 si lleva IVA). null si falta costo o el margen tipeado no es válido/vacío.
   // Variante pack/bulto: c.precioSinDescuento (precio final del minorista con IVA, lo calcula el servidor; no se aplica IVA extra) × (1 − d/100); sin margenes ni costo.
-  // Mayorista exclusivo: costoVenta × (1 + mp/100) × (1 + IVA/100); SIN margen de locales ni descuento.
+  // Mayorista exclusivo: costoVenta × (1 + mp/100), SIN IVA (aunque c.conIva venga true), margen de locales ni descuento.
   // txtDesc undefined = el descuento guardado en el código.
   // baseVar (opcional, solo variantes): base de descuento viva (ver baseVarianteViva); undefined = c.precioSinDescuento, null = sin base.
   function precioProduccionVivo(c, txt, margenLocales, ivaPct, txtDesc, baseVar) {
@@ -88,7 +88,7 @@
     const m = parsearMargen(txt);
     if (!m.ok || m.valor == null) return null;
     const ml = esExclusivo(c) ? 0 : (margenLocales || 0);
-    const iva = c.conIva ? 1 + (ivaPct || 0) / 100 : 1;
+    const iva = c.conIva && !esExclusivo(c) ? 1 + (ivaPct || 0) / 100 : 1;
     return r2(c.costoVenta * (1 + m.valor / 100 + ml / 100) * iva);
   }
   // Base de descuento viva de una variante. Con base 'precio-minorista' (minorista validado) sigue el margen tipeado del minorista:
