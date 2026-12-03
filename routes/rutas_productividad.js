@@ -285,19 +285,24 @@ async function preciosOVacio() {
   }
 }
 
-// Precio por kilo de cada granel: el más bajo entre los productos con precio cuya fórmula activa
-// lo consume. Estima el precio de los lotes sin precio en SIGA (los "X PEDIDOS"). Precio de lista
-// bruto: el descuento lo aplica precioDe igual que a todo.
+// Precio por kilo de cada granel: el más bajo entre los pesables fraccionados con precio cuya
+// fórmula activa lo consume. Estima el precio de los lotes sin precio en SIGA (los "X PEDIDOS").
+// Sólo rubro 'Pesables Fraccionado': los mayoristas por paquete tienen un precio por kilo mucho
+// más bajo y arrastraban el mínimo. En ese rubro SIGA ya guarda el precio por kilo (ver
+// lib/carteles_pesables.js), así que no se divide por la cantidad de la fórmula.
+// Precio de lista bruto: el descuento lo aplica precioDe igual que a todo.
 let cachePrecioKg = { sello: 0, mapa: new Map() };
 async function precioKgPorGranel() {
   if (Date.now() - cachePrecioKg.sello < PRECIOS_TTL_MS) return cachePrecioKg.mapa;
   const rows = await query(`
     SELECT pc.IdProductoComponente AS Granel,
-           MIN(CAST(psp.PrecioVenta AS FLOAT) / pc.Cantidad) AS PrecioKg
+           MIN(CAST(psp.PrecioVenta AS FLOAT)) AS PrecioKg
     FROM dbo.ProductosComponentes pc
+    JOIN dbo.Productos pp ON pp.IdProducto = pc.IdProducto
+    JOIN dbo.Rubros r ON r.IdRubro = pp.IdRubro AND r.NombreRubro = 'Pesables Fraccionado'
     JOIN ProductosSucursalesPrecios psp ON psp.IdProducto = pc.IdProducto
      AND psp.IdSucursal = 1 AND psp.IdListaPrecios = ${LISTA_PRECIOS_VENTA}
-    WHERE psp.PrecioVenta > 0 AND pc.Cantidad > 0 AND ${FORMULA_ACTIVA_SQL}
+    WHERE psp.PrecioVenta > 0 AND ${FORMULA_ACTIVA_SQL}
     GROUP BY pc.IdProductoComponente
   `);
   const mapa = new Map();
