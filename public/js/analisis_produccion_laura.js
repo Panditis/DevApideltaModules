@@ -85,16 +85,21 @@ function lauVar(actual, previo){
   return `<span class="${cls}">${signo}${pct.toFixed(1).replace('.', ',')}%</span>`;
 }
 
-// Celdas de un nodo para los 3 meses visibles: importe, unidades, var importe, var unidades.
-// El índice 0 de d.meses es solo el mes previo al primero visible.
+// Celdas de importe de un nodo para los meses visibles. El índice 0 de d.meses es solo el
+// mes previo al primero visible: sirve para la variación del primero.
 function lauCeldas(meses = [], desde){
   let html = '';
   for (let i = desde; i < meses.length && i < desde + LAU_MESES_VISIBLES; i++){
-    const imp = lauSuma(meses, i, 'facturacion');
-    const uni = lauSuma(meses, i, 'unidades');
-    html += `<td class="num">${fmtMoney(imp)}</td><td class="num">${fmtCant(uni)}</td>`
-      + `<td class="num">${lauVar(imp, lauSuma(meses, i - 1, 'facturacion'))}</td>`
-      + `<td class="num">${lauVar(uni, lauSuma(meses, i - 1, 'unidades'))}</td>`;
+    html += `<td class="num">${fmtMoney(lauSuma(meses, i, 'facturacion'))}</td>`;
+  }
+  return html;
+}
+
+// Variación % del importe de cada mes visible contra el mes anterior.
+function lauCeldasVar(meses = [], desde){
+  let html = '';
+  for (let i = desde; i < meses.length && i < desde + LAU_MESES_VISIBLES; i++){
+    html += `<td class="num">${lauVar(lauSuma(meses, i, 'facturacion'), lauSuma(meses, i - 1, 'facturacion'))}</td>`;
   }
   return html;
 }
@@ -104,7 +109,7 @@ function lauFilaProducto(p, desde){
 }
 
 function lauFilaCategoria(g, c, desde){
-  const clave = `${g.nombre}\u0001${c.nombre}`;
+  const clave = `${g.nombre}0001${c.nombre}`;
   const abierta = lauCatAbierta.has(clave);
   const tiene = (c.productos || []).length > 0;
   const nombre = tiene
@@ -115,11 +120,15 @@ function lauFilaCategoria(g, c, desde){
   return fila + (abierta ? (c.productos || []).map(p => lauFilaProducto(p, desde)).join('') : '');
 }
 
-function lauFilaGrupo(g, desde){
+// Encabezado del grupo (sin importes), sus categorías y una fila de cierre con el total de
+// todas las categorías del grupo.
+function lauFilaGrupo(g, desde, cols){
   const cerrado = lauGrupoCerrado.has(g.nombre);
-  const fila = `<tr class="lau-g"><td><button type="button" class="lau-tog" data-grupo="${escHtml(g.nombre)}" aria-expanded="${!cerrado}">`
-    + `<span class="caret">${cerrado ? '▶' : '▼'}</span>${escHtml(g.nombre)}</button></td>${lauCeldas(g.meses, desde)}</tr>`;
-  return fila + (cerrado ? '' : (g.categorias || []).map(c => lauFilaCategoria(g, c, desde)).join(''));
+  const cab = `<tr class="lau-g"><td colspan="${cols + 1}"><button type="button" class="lau-tog" data-grupo="${escHtml(g.nombre)}" aria-expanded="${!cerrado}">`
+    + `<span class="caret">${cerrado ? '▶' : '▼'}</span>${escHtml(g.nombre)}</button></td></tr>`;
+  const cats = cerrado ? '' : (g.categorias || []).map(c => lauFilaCategoria(g, c, desde)).join('');
+  const tot = `<tr class="lau-gt"><td>Total ${escHtml(g.nombre)}</td>${lauCeldas(g.meses, desde)}</tr>`;
+  return cab + cats + tot;
 }
 
 function lauPintar(d){
@@ -134,13 +143,17 @@ function lauPintar(d){
   // Con 4 meses se muestran los últimos 3; si llegaran menos, todos los disponibles.
   const desde = Math.max(0, meses.length - LAU_MESES_VISIBLES);
   const visibles = meses.slice(desde);
-  const head1 = '<tr><th rowspan="2">Grupo / Categoría / Producto</th>'
-    + visibles.map(m => `<th class="mes" colspan="4">${lauEtiquetaMes(m)}</th>`).join('') + '</tr>';
-  const head2 = '<tr>' + visibles.map(() =>
-    '<th class="num">Importe</th><th class="num">Unid.</th><th class="num">Var $</th><th class="num">Var u.</th>').join('') + '</tr>';
-  const total = `<tr class="lau-t"><td>Total general</td>${lauCeldas((d.totales || {}).meses, desde)}</tr>`;
-  cont.innerHTML = `<div class="lau-wrap"><table class="lau-tabla"><thead>${head1}${head2}</thead><tbody>`
-    + grupos.map(g => lauFilaGrupo(g, desde)).join('') + total + '</tbody></table></div>';
+  const cols = visibles.length;
+  const head = '<tr><th>Grupo / Categoría / Producto</th>'
+    + visibles.map(m => `<th class="num">${lauEtiquetaMes(m)}</th>`).join('') + '</tr>';
+  const totales = (d.totales || {}).meses;
+  const total = `<tr class="lau-t"><td>Total general</td>${lauCeldas(totales, desde)}</tr>`;
+  // Variación mes a mes al pie: una fila por grupo y otra del total general.
+  const varHead = `<tr class="lau-vh"><td colspan="${cols + 1}">Variación % vs mes anterior</td></tr>`;
+  const varFilas = grupos.map(g => `<tr class="lau-v"><td>${escHtml(g.nombre)}</td>${lauCeldasVar(g.meses, desde)}</tr>`).join('')
+    + `<tr class="lau-v lau-vt"><td>Total general</td>${lauCeldasVar(totales, desde)}</tr>`;
+  cont.innerHTML = `<div class="lau-wrap"><table class="lau-tabla"><thead>${head}</thead><tbody>`
+    + grupos.map(g => lauFilaGrupo(g, desde, cols)).join('') + total + varHead + varFilas + '</tbody></table></div>';
 }
 
 function lauClickTabla(e){
