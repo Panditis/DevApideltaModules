@@ -3,6 +3,7 @@ const express = require('express');
 const path = require('path');
 const analisisVentas = require('../lib/analisis_ventas');
 const familiasManuales = require('../lib/familias_manuales');
+const produccionLaura = require('../lib/produccion_laura');
 
 // ── Rutas del módulo Análisis de Ventas ───────────────────────────────────────
 // Una sola página con pestañas (Sucursales / Casa Central) más las familias
@@ -27,7 +28,7 @@ const familiasManuales = require('../lib/familias_manuales');
 module.exports = function crearRutasAnalisis(deps) {
   const {
     apiRoute, query, leerJSON, guardarJSON, safeDate, auth,
-    FAMILIAS_MANUALES_PATH, generarTop20Prioritarios, FORMULA_ACTIVA_SQL,
+    FAMILIAS_MANUALES_PATH, PRODUCCION_LAURA_PATH, generarTop20Prioritarios, FORMULA_ACTIVA_SQL,
   } = deps;
   const router = express.Router();
 
@@ -40,6 +41,7 @@ router.get(['/analisis-ventas', '/analisis-central'], (_req, res) => res.sendFil
 router.get('/analisis.css', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'analisis.css')));
 router.get('/js/analisis_graficos.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'js', 'analisis_graficos.js')));
 router.get('/js/analisis_familias_manuales.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'js', 'analisis_familias_manuales.js')));
+router.get('/js/analisis_produccion_laura.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'js', 'analisis_produccion_laura.js')));
 router.get('/js/analisis_quiebres.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'js', 'analisis_quiebres.js')));
 router.get('/js/analisis_front.js', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'js', 'analisis_front.js')));
 
@@ -512,6 +514,34 @@ router.get('/api/familias-manuales/ventas', puedeVerAnalisis, apiRoute(async req
       productos: familiasManuales.idsDeFamilias(familias).length,
     },
   };
+}));
+
+// ── Producción Laura: resumen mensual de Grupo → Categoría → Códigos ─────────
+// Igual que las familias manuales: la definición vive en un JSON y se guarda entera.
+router.get('/api/produccion-laura/grupos', puedeVerAnalisis, (_req, res) => {
+  res.json(produccionLaura.gruposSanitizados(leerJSON(PRODUCCION_LAURA_PATH, [])));
+});
+
+router.put('/api/produccion-laura/grupos', puedeVerAnalisis, (req, res) => {
+  const grupos = produccionLaura.gruposSanitizados(req.body);
+  guardarJSON(PRODUCCION_LAURA_PATH, grupos);
+  res.json(grupos);
+});
+
+router.get('/api/produccion-laura/ventas', puedeVerAnalisis, (req, res, next) => {
+  if (req.query.hasta !== undefined && !produccionLaura.mesValido(req.query.hasta)) {
+    return res.status(400).json({ error: 'hasta debe tener formato YYYY-MM' });
+  }
+  return next();
+}, apiRoute(async req => {
+  const meses = produccionLaura.mesesHasta(req.query.hasta || produccionLaura.mesCerradoAnterior());
+  const grupos = produccionLaura.gruposSanitizados(leerJSON(PRODUCCION_LAURA_PATH, []));
+  const idsCsv = analisisVentas.idsCsvSeguro(produccionLaura.idsDeGrupos(grupos));
+  // Sin códigos no se consulta (IN () vacío es SQL inválido): la estructura sale en cero.
+  const rows = idsCsv
+    ? await query(produccionLaura.sqlVentasMensuales(produccionLaura.rangoDeMeses(meses), idsCsv))
+    : [];
+  return produccionLaura.armarResumen(rows, grupos, meses);
 }));
 
   return router;

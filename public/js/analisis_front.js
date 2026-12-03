@@ -762,6 +762,15 @@ const PANELES = {
     validar: () => sel.size ? '' : 'Seleccioná al menos una sucursal.',
     pintar: d => quiPintar(d),
   },
+  // Ventas mensuales de la agrupación Grupo > Categoría > Producto. Todo en
+  // analisis_produccion_laura.js; no usa el rango de fechas (tiene su propio mes).
+  produccionLaura: {
+    pref: 'lau', ref: 'analisis-ventas',
+    url: () => lauUrl(),
+    validar: () => '',
+    alMostrar: () => lauInit(),
+    pintar: d => lauPintar(d),
+  },
 };
 
 const NOMBRE_POR_PREF = Object.fromEntries(Object.entries(PANELES).map(([k, p]) => [p.pref, k]));
@@ -770,7 +779,7 @@ const NOMBRE_POR_PREF = Object.fromEntries(Object.entries(PANELES).map(([k, p]) 
 // Cambiar de pestaña no vuelve a consultar si ya tiene los datos del filtro vigente: la
 // consulta es pesada y el usuario suele ir y volver comparando.
 let tabActivo = 'sucursales';
-const cargado = { sucursales: '', central: '', familias: '', familiasManuales: '', quiebres: '' };
+const cargado = { sucursales: '', central: '', familias: '', familiasManuales: '', quiebres: '', produccionLaura: '' };
 
 // El chip de la central entra en la clave: sacarlo cambia el consolidado y hay que
 // reconsultar, aunque el rango y las sucursales sigan iguales.
@@ -792,6 +801,8 @@ function mostrarTab(nombre){
     if (btn) btn.classList.toggle('activa', activa);
   });
   $('filtroSucursales').hidden = !CON_CHIPS.includes(nombre);
+  // Producción Laura tiene su propio selector de mes: la barra de rango no aplica.
+  $('controles').style.display = nombre === 'produccionLaura' ? 'none' : '';
   $('notaCentral').hidden = nombre !== 'central';
   $('notaApicultura').hidden = nombre !== 'apicultura';
   // El chip de la central sólo existe en la pestaña de familias, así que los chips se
@@ -904,7 +915,8 @@ async function init(){
       fmn: e => famBuscarEnLista(e.target.value),
       qui: e => quiBuscar(e.target.value),
     };
-    $(`buscTop-${p.pref}`).oninput = BUSCADOR[p.pref] || (e => buscarEnTop(p.pref, e.target.value));
+    const busc = $(`buscTop-${p.pref}`);
+    if (busc) busc.oninput = BUSCADOR[p.pref] || (e => buscarEnTop(p.pref, e.target.value));
     [`filtQuiebre-${p.pref}`, `filtRubro-${p.pref}`].forEach(id => {
       if ($(id)) $(id).onchange = () => { if (tops[p.pref]) { tops[p.pref].pagina = 1; pintarTop(p.pref); } };
     });

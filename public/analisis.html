@@ -28,11 +28,12 @@
     <button id="tab-fam">Portfolio</button>
     <button id="tab-qui">Quiebres</button>
     <button id="tab-fmn">Grupos</button>
+    <button id="tab-lau">Producción Laura</button>
   </div>
 
   <!-- El rango es común a las dos pestañas; los chips y la nota de alcance se muestran
        según cuál esté abierta. -->
-  <div class="controls">
+  <div class="controls" id="controles">
     <div><label for="desde">Desde</label><input type="date" id="desde"></div>
     <div><label for="hasta">Hasta</label><input type="date" id="hasta"></div>
     <div style="flex:1" id="filtroSucursales">
@@ -295,12 +296,50 @@
       <div id="tblProdSuc" style="margin-top:12px"></div>
     </div>
   </section>
+
+  <!-- ── Pestaña Producción Laura: ventas mensuales de una agrupación propia ──── -->
+  <section id="pane-lau" hidden>
+    <div id="msg-lau"></div>
+    <div class="subtabs" role="tablist">
+      <button type="button" id="lauTabVentas" class="activa" role="tab">Ventas</button>
+      <button type="button" id="lauTabProductos" role="tab">Productos</button>
+    </div>
+
+    <div id="lauPaneVentas" class="card">
+      <div class="card-head">
+        <h3>Ventas por grupo y categoría</h3>
+        <div class="fam-nueva">
+          <label for="lauMes" class="lbl-promo">Mes</label>
+          <input type="month" id="lauMes" class="buscador">
+        </div>
+      </div>
+      <p class="desc">Se muestra el mes elegido y los dos anteriores. La variación compara cada
+        mes contra el anterior.</p>
+      <div id="lauTabla"></div>
+    </div>
+
+    <div id="lauPaneProductos" class="card" hidden>
+      <div class="card-head">
+        <h3>Grupos, categorías y productos</h3>
+        <div class="fam-nueva">
+          <input type="text" id="lauNuevoGrupo" class="buscador" placeholder="Nombre del grupo nuevo" autocomplete="off" aria-label="Nombre del grupo nuevo">
+          <button class="btn" id="lauCrearGrupo" type="button">Crear grupo</button>
+          <button class="btn" id="lauGuardar" type="button">Guardar</button>
+        </div>
+      </div>
+      <p class="desc">Armá la jerarquía Grupo, Categoría, Productos. Los cambios recién impactan
+        en la tabla de Ventas al guardar.</p>
+      <div id="lauAviso"></div>
+      <div id="lauEditor"></div>
+    </div>
+  </section>
 </div>
 
 <!-- Los gráficos van primero: analisis_front.js los llama al pintar cada pestaña. -->
 <script src="/js/apd-dialogo.js"></script>
 <script src="/js/analisis_graficos.js"></script>
 <script src="/js/analisis_familias_manuales.js"></script>
+<script src="/js/analisis_produccion_laura.js"></script>
 <script src="/js/analisis_quiebres.js"></script>
 <script src="/js/analisis_front.js"></script>
 </body></html>

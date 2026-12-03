@@ -1340,6 +1340,8 @@ const PRECIOS_FACTURADOR_DIR = process.env.PRECIOS_FACTURADOR_DIR ||
 // contra los códigos que tenga cargados. Alcance: sucursales, sin casa central — por eso
 // alcanza con el permiso de analisis-ventas.
 const FAMILIAS_MANUALES_PATH = path.join(DATA_DIR, 'familias_manuales.json');
+// Grupo → Categoría → Códigos de la tab "Producción Laura" (ver lib/produccion_laura.js).
+const PRODUCCION_LAURA_PATH = path.join(DATA_DIR, 'produccion_laura.json');
 
 
 // ── Sucursales ─────────────────────────────────────────────────────────────────
@@ -2712,7 +2714,7 @@ app.use(require('./routes/rutas_cotizador')({ apiRoute, query, leerJSON, guardar
 // la protección de /analisis-ventas y /analisis-central no cambia.
 app.use(require('./routes/rutas_analisis')({
   apiRoute, query, leerJSON, guardarJSON, safeDate, auth, FAMILIAS_MANUALES_PATH,
-  generarTop20Prioritarios, FORMULA_ACTIVA_SQL,
+  PRODUCCION_LAURA_PATH, generarTop20Prioritarios, FORMULA_ACTIVA_SQL,
 }));
 
 

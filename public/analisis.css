@@ -194,4 +194,35 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .fam-det summary{cursor:pointer;font-weight:600;color:var(--green-dark)}
 .fam-det table{margin-top:8px}
 
+/* Producción Laura: sub-pestañas, tabla jerárquica y editor de categorías */
+.subtabs{display:flex;gap:6px;margin-bottom:4px}
+.subtabs button{padding:7px 16px;border:1px solid var(--border);border-radius:999px;background:#fff;
+  font-family:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.subtabs button:hover{color:var(--green-dark)}
+.subtabs button.activa{background:var(--green-light);border-color:var(--green-mid);color:var(--green-dark)}
+.subtabs button:focus-visible,.lau-tog:focus-visible{outline:2px solid var(--green-mid);outline-offset:2px}
+.lau-wrap{overflow-x:auto}
+.lau-tabla th.mes{text-align:center;border-bottom:2px solid var(--green)}
+.lau-tabla th.num,.lau-tabla td.num{white-space:nowrap}
+.lau-tabla tr.lau-g>td{background:var(--green-light);font-weight:700;color:var(--green-dark)}
+.lau-tabla tr.lau-c>td{font-weight:600}
+.lau-tabla tr.lau-c>td:first-child{padding-left:28px}
+.lau-tabla tr.lau-p>td{font-size:13px;color:var(--muted);background:var(--bg)}
+.lau-tabla tr.lau-p>td:first-child{padding-left:52px}
+.lau-tabla tr.lau-t>td{border-top:2px solid var(--green);font-weight:800;color:var(--green-dark)}
+.lau-tog{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.lau-tog .caret{display:inline-block;width:14px;font-size:10px;color:var(--muted)}
+.lau-up{color:#1e7b34;font-weight:600}
+.lau-down{color:var(--crit);font-weight:600}
+.lau-cat{margin:8px 0 0 16px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:#fff}
+.lau-cat .fam-item-head{margin-bottom:0}
+.lau-cat .fam-lista{margin-top:8px}
+.lau-sel-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:6px;font-size:12px}
+.lau-res{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:13px;border-bottom:1px solid var(--border);cursor:pointer}
+.lau-res:last-child{border-bottom:0}
+.lau-res:hover{background:var(--green-light)}
+.lau-res.ya{color:var(--muted);cursor:default}
+.lau-sucio{background:rgba(201,138,0,.12);border:1px solid rgba(201,138,0,.4);color:var(--warn);
+  padding:8px 12px;border-radius:var(--radius-sm);margin-bottom:8px;font-size:13px}
+
 @media(max-width:820px){.grid2{grid-template-columns:1fr}}
