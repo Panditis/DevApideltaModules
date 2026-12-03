@@ -4,7 +4,7 @@ const {
   minutosDeHora, intervaloDe, minutosUnidos, kilosDeCarga, personasDeCarga, claveNombre,
   nombreLindo, consolidarPlan, resumenPersonas, resumenOrdenes, resumenPorDia,
   resumenProductosFraccionado, resumenProductos, claveSemana, resumenPeriodos,
-  totales, unirPorId, enRango, pesoPresentacionKg, paquetesRealesPorProducto,
+  totales, unirPorId, enRango, pesoPresentacionKg, paquetesRealesPorProducto, conRolFraccionado,
 } = require('../lib/productividad');
 
 test('claveSemana da la semana ISO con su lunes y su domingo', () => {
@@ -457,4 +457,24 @@ test('paquetesRealesPorProducto ignora cargas sin horario para los minutos pero 
   assert.strictEqual(r.minutos, 30);      // sólo la carga con horario
   assert.strictEqual(r.paquetes, 10);     // 10kg / 1kg
   assert.strictEqual(r.minPorPaquete, 3); // 30/10
+});
+
+test('conRolFraccionado respeta los roles propios de la carga', () => {
+  const c = { id: 1, empleado: 'ANA', roles: [{ rol: 'Etiquetado', nombre: 'LUIS', desde: '08:00', hasta: '09:00' }] };
+  assert.strictEqual(conRolFraccionado(c), c);
+});
+
+test('conRolFraccionado arma Envasado con el empleado y el horario, sin mutar la original', () => {
+  const c = { id: 2, empleado: 'ANA', desde: '08:00', hasta: '10:30', roles: [] };
+  const r = conRolFraccionado(c);
+  assert.deepStrictEqual(r.roles, [{ rol: 'Envasado', nombre: 'ANA', desde: '08:00', hasta: '10:30' }]);
+  assert.notStrictEqual(r, c);
+  assert.deepStrictEqual(c.roles, []);
+  assert.deepStrictEqual(conRolFraccionado({ empleado: 'ANA' }).roles[0], { rol: 'Envasado', nombre: 'ANA', desde: '', hasta: '' });
+});
+
+test('conRolFraccionado sin roles ni empleado devuelve la carga igual', () => {
+  const c = { id: 3, empleado: '  ' };
+  assert.strictEqual(conRolFraccionado(c), c);
+  assert.strictEqual(conRolFraccionado({ id: 4 }).roles, undefined);
 });

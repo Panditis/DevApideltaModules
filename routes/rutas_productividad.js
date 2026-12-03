@@ -38,6 +38,7 @@ router.get('/productividad',  (_req, res) => res.sendFile(path.join(__dirname, '
 // ── Productividad de la sala ───────────────────────────────────────────────────
 // Resúmenes exportados por el sistema viejo de sala, previos a los registros en JSON.
 const RESUMENES_DIR = path.join(DATA_DIR, 'resumenes');
+const REF_FRAC_PATH = path.join(DATA_DIR, 'referencia_fraccionado.json');
 // Sólo lectura: junta lo que ya existe (plan, órdenes y cargas) y delega el cálculo en
 // Familia de cada carga. Mandan las familias manuales (las arma el usuario por código en
 // el módulo de análisis); lo que no está en ninguna cae en la familia deducida del nombre,
@@ -266,32 +267,59 @@ async function cargasProduccion() {
   return { cargas: partido.cargas, tareas: [...partido.tareas, ...legacy.tareas] };
 }
 
-router.get('/api/productividad/historial-produccion', apiRoute(async req => {
-  const { cargas, tareas } = await cargasProduccion();
-  let precios = new Map();
-  try { precios = await preciosDeVenta(); } catch (e) { console.error('precios de venta:', e.message); }
+// Fraccionado con el mismo tablero: el archivo vivo se vacía al cerrar el día y lo cerrado queda
+// en el campo `produccion` de cada snapshot de historial_distribucion.json. Las cargas viejas
+// sólo traen `empleado`: conRolFraccionado les arma el rol de Envasado.
+async function cargasFraccionado() {
+  const nuevas = productividad.unirPorId(leerJSON(FRAC_REG_PATH, []),
+    leerJSON(HISTORIAL_PATH, []).flatMap(h => (h && h.produccion) || []));
+  const partido = partirTareasExtra(conNombresCompletos(nuevas, await nombresDeProductosOVacio()));
+  return { cargas: partido.cargas.map(productividad.conRolFraccionado), tareas: partido.tareas };
+}
+
+// Sin base de datos el tablero sigue sirviendo: pierde la columna de plata, no el resto.
+async function preciosOVacio() {
+  try { return await preciosDeVenta(); } catch (e) {
+    console.error('precios de venta:', e.message);
+    return new Map();
+  }
+}
+
+// Tablero de una sala (`fuente` da { cargas, tareas }) con su referencia guardada en `refPath`;
+// la primera vez la referencia se calcula y se guarda sola.
+async function tableroDe(fuente, refPath, req) {
+  const { cargas, tareas } = await fuente();
+  const precios = await preciosOVacio();
   const r = historialSala.resumen({ cargas, tareas }, {
     desde: req.query.desde ? safeDate(req.query.desde) : null,
     hasta: req.query.hasta ? safeDate(req.query.hasta) : null,
     plu: String(req.query.plu || '').trim(),
     persona: String(req.query.persona || '').trim(),
   }, precios);
-  let referencia = leerJSON(REF_PROD_PATH, null);
+  let referencia = leerJSON(refPath, null);
   if (!referencia) {
     referencia = historialSala.referencia({ cargas }, precios, new Date().toISOString());
-    guardarJSON(REF_PROD_PATH, referencia);
+    guardarJSON(refPath, referencia);
   }
   return { ...r, referencia };
-}));
+}
 
-router.post('/api/productividad/historial-produccion/referencia', apiRoute(async () => {
-  let precios = new Map();
-  try { precios = await preciosDeVenta(); } catch (e) { console.error('precios de venta:', e.message); }
-  const referencia = historialSala.referencia({ cargas: (await cargasProduccion()).cargas },
+async function recalcularRef(fuente, refPath) {
+  const precios = await preciosOVacio();
+  const referencia = historialSala.referencia({ cargas: (await fuente()).cargas },
                                               precios, new Date().toISOString());
-  guardarJSON(REF_PROD_PATH, referencia);
+  guardarJSON(refPath, referencia);
   return referencia;
-}));
+}
+
+router.get('/api/productividad/historial-produccion',
+  apiRoute(req => tableroDe(cargasProduccion, REF_PROD_PATH, req)));
+router.post('/api/productividad/historial-produccion/referencia',
+  apiRoute(() => recalcularRef(cargasProduccion, REF_PROD_PATH)));
+router.get('/api/productividad/historial-fraccionado',
+  apiRoute(req => tableroDe(cargasFraccionado, REF_FRAC_PATH, req)));
+router.post('/api/productividad/historial-fraccionado/referencia',
+  apiRoute(() => recalcularRef(cargasFraccionado, REF_FRAC_PATH)));
 
 // Recalcular la referencia: se lee el archivo entero de nuevo y la foto nueva pisa a la vieja.
 // Va por POST y a pedido porque mueve la vara con la que se mide todo lo demás.

@@ -62,7 +62,7 @@ h1,h2,h3{font-family:system-ui,"Segoe UI",sans-serif;margin:0;letter-spacing:-.0
 .hero .sub{color:var(--suave);font-size:13.5px;padding-bottom:4px}
 
 /* ── Selector de sala ───────────────────────────────────────────────────────
-   Segmentado: las dos salas siempre visibles, la elegida con la píldora clara
+   Segmentado: las tres salas siempre visibles, la elegida con la píldora clara
    encima del riel gris. Un <select> escondería la otra opción. */
 .segment{display:inline-flex;background:var(--sup3);border:1px solid var(--linea-fuerte);
   border-radius:999px;padding:4px;gap:2px}
@@ -148,51 +148,9 @@ h1,h2,h3{font-family:system-ui,"Segoe UI",sans-serif;margin:0;letter-spacing:-.0
 /* El desplegado lo pinta el sistema: sólo se puede pedir que use la tipografía del módulo. */
 .sec-head select option{font-family:inherit;font-size:13px;color:var(--tinta)}
 
-/* ── Día desplegable ────────────────────────────────────────────────────────
-   <details> nativo: el navegador ya sabe abrir y cerrar, no hace falta JS. */
-.dia{background:var(--panel);border:1px solid var(--linea-fuerte);border-radius:var(--radio);
-  margin-bottom:10px;overflow:hidden;transition:box-shadow .2s ease,border-color .2s ease}
-.dia:hover{box-shadow:var(--sombra)}
-.dia[open]{border-color:var(--verde);box-shadow:var(--sombra-alta)}
-.dia>summary{list-style:none;cursor:pointer;padding:16px 20px 0;position:relative;
-  background:var(--sup2);transition:background .18s ease}
-.dia>summary:hover{background:var(--sup3)}
-.dia[open]>summary{background:var(--verde-tenue)}
-.dia>summary::-webkit-details-marker{display:none}
-.dia .linea1{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
-.dia .caret{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
-  width:20px;height:20px;border-radius:50%;background:var(--verde-tenue);color:var(--verde-hondo);
-  font-size:9px;transition:transform .2s ease,background .18s ease}
-.dia[open] .caret{transform:rotate(90deg);background:var(--verde-cont)}
-.dia .fecha{font-family:system-ui,"Segoe UI",sans-serif;font-weight:700;font-size:21px;
-  color:var(--verde-hondo);text-transform:capitalize}
-.dia .met{font-size:12.5px;color:var(--suave);font-variant-numeric:tabular-nums}
-.dia .met b{color:var(--tinta);font-weight:700}
-.dia .cifra{margin-left:auto;font-family:system-ui,"Segoe UI",sans-serif;font-weight:800;
-  font-size:21px;font-variant-numeric:tabular-nums}
-.dia .cifra.ok{color:var(--verde)} .dia .cifra.parcial{color:var(--oro)} .dia .cifra.nada{color:var(--tenue)}
-.dia .cuerpo{padding:14px 20px 18px}
 /* Alternador chico para día/semana, dentro del encabezado de sección. */
 .segment.chico{margin-left:auto}
 .segment.chico button{padding:6px 15px;font-size:12.5px}
-/* Los dos rankings del período, uno al lado del otro mientras entren. */
-.dos-col{display:grid;grid-template-columns:1fr 1fr;gap:22px}
-.dos-col h4, .dia .cuerpo > h4{margin:2px 0 8px;font-family:system-ui,"Segoe UI",sans-serif;font-size:15px;
-  font-weight:700;color:var(--verde-hondo);text-transform:uppercase;letter-spacing:.07em}
-.dos-col .col{min-width:0;overflow-x:auto}
-.dia .cuerpo > h4{margin-top:14px}
-.dos-col.tres{grid-template-columns:1fr 1fr 1fr}
-@media(max-width:1100px){.dos-col.tres{grid-template-columns:1fr 1fr}}
-@media(max-width:900px){.dos-col,.dos-col.tres{grid-template-columns:1fr}}
-
-/* ── Chips de personas ──────────────────────────────────────────────────── */
-.tag{display:inline-flex;align-items:center;gap:5px;padding:2px 10px 2px 8px;border-radius:999px;
-  background:var(--verde-tenue);color:var(--verde-hondo);border:1px solid var(--verde-cont);
-  font-size:11.5px;font-weight:600;margin-right:4px}
-.tag::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--verde)}
-.tag.gris{background:var(--sup2);color:var(--suave);border-color:var(--linea)}
-.tag.gris::before{background:var(--tenue)}
-
 /* ── Tablas ─────────────────────────────────────────────────────────────────
    Cabecera verde y filas alternadas: la columna se sigue con la vista sin
    necesidad de líneas verticales. */
@@ -454,92 +412,15 @@ td.pag button:disabled{opacity:.35;cursor:default}
   <section id="pane-prod"></section>
 
   <!-- ── Sala: Fraccionado ────────────────────────────────────────────────── -->
-  <section id="pane-frac" hidden>
-    <div class="kpis" id="kpis-frac"></div>
-
-    <div class="sec">
-      <div class="sec-head">
-        <h2>Productos fraccionados</h2>
-        <input class="buscador" id="q-prod" placeholder="Buscar producto o PLU">
-      </div>
-      <p class="desc">Todo lo que pasó por fraccionado, con cuánto se hizo y cuánto tarda.
-        <b>Min/tanda</b> es el promedio de duración de cada carga; <b>min/kg</b> compara productos
-        con tandas de tamaño distinto. Las cargas sin horario no entran al promedio.</p>
-      <div class="panel"><table id="t-prodfrac"></table></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-head">
-        <h2>Personas del área</h2>
-        <input class="buscador" id="q-pers" placeholder="Buscar persona">
-      </div>
-      <p class="desc">Toda persona que figure como responsable en alguna carga, con cuántos
-        productos distintos fraccionó, cuántas unidades y kilos, y en qué tiempos.</p>
-      <div class="panel"><table id="t-pers-frac"></table></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-head">
-        <h2>Detalle de cargas</h2>
-        <input class="buscador" id="q-frac" placeholder="Buscar producto, PLU o persona">
-      </div>
-      <div class="panel"><table id="t-frac"></table></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-head">
-        <h2>Resúmenes</h2>
-        <div class="segment chico" id="per-frac" role="tablist" aria-label="Período">
-          <button type="button" data-u="dia" aria-selected="false">Por día</button>
-          <button type="button" data-u="semana" aria-selected="true">Por semana</button>
-          <button type="button" data-u="mes" aria-selected="false">Por mes</button>
-        </div>
-      </div>
-      <p class="desc">Cada período con su ranking de productos y de personas.</p>
-      <div id="periodos-frac"></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-head">
-        <h2>Comparar períodos</h2>
-        <div class="segment chico" id="cmp-per-frac" role="tablist" aria-label="Período">
-          <button type="button" data-u="dia" aria-selected="false">Día</button>
-          <button type="button" data-u="semana" aria-selected="true">Semana</button>
-          <button type="button" data-u="mes" aria-selected="false">Mes</button>
-        </div>
-      </div>
-      <div class="filtros-cmp">
-        <select id="cmp-tipo-frac">
-          <option value="producto">Producto</option>
-          <option value="familia">Familia</option>
-          <option value="persona">Persona</option>
-        </select>
-        <select id="cmp-item-frac"></select>
-      </div>
-      <div class="panel"><table id="t-cmp-frac"></table></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-head">
-        <h2>Producción por familia</h2>
-        <input class="buscador" id="q-fam-frac" placeholder="Buscar familia">
-      </div>
-      <div class="panel"><table id="t-fam-frac"></table></div>
-    </div>
-
-    <div class="sec" id="sec-tareas-frac" hidden>
-      <div class="sec-head"><h2>Tareas sin producto</h2></div>
-      <p class="desc">Trabajo de sala de los resúmenes viejos que no produce unidades.</p>
-      <div class="panel"><table id="t-tareas-frac"></table></div>
-    </div>
-  </section>
+  <!-- Mismo tablero que Producción: lo arma htmlVista() al cargar. -->
+  <section id="pane-frac" hidden></section>
 
   <!-- ── Historial de sala (resúmenes .xlsx) ──────────────────────────────── -->
   <!-- Mismo tablero que Producción: lo arma htmlVista() al cargar. -->
   <section id="pane-hist" hidden></section>
 </div>
 
-<!-- Un solo diálogo para las dos salas medidas lote por lote: el detalle (por día, lotes,
+<!-- Un solo diálogo para las salas medidas lote por lote: el detalle (por día, lotes,
      tiempos de la línea) se abre encima del tablero en vez de estirarlo hacia abajo. El
      contenido lo pinta el script según qué se abrió. -->
 <dialog id="modal" class="modal" aria-labelledby="modal-tit" tabindex="-1">
@@ -570,7 +451,6 @@ const fechaLarga = f => {
   return new Date(+p[0], +p[1] - 1, +p[2])
     .toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: 'long' });
 };
-let datos = null;
 // Historial de sala: se pide una sola vez, al abrir su tab. Son 156 archivos y no cambian.
 
 // ── Tablas ordenables ─────────────────────────────────────────────────────────
@@ -643,54 +523,16 @@ function pintarTabla(tabla, cols, filas, filtro, porPagina) {
 
 // `cls` opcional ('destacado') para el KPI que tiene que leerse primero.
 const kpi = (lbl, val, cls) => `<div class="kpi${cls ? ' ' + cls : ''}"><div class="lbl">${escHtml(lbl)}</div><div class="val">${val}</div></div>`;
-const listaTags = (arr, gris) => (arr && arr.length)
-  ? arr.map(n => `<span class="tag${gris ? ' gris' : ''}">${escHtml(n)}</span>`).join('') : '<span class="apagado">—</span>';
 // "1 lote" / "3 lotes": en el resumen de un día el uno es frecuente y "1 lotes" se lee como error.
 const plural = (n, uno, varios) => (Number(n) === 1 ? uno : varios);
 // Una medida de una línea de .medidas. Recibe HTML: quien la llama escapa lo que viene de datos.
 const medida = (html, aviso) => (html ? `<span class="medida${aviso ? ' aviso' : ''}">${html}</span>` : '');
 
 // ── Columnas ──────────────────────────────────────────────────────────────────
-const COLS_PERSONAS = [
-  { k: 'persona', t: 'Persona', clave: true },
-  { k: 'cargas', t: 'Cargas', num: true },
-  { k: 'productos', t: 'Productos', num: true },
-  { k: 'unidades', t: 'Unidades', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
-  { k: 'dias', t: 'Días', num: true },
-  { k: 'horas', t: 'Horas', num: true, dec: 1 },
-  { k: 'unidPorHora', t: 'U/h', num: true, dec: 0 },
-  { k: 'kgPorHora', t: 'Kg/h', num: true, dec: 1 },
-  { k: 'roles', t: 'Roles', v: f => (f.roles || []).join(', '), html: f => listaTags(f.roles, true) },
-];
-const COLS_PRODFRAC = [
-  { k: 'producto', t: 'Producto', clave: true },
-  { k: 'familia', t: 'Familia' },
-  { k: 'plu', t: 'PLU' },
-  { k: 'cargas', t: 'Tandas', num: true },
-  { k: 'unidades', t: 'Unidades', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
-  { k: 'minPromedio', t: 'Min/tanda', num: true, dec: 0 },
-  { k: 'minPorKilo', t: 'Min/kg', num: true, dec: 2 },
-  { k: 'kgPorHora', t: 'Kg/h', num: true, dec: 1 },
-  { k: 'dias', t: 'Días', num: true },
-  { k: 'sinHorario', t: 'Sin hora', num: true },
-  { k: 'personas', t: 'Quiénes', v: f => (f.personas || []).join(', '), html: f => listaTags(f.personas) },
-];
 const COLS_TAREAS = [
   { k: 'fecha', t: 'Fecha' },
   { k: 'persona', t: 'Persona' },
   { k: 'tarea', t: 'Tarea', clave: true },
-  { k: 'desde', t: 'Desde' },
-  { k: 'hasta', t: 'Hasta' },
-];
-const COLS_FRAC = [
-  { k: 'fecha', t: 'Fecha' },
-  { k: 'persona', t: 'Persona' },
-  { k: 'producto', t: 'Producto', clave: true },
-  { k: 'plu', t: 'PLU' },
-  { k: 'unidades', t: 'Unidades', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
   { k: 'desde', t: 'Desde' },
   { k: 'hasta', t: 'Hasta' },
 ];
@@ -725,45 +567,6 @@ const COLS_HIST = [
   { k: 'lote', t: 'Lote' },
 ];
 
-// ── Resúmenes por día / semana ────────────────────────────────────────────────
-// Los rankings ya vienen ordenados del servidor: productos por kilos, personas por cuántos
-// productos distintos produjo cada una.
-const COLS_RANK_PROD = [
-  { k: 'producto', t: 'Producto', clave: true },
-  { k: 'cargas', t: 'Tandas', num: true },
-  { k: 'unidades', t: 'Unid.', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
-  { k: 'minPromedio', t: 'Min/tanda', num: true, dec: 0 },
-];
-const COLS_RANK_FAM = [
-  { k: 'familia', t: 'Familia', clave: true },
-  { k: 'productos', t: 'Prod.', num: true },
-  { k: 'cargas', t: 'Tandas', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
-  { k: 'kgPorHora', t: 'Kg/h', num: true, dec: 1 },
-];
-const COLS_RANK_PERS = [
-  { k: 'persona', t: 'Persona', clave: true },
-  { k: 'productos', t: 'Productos', num: true },
-  { k: 'cargas', t: 'Tandas', num: true },
-  { k: 'unidades', t: 'Unid.', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
-  { k: 'horas', t: 'Horas', num: true, dec: 1 },
-];
-const COLS_FAMILIA = [
-  { k: 'familia', t: 'Familia', clave: true },
-  { k: 'productos', t: 'Productos', num: true },
-  { k: 'cargas', t: 'Tandas', num: true },
-  { k: 'unidades', t: 'Unidades', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
-  { k: 'horas', t: 'Horas', num: true, dec: 1 },
-  { k: 'kgPorHora', t: 'Kg/h', num: true, dec: 1 },
-  { k: 'dias', t: 'Días', num: true },
-  { k: 'personas', t: 'Personas', num: true },
-];
-// La semana es el período por defecto en todas: el día suelto tiene demasiado ruido para
-// comparar y el mes tapa las diferencias entre una semana buena y una mala.
-const UNIDAD = { frac: 'semana' };
 const dm = f => { const x = String(f || '').split('-'); return x.length === 3 ? `${x[2]}/${x[1]}` : f; };
 
 // "2026-W32" → "Semana 32 · 03/08 al 09/08"; "2026-08" → "agosto 2026"; un día, su fecha larga.
@@ -776,63 +579,6 @@ function tituloPeriodo(p) {
   return fechaLarga(p.clave);
 }
 
-// El historial se trae de su propio endpoint y recién cuando se abre su tab, así que puede no
-// estar todavía: sin el `|| {}` el primer repintado de la tab rompería.
-// Fraccionado es la única sala que se pinta desde este payload; las otras dos miden lote por
-// lote con su propio endpoint (VISTAS).
-const salaDatos = () => (datos && datos.fraccionado) || {};
-const hayDatos = () => !!datos;
-const periodosDe = (sala, unidad) => {
-  const d = salaDatos();
-  return (unidad === 'mes' ? d.porMes : unidad === 'semana' ? d.porSemana : d.porDia) || [];
-};
-
-function pintarPeriodos(sala) {
-  const lista = periodosDe(sala, UNIDAD[sala]);
-  const cont = $('periodos-' + sala);
-  // El historial no agrupa por familia: son dos columnas en vez de tres.
-  const conFamilias = sala !== 'hist';
-  if (!lista.length) { cont.innerHTML = '<div class="panel"><div class="vacio">Sin producción en el rango elegido</div></div>'; return; }
-  cont.innerHTML = lista.map((p, i) => `
-    <details class="dia" ${i === 0 ? 'open' : ''}>
-      <summary>
-        <div class="linea1">
-          <span class="caret">▶</span>
-          <span class="fecha">${escHtml(tituloPeriodo(p))}</span>
-          <span class="met"><b>${nf(p.productosDistintos)}</b> productos</span>
-          <span class="met"><b>${nf(p.personasTotal)}</b> personas</span>
-          <span class="met"><b>${nf(p.cargas)}</b> tandas</span>
-          ${p.horasSala == null ? '' : `<span class="met"><b>${nf(p.horasSala, 1)}</b> h de sala</span>`}
-          <span class="met"><b>${nf(p.horas, 1)}</b> h-persona</span>
-          ${p.tareas ? `<span class="met"><b>${nf(p.tareas)}</b> tareas extra (${nf(p.horasTareas, 1)} h)</span>` : ''}
-          <span class="cifra ok">${nf(p.kilos, 0)} kg</span>
-        </div>
-      </summary>
-      <div class="cuerpo">
-        <div class="dos-col ${conFamilias ? 'tres' : ''}">
-          ${conFamilias ? `<div class="col"><h4>Familias</h4><table data-rank="fam|${escHtml(p.clave)}"></table></div>` : ''}
-          <div class="col"><h4>Productos producidos</h4><table data-rank="prod|${escHtml(p.clave)}"></table></div>
-          <div class="col"><h4>Personas</h4><table data-rank="pers|${escHtml(p.clave)}"></table></div>
-        </div>
-      </div>
-    </details>`).join('');
-  lista.forEach(p => {
-    if (conFamilias) {
-      pintarTabla(cont.querySelector(`table[data-rank="fam|${p.clave}"]`), COLS_RANK_FAM, p.familias || []);
-    }
-    pintarTabla(cont.querySelector(`table[data-rank="prod|${p.clave}"]`), COLS_RANK_PROD, p.productos);
-    pintarTabla(cont.querySelector(`table[data-rank="pers|${p.clave}"]`), COLS_RANK_PERS, p.personas);
-  });
-}
-
-// ── Comparador de períodos ────────────────────────────────────────────────────
-// Los rankings por período ya vienen del servidor, así que la serie de un producto, una
-// familia o una persona se arma buscándolo en cada período: no hace falta pedir nada más.
-const CMP = { frac: { tipo: 'producto', unidad: 'semana', item: '' } };
-const LISTA_DE = { producto: p => p.productos || [], familia: p => p.familias || [], persona: p => p.personas || [] };
-const CLAVE_DE = { producto: x => x.plu, familia: x => x.familia, persona: x => x.persona };
-const ROTULO_DE = { producto: x => `${x.producto} (${x.plu})`, familia: x => x.familia, persona: x => x.persona };
-
 // Columna de variación contra el período anterior. Sin período previo o sin dato, un guion.
 const deltaHtml = (act, prev) => {
   if (act == null || prev == null || prev === 0) return '<span class="apagado">—</span>';
@@ -842,124 +588,14 @@ const deltaHtml = (act, prev) => {
   return `<span class="delta ${d > 0 ? 'sube' : (d < 0 ? 'baja' : '')}">${signo}${nf(d, 1)}%</span>`;
 };
 
-const COLS_CMP = [
-  { k: 'titulo', t: 'Período', clave: true },
-  { k: 'cargas', t: 'Tandas', num: true },
-  { k: 'unidades', t: 'Unidades', num: true },
-  { k: 'kilos', t: 'Kilos', num: true, dec: 1 },
-  { k: 'horas', t: 'Horas', num: true, dec: 1 },
-  { k: 'ritmo', t: 'Kg/h', num: true, dec: 1 },
-  { k: 'tiempo', t: 'Min/tanda', num: true, dec: 0 },
-  { k: 'delta', t: 'Δ', num: true, v: f => f.deltaVal, html: f => deltaHtml(f.deltaAct, f.deltaPrev) },
-];
-
-// Opciones del selector: todo lo que aparezca en algún período de la unidad elegida.
-function opcionesCmp(sala) {
-  const { tipo, unidad } = CMP[sala];
-  const vistos = new Map();
-  for (const p of periodosDe(sala, unidad)) {
-    for (const x of LISTA_DE[tipo](p)) {
-      const k = String(CLAVE_DE[tipo](x) == null ? '' : CLAVE_DE[tipo](x));
-      if (k && !vistos.has(k)) vistos.set(k, ROTULO_DE[tipo](x));
-    }
-  }
-  return [...vistos.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'es'));
-}
-
-function pintarCmp(sala) {
-  const { tipo, unidad, item } = CMP[sala];
-  const sel = $('cmp-item-' + sala);
-  const opciones = opcionesCmp(sala);
-  // El selector se rearma cuando cambia el tipo o la unidad; se conserva lo elegido si sigue.
-  const elegido = opciones.some(o => o[0] === item) ? item : (opciones[0] ? opciones[0][0] : '');
-  CMP[sala].item = elegido;
-  sel.innerHTML = opciones.length
-    ? opciones.map(([k, rot]) => `<option value="${escHtml(k)}" ${k === elegido ? 'selected' : ''}>${escHtml(rot)}</option>`).join('')
-    : '<option value="">Sin datos en el rango</option>';
-
-  // Los períodos vienen del más nuevo al más viejo; para comparar con "el anterior" se
-  // recorre al revés y después se da vuelta la serie.
-  const serie = [];
-  const periodos = periodosDe(sala, unidad).slice().reverse();
-  let prev = null;
-  for (const p of periodos) {
-    const x = LISTA_DE[tipo](p).find(y => String(CLAVE_DE[tipo](y)) === String(elegido));
-    if (!x) continue;
-    const ritmo = tipo === 'persona' ? (x.kgPorHora ?? null) : (x.kgPorHora ?? null);
-    // En personas la variación mide productos distintos; en producto y familia, el ritmo.
-    const deltaAct = tipo === 'persona' ? x.productos : ritmo;
-    const fila = {
-      titulo: tituloPeriodo(p), desde: p.desde,
-      cargas: x.cargas, unidades: x.unidades, kilos: x.kilos, horas: x.horas,
-      ritmo,
-      tiempo: tipo === 'producto' ? (x.minPromedio ?? null) : (x.horas != null && x.cargas ? Math.round(x.horas * 60 / x.cargas) : null),
-      deltaAct, deltaPrev: prev,
-      deltaVal: prev ? ((deltaAct - prev) / prev) * 100 : null,
-    };
-    prev = deltaAct;
-    serie.push(fila);
-  }
-  pintarTabla($('t-cmp-' + sala), COLS_CMP, serie.reverse());
-}
-
 // Marca el botón elegido dentro de un segmentado y devuelve su unidad.
 function elegirEnSegmento(cont, boton) {
   cont.querySelectorAll('button').forEach(x => x.setAttribute('aria-selected', String(x === boton)));
   return boton.dataset.u;
 }
 
-// Fraccionado sigue con el render por rankings: no tiene tareas de línea que medir.
-['frac'].forEach(sala => {
-  // Alternador día/semana/mes de los resúmenes: repinta sólo su sala.
-  $('per-' + sala).querySelectorAll('button').forEach(b => b.onclick = () => {
-    UNIDAD[sala] = elegirEnSegmento($('per-' + sala), b);
-    if (hayDatos()) pintarPeriodos(sala);
-  });
-  // Mismo alternador para el comparador, que es independiente del de arriba.
-  $('cmp-per-' + sala).querySelectorAll('button').forEach(b => b.onclick = () => {
-    CMP[sala].unidad = elegirEnSegmento($('cmp-per-' + sala), b);
-    if (hayDatos()) pintarCmp(sala);
-  });
-  $('cmp-tipo-' + sala).onchange = e => {
-    CMP[sala].tipo = e.target.value;
-    CMP[sala].item = '';   // otro tipo, otras opciones: arranca en la primera
-    if (hayDatos()) pintarCmp(sala);
-  };
-  $('cmp-item-' + sala).onchange = e => {
-    CMP[sala].item = e.target.value;
-    if (hayDatos()) pintarCmp(sala);
-  };
-  $('q-fam-' + sala).oninput = () => hayDatos() && pintarTabla(
-    $('t-fam-' + sala), COLS_FAMILIA, salaDatos().familias || [], $('q-fam-' + sala).value);
-});
-
-// ── Render ────────────────────────────────────────────────────────────────────
-// La sala de producción ya no se pinta desde acá: mide lote por lote con su propio endpoint,
-// igual que el historial. De este payload sólo queda vivo el fraccionado.
-function pintar() {
-  if (!datos) return;
-  const f = datos.fraccionado;
-  $('kpis-frac').innerHTML = [
-    kpi('Productos', nf((f.productos || []).length)),
-    kpi('Tandas', nf(f.totales.cargas)),
-    kpi('Unidades', nf(f.totales.unidades)),
-    kpi('Kilos', nf(f.totales.kilos, 0)),
-    kpi('Horas-persona', nf(f.totales.horas, 1)),
-    kpi('Personas', nf(f.totales.personas)),
-  ].join('');
-  pintarPeriodos('frac'); pintarCmp('frac');
-  pintarTabla($('t-fam-frac'), COLS_FAMILIA, f.familias || [], $('q-fam-frac').value);
-  pintarTabla($('t-prodfrac'), COLS_PRODFRAC, f.productos || [], $('q-prod').value);
-  pintarTabla($('t-pers-frac'), COLS_PERSONAS, f.personas, $('q-pers').value);
-  pintarTabla($('t-frac'), COLS_FRAC, f.registros, $('q-frac').value);
-  // Las tareas sin producto sólo existen en los resúmenes viejos: la sección aparece si hay.
-  const tareasFrac = f.tareas || [];
-  $('sec-tareas-frac').hidden = !tareasFrac.length;
-  if (tareasFrac.length) pintarTabla($('t-tareas-frac'), COLS_TAREAS, tareasFrac);
-}
-
 // ── Salas medidas lote por lote ───────────────────────────────────────────────
-// Producción e Historial miden lo mismo con el mismo módulo del servidor: cada lote con sus
+// Producción, Fraccionado e Historial miden lo mismo con el mismo módulo del servidor: cada lote con sus
 // tres tareas, quién las hizo y en qué horario. Lo único que cambia es de dónde salen los
 // lotes (los registros que carga el sistema o los resúmenes .xlsx archivados), así que el
 // tablero se escribe una vez y se instancia dos veces. `suf` es el sufijo de los ids del pane.
@@ -968,6 +604,9 @@ const VISTAS = {
           rot: 'la producción cargada',
           intro: 'Lo que se carga por el sistema en la sala de producción, lote por lote. '
                + 'Lo anterior vive en <b>Historial de sala</b>.' },
+  frac: { suf: 'frac', url: '/api/productividad/historial-fraccionado',
+          rot: 'el fraccionado cargado',
+          intro: 'Lo que se carga por el sistema en la sala de fraccionado, lote por lote.' },
   hist: { suf: 'hist', url: '/api/productividad/historial', rot: 'el archivo de resúmenes',
           intro: 'Los resúmenes de sala archivados en <code>data/resumenes</code>, leídos completos.' },
 };
@@ -981,7 +620,7 @@ for (const V of Object.values(VISTAS)) {
 const $v = (V, base) => $(`${base}-${V.suf}`);
 
 // ── Plantilla del tablero ─────────────────────────────────────────────────────
-// El markup de las dos salas, una sola vez. `suf` e `intro` son constantes de VISTAS (no datos
+// El markup de las tres salas, una sola vez. `suf` e `intro` son constantes de VISTAS (no datos
 // del servidor), por eso van sin escapar: la intro trae su propio <b>/<code>.
 // La página queda corta a propósito: números, gráfico y qué se produjo. El detalle por día, los
 // lotes y los tiempos de la línea se abren en el modal.
@@ -1109,7 +748,7 @@ function pintarRolesV(V) {
 
 // ── Gráficos de barras ────────────────────────────────────────────────────────
 // Componente único: una serie de barras y una línea de referencia horizontal. Lo comparten la
-// valorización por período y el envasado lote por lote; lo único que cambia entre las dos es qué dice
+// valorización por período y el envasado lote por lote; lo único que cambia entre las salas es qué dice
 // cada barra. Alturas en píxeles (no en %) porque la línea se ubica en la misma escala y con los
 // textos de arriba y de abajo comiendo espacio un porcentaje ya no cae donde corresponde.
 const ALTO_GRAF = 150;    // alto del riel de cada barra — igual que .riel-graf en el CSS
@@ -1569,7 +1208,7 @@ function pintarVista(V) {
 }
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
-// Un solo <dialog> para las dos salas. `vista`: 'dias' (los días del período elegido), 'dia'
+// Un solo <dialog> para todas las salas. `vista`: 'dias' (los días del período elegido), 'dia'
 // (uno de esos días), 'lotes' (los lotes del período) o 'tiempos' (tiempos de la línea).
 // `fecha` es el día abierto; `origen`, el botón al que vuelve el foco al cerrar.
 const MODAL = $('modal');
@@ -1751,7 +1390,7 @@ async function cargarVista(V, forzar) {
   }
 }
 
-// Los controles de las dos vistas se enganchan iguales: mismo pane, distinto sufijo.
+// Los controles de las tres vistas se enganchan iguales: mismo pane, distinto sufijo.
 // El markup se inyecta primero: todo lo de abajo busca ids que recién existen después de esto.
 for (const V of Object.values(VISTAS)) {
   $('pane-' + V.suf).innerHTML = htmlVista(V.suf, V.intro);
@@ -1812,34 +1451,20 @@ for (const V of Object.values(VISTAS)) {
   $v(V, 'recalc').onclick = () => recalcularRef(V);
 }
 
-// El rango vale para las tres salas: al cambiarlo se recarga fraccionado y las vistas por lote
-// que ya se abrieron alguna vez (medir un archivo que nadie miró no tiene sentido).
+// El rango vale para las tres salas: al cambiarlo se recargan las vistas que ya se abrieron
+// alguna vez (medir un archivo que nadie miró no tiene sentido).
 function recargarTodo() {
   cargar();
   for (const V of Object.values(VISTAS)) if (V.datos) cargarVista(V, true);
 }
 
-async function cargar() {
-  const qs = new URLSearchParams({ desde: $('desde').value, hasta: $('hasta').value });
+// Sólo marca el período en el título y limpia el error: los datos los piden las vistas.
+function cargar() {
   // Al lado del título va el período que se está mirando: es lo primero que hay que saber para
   // leer cualquier número de abajo, y vale para las tres salas.
   $('nota').textContent = $('desde').value && $('hasta').value
     ? `Del ${fechaLarga($('desde').value)} al ${fechaLarga($('hasta').value)}` : 'Todo el archivo';
   $('error').hidden = true;
-  $('cargando').hidden = false;
-  $('btnAplicar').disabled = true;
-  try {
-    const r = await fetch('/api/productividad?' + qs);
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
-    datos = await r.json();
-    pintar();
-  } catch (e) {
-    $('error').textContent = 'No se pudo cargar la productividad: ' + e.message;
-    $('error').hidden = false;
-  } finally {
-    $('cargando').hidden = true;
-    $('btnAplicar').disabled = false;
-  }
 }
 
 const SALAS = ['prod', 'frac', 'hist'];
@@ -1858,10 +1483,6 @@ function verSala(cual) {
 
 SALAS.forEach(s => { $('sala-' + s).onclick = () => verSala(s); });
 $('btnAplicar').onclick = recargarTodo;
-// Los buscadores filtran sobre lo ya traído: no vuelven a pegarle al servidor.
-$('q-prod').oninput = () => datos && pintarTabla($('t-prodfrac'), COLS_PRODFRAC, datos.fraccionado.productos || [], $('q-prod').value);
-$('q-pers').oninput = () => datos && pintarTabla($('t-pers-frac'), COLS_PERSONAS, datos.fraccionado.personas, $('q-pers').value);
-$('q-frac').oninput = () => datos && pintarTabla($('t-frac'), COLS_FRAC, datos.fraccionado.registros, $('q-frac').value);
 
 // Rango por defecto: últimos 30 días, que es lo que se mira para comparar semanas. Va ANTES de
 // elegir la sala: verSala() puede disparar la carga del historial, y con los campos de fecha
