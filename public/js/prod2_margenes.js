@@ -40,12 +40,12 @@
 
   // Habilitado / textos de los botones "=" (igualar) y "✓" (validar) de un código.
   function permisos(c) {
-    const may = M.esMayorista(c);
+    const vr = M.esVariante(c);
     const sinB = M.sinBase(c);
-    const sinBIgualar = may && sinB; // minorista: igualar calcula el margen, no necesita base
+    const sinBIgualar = vr && sinB; // minorista y exclusivo: igualar calcula el margen, no necesita base
     const off = ocup(c) || c.costoVenta == null || c.precioSiga == null || sinBIgualar;
-    const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : (sinBIgualar ? (M.esVariante(c) ? 'El minorista no tiene precio en SIGA' : 'Falta el margen de producción') : (may ? 'Calcula el descuento para llegar al precio de SIGA' : 'Calcula el margen de producción para llegar al precio de SIGA')));
-    const offV = ocup(c) || c.costoVenta == null || sinB || (may && c.descuentoPct == null);
+    const tip = c.precioSiga == null ? 'Este código no tiene precio de venta en SIGA' : (c.costoVenta == null ? 'Falta costo' : (sinBIgualar ? (M.esVariante(c) ? 'El minorista no tiene precio en SIGA' : 'Falta el margen de producción') : (vr ? 'Calcula el descuento para llegar al precio de SIGA' : 'Calcula el margen de producción para llegar al precio de SIGA')));
+    const offV = ocup(c) || c.costoVenta == null || sinB || (vr && c.descuentoPct == null);
     const tipV = offV && !ocup(c) ? 'Falta el costo, el precio base o margen, o el descuento' : 'Fija el margen y el costo actuales como valores validados: el precio se pinta de rojo si baja y de amarillo si sube respecto de este.';
     return { off, tip, offV, tipV };
   }
@@ -60,17 +60,16 @@
   // Margen de producción: input solo en minoristas y mayorista exclusivo; el mensaje de los códigos sin variante va acá.
   function celdaMargen(c) {
     if (M.esVariante(c)) return NA;
-    return `${flex(inputPct(c, 'data-mp', 'm', txtMargen(c), 'Margen de producción') + (M.esMayorista(c) ? '' : btnIgualar(c)))}${bloqueMsg(c)}`;
+    return `${flex(inputPct(c, 'data-mp', 'm', txtMargen(c), 'Margen de producción') + btnIgualar(c))}${bloqueMsg(c)}`;
   }
 
-  // Descuento sobre el minorista: input solo en mayoristas (variantes y exclusivo). conPlu: muestra el PLU del código al lado.
+  // Descuento sobre el minorista: input solo en variantes (el exclusivo no lleva descuento). conPlu: muestra el PLU del código al lado.
   function celdaDescuento(c, conPlu) {
-    if (!M.esMayorista(c)) return NA;
+    if (!M.esVariante(c)) return NA;
     const f = conPlu ? factorDe(c) : 1;
     const conv = f != null && f !== 1 ? ` <span title="${esc(textoConversion(c))}">${esc(indicadorConversion(c, f))}</span>` : '';
     const plu = conPlu ? `<span class="text-[11px] text-gris tabular-nums">${esc(c.plu)}${conv}</span>` : '';
-    const min = !M.esVariante(c) && c.descuentoMin != null ? `<span class="block text-[11px] text-gris">mín. ${esc(M.pct(c.descuentoMin))} para igualar SIGA</span>` : '';
-    return `${flex(plu + inputPct(c, 'data-desc', 'd', txtDesc(c), 'Descuento sobre el minorista') + btnIgualar(c))}${M.esVariante(c) ? bloqueMsg(c) : min}`;
+    return `${flex(plu + inputPct(c, 'data-desc', 'd', txtDesc(c), 'Descuento sobre el minorista') + btnIgualar(c))}${bloqueMsg(c)}`;
   }
 
   // Precio de venta calculado + color según suba/baje respecto del validado (o de SIGA). El estado va también en title y sr-only.
@@ -125,12 +124,13 @@
   function agrupar(codigos) {
     const porPlu = (x, y) => String(x.plu).localeCompare(String(y.plu), undefined, { numeric: true });
     const bases = codigos.filter(c => !M.esMayorista(c));
+    const exclusivos = codigos.filter(M.esExclusivo);
     const grupos = bases.map(base => {
       const hijos = codigos.filter(c => c.variante && c.variante.deMinorista === base.plu).sort(porPlu);
       return { base, pack: hijos.find(c => c.variante.tipo === 'pack') || null, bulto: hijos.find(c => c.variante.tipo === 'bulto') || null };
     });
     const usados = new Set(grupos.flatMap(g => [g.base, g.pack, g.bulto]).filter(Boolean).map(c => c.plu));
-    return { grupos, otros: codigos.filter(c => !usados.has(c.plu)) };
+    return { grupos, exclusivos, sueltos: codigos.filter(c => !usados.has(c.plu) && !M.esExclusivo(c)) };
   }
 
   function filaGrupo(g) {
@@ -160,11 +160,12 @@
     if (est.cargando) return '<p class="p-6 text-sm text-gris">Cargando márgenes…</p>';
     if (est.error) return `<div class="p-3">${U.aviso('error', est.error)}<button type="button" data-mp-reintentar class="${U.BTN_SEC} mt-2">Reintentar</button></div>`;
     if (!est.codigos.length) return '<p class="p-6 text-sm text-gris">Todavía no hay códigos cargados. Crealos en la pestaña Códigos.</p>';
-    const { grupos, otros } = agrupar(est.codigos);
+    const { grupos, exclusivos, sueltos } = agrupar(est.codigos);
     const R = 'text-right';
     const principal = grupos.length ? tabla('Márgenes de producción por producto minorista', [['Producto minorista', ''], ['Costo', R], ['Margen', R], ['Precio final', R], ['Descuento pack', R], ['Precio pack', R], ['Descuento bulto', R], ['Precio bulto', R]], grupos.map(filaGrupo)) : '';
-    const resto = otros.length ? `<h3 class="text-sm font-semibold mt-5 mb-1 px-1">Otros códigos</h3>${tabla('Otros códigos: mayorista exclusivo y pack o bulto sin lugar en la tabla', [['PLU', ''], ['Producto', ''], ['Costo', R], ['Margen', R], ['Descuento', R], ['Precio final', R]], otros.map(filaOtro))}` : '';
-    return principal + resto;
+    const cabOtros = [['PLU', ''], ['Producto', ''], ['Costo', R], ['Margen', R], ['Descuento', R], ['Precio final', R]];
+    const seccion = (titulo, caption, lista) => (lista.length ? `<h3 class="text-sm font-semibold mt-5 mb-1 px-1">${titulo}</h3>${tabla(caption, cabOtros, lista.map(filaOtro))}` : '');
+    return principal + seccion('Mayorista exclusivo', 'Mayorista exclusivo: margen directo sobre el costo', exclusivos) + seccion('Pack y bulto sin lugar en la tabla', 'Pack y bulto sin lugar en la tabla', sueltos);
   }
 
   function pintar() {
@@ -172,16 +173,16 @@
     if (!raiz) return;
     const banner = !est.sigaDisponible && !est.cargando ? '<div class="mb-3">' + U.aviso('warn', 'No se pudo leer SIGA: no se muestran los precios de SIGA ni se puede igualar a SIGA por ahora.') + '</div>' : '';
     const aviso = est.aviso ? `<div class="mb-3">${U.aviso(est.aviso.tipo, est.aviso.texto)}</div>` : '';
-    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">Precio final = costo × (1 + margen + ${esc(M.pct(est.margenLocales))} de locales) con IVA. El pack y el bulto aplican un % de descuento sobre el precio final del minorista de su fila (convertido a su unidad en pesables); con «=» se calcula ese % para llegar al precio de SIGA. El mayorista exclusivo (en «Otros códigos») suma su margen al costo y aplica su descuento, sin margen de locales. Podés superar el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. «=» iguala a SIGA, «✓» valida. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
+    raiz.innerHTML = `<p class="text-xs text-gris mb-3 max-w-3xl">Precio final = costo × (1 + margen + ${esc(M.pct(est.margenLocales))} de locales) con IVA. El pack y el bulto aplican un % de descuento sobre el precio final del minorista de su fila (convertido a su unidad en pesables); con «=» se calcula ese % para llegar al precio de SIGA. El mayorista exclusivo (en su sección) va directo con su margen sobre el costo, sin descuento ni margen de locales. Podés superar el precio de SIGA: se avisa antes de guardar. El precio se pinta de rojo si baja y de amarillo si sube respecto del valor validado (o de SIGA si todavía no hay uno), y de verde al validar. «=» iguala a SIGA, «✓» valida. Enter o salir del campo guarda.</p>${banner}${aviso}${cuerpo()}`;
   }
 
   // Repinta el <tr> que contiene el código (su grupo entero) y devuelve el foco donde estaba.
   function pintarFila(plu, refoco = false) {
     const tr = [...document.querySelectorAll('[data-mp-fila]')].find(n => n.dataset.mpCodigos.split(' ').includes(plu));
     if (!tr) return;
-    const { grupos, otros } = agrupar(est.codigos);
+    const { grupos, exclusivos, sueltos } = agrupar(est.codigos);
     const g = grupos.find(x => x.base.plu === tr.dataset.mpFila);
-    const o = otros.find(x => x.plu === tr.dataset.mpFila);
+    const o = [...exclusivos, ...sueltos].find(x => x.plu === tr.dataset.mpFila);
     if (!g && !o) return;
     const foco = refoco ? [`p2m-m-${plu}`, `p2m-d-${plu}`] : [];
     const ae = document.activeElement;
@@ -302,9 +303,10 @@
   async function igualar(plu) {
     const c = codigo(plu);
     if (!c) return;
-    const que = M.esMayorista(c) ? 'el descuento' : 'el margen de producción';
-    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula ${que} una sola vez para que el precio final sea ${montoKg(c, c.precioSiga)} ${M.esMayorista(c) ? '' : ` (con el margen de locales de ${M.pct(est.margenLocales)})`}. Después queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
-    if (ok) accionFila(plu, M.esMayorista(c) ? 'Descuento igualado a SIGA' : 'Margen igualado a SIGA', x => api.general.igualarProduccion(plu, x.actualizado));
+    const que = M.esVariante(c) ? 'el descuento' : 'el margen de producción';
+    const locales = M.esMayorista(c) ? '' : ` (con el margen de locales de ${M.pct(est.margenLocales)})`;
+    const ok = await confirmar(`Igualar el PLU ${plu} a SIGA: se calcula ${que} una sola vez para que el precio final sea ${montoKg(c, c.precioSiga)}${locales}. Después queda fijo: si cambia el costo, el precio se mueve. ¿Igualar?`, { textoOk: 'Igualar a SIGA' });
+    if (ok) accionFila(plu, M.esVariante(c) ? 'Descuento igualado a SIGA' : 'Margen igualado a SIGA', x => api.general.igualarProduccion(plu, x.actualizado));
   }
 
   // Mientras se tipea: precio calculado en vivo y marca de inválido si supera SIGA (sin tocar el input).

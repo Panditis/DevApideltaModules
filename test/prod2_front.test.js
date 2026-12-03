@@ -937,7 +937,7 @@ test('descuento: parsearDescuento acepta 0 ≤ d < 100 o vacío', () => {
   for (const malo of ['-1', '100', 'abc', '150']) assert.strictEqual(M.parsearDescuento(malo).ok, false, malo);
 });
 
-test('descuento: precio en vivo de variante (base SIGA del minorista con IVA) y de mayorista exclusivo (con IVA, sin margen de locales)', () => {
+test('descuento: precio en vivo de variante (base SIGA del minorista con IVA) y de mayorista exclusivo (con IVA, sin margen de locales ni descuento)', () => {
   const { genModelo: M } = cargar();
   const pack = { ...GEN_BULTO, variante: { deMinorista: '500', tipo: 'pack' }, costoVenta: 100, conIva: true, margenProduccion: 99, margenProduccionEfectivo: null, precioSinDescuento: 150, baseDescuento: 'siga-minorista', descuentoPct: 10 };
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21), 135, '150 × 0,9, sin margenes ni IVA extra (la base ya trae IVA)');
@@ -946,9 +946,10 @@ test('descuento: precio en vivo de variante (base SIGA del minorista con IVA) y 
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, '100'), null, 'descuento inválido');
   assert.strictEqual(M.precioProduccionVivo({ ...pack, precioSinDescuento: null }, '', 25, 21), null, 'minorista sin precio SIGA');
   const ex = { ...GEN, tipo: 'mayorista', costoVenta: 100, conIva: true, margenProduccion: 25, descuentoPct: 10 };
-  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21), 136.13, '100 × 1,25 × 1,21 × 0,9 = 136,125, sin margen de locales');
+  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21), 151.25, '100 × 1,25 × 1,21, sin margen de locales ni descuento');
+  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21, '50'), 151.25, 'ignora el descuento tipeado');
   assert.strictEqual(M.precioProduccionVivo(ex, '', 25, 21), null, 'exclusivo sin margen');
-  assert.strictEqual(M.precioProduccionVivo({ ...ex, descuentoPct: null }, '25', 25, 21), null, 'sin descuento definido');
+  assert.strictEqual(M.precioProduccionVivo({ ...ex, descuentoPct: null }, '25', 25, 21), 151.25, 'sin descuento definido no importa');
   assert.strictEqual(M.precioProduccionVivo({ ...GEN, costoVenta: 100, descuentoPct: 50 }, '30', 25, 21), 155, 'el minorista ignora el descuento');
 });
 
@@ -1020,7 +1021,13 @@ test('descuento: estados sin-descuento, sin-base y snapshot viejo', () => {
   assert.strictEqual(M.estadoVista(pack), 'sin-descuento');
   assert.strictEqual(M.estadoVista({ ...pack, precioSinDescuento: null }), 'sin-base', 'minorista sin precio SIGA gana');
   assert.strictEqual(M.estadoVista({ ...pack, costoVenta: null }), 'sin-costo');
-  assert.strictEqual(M.estadoVista({ ...GEN, tipo: 'mayorista', descuentoPct: null }), 'sin-descuento', 'exclusivo');
+  const ex = { ...GEN, tipo: 'mayorista', costoVenta: 100, descuentoPct: null };
+  assert.strictEqual(M.estadoVista({ ...ex, margenProduccion: null }), 'sin-margen', 'exclusivo sin margen');
+  assert.notStrictEqual(M.estadoVista({ ...ex, margenProduccion: 20, precioProduccion: 120 }), 'sin-descuento', 'exclusivo no usa descuento');
+  const chkEx = M.chequearSigaProduccion({ ...ex, margenProduccion: 20, precioSiga: 100, margenProduccionMax: 0 }, '20', 25, 0);
+  assert.strictEqual(chkEx.supera, true);
+  assert.match(chkEx.texto, /máx\. 0 %/, 'exclusivo: mensaje de margen máximo, sin locales (precio 120)');
+  assert.strictEqual(M.chequearSigaProduccion({ ...ex, precioSiga: 120 }, '20', 25, 0).supera, false, 'sin margen de locales');
   assert.strictEqual(M.estadoVista({ ...pack, descuentoPct: 0, precioProduccion: 135 }), 'sin-validar', '0 % es un descuento definido');
   assert.strictEqual(M.estadoVista({ ...pack, descuentoPct: 10, precioProduccion: 120 }), 'baja', 'vs SIGA');
   // snapshot viejo (sin descuentoPct): se ignora como referencia, se compara contra SIGA
@@ -1061,7 +1068,8 @@ test('descuento: Márgenes y vista general muestran columna, filtro y repintan v
   assert.match(vista, /sinDescuento/);
   const { genVista: V, genModelo: M } = cargar();
   assert.match(V.cascara({ filtro: { texto: '', tipo: '', venta: '', dueno: '', estado: 'sin-descuento' }, tolerancia: 5, redondeo: 0 }), /<option value="sin-descuento" selected>Sin descuento<\/option>/);
-  assert.match(V.fila({ ...GEN, tipo: 'mayorista', descuentoPct: 12 }), /Descuento 12 %/);
+  assert.match(V.fila({ ...GEN, tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'pack' }, descuentoPct: 12 }), /Descuento 12 %/);
+  assert.doesNotMatch(V.fila({ ...GEN, tipo: 'mayorista', descuentoPct: 12 }), /Descuento 12 %/, 'el exclusivo no muestra descuento');
   assert.ok(M.ESTADOS['sin-margen']);
 });
 
@@ -1081,35 +1089,41 @@ test('Márgenes: la conversión se decide por la venta del minorista, no por f (
   assert.strictEqual(indicadorConversion(u, 0.5), '÷2 kg');
 });
 
-test('Márgenes: agrupar pivota pack/bulto en la fila del minorista, el resto va a Otros, sin mutar la lista', () => {
+test('Márgenes: agrupar pivota pack/bulto en la fila del minorista, el exclusivo y los sueltos van aparte, sin mutar la lista', () => {
   const src = leer('public/js/prod2_margenes.js');
   assert.match(src, /data-mp-codigos=/);
   assert.match(src, /data-mp-igualar=/);
   assert.match(src, /data-mp-validar=/);
   const start = src.indexOf('function agrupar(');
   const fin = src.indexOf('function filaGrupo(');
-  const M = { esMayorista: c => !!c.variante || c.tipo === 'mayorista' };
+  const M = { esMayorista: c => !!c.variante || c.tipo === 'mayorista', esExclusivo: c => !c.variante && c.tipo === 'mayorista' };
   const agrupar = new Function('M', `${src.slice(start, fin)}; return agrupar;`)(M);
   const v = (plu, tipo, de) => ({ plu, variante: { tipo, deMinorista: de } });
   const lista = [v('9', 'bulto', 'A'), { plu: 'B' }, v('8', 'pack', 'A'), { plu: 'A' }, v('7', 'pack', 'Z'), v('10', 'pack', 'A'), { plu: 'X', tipo: 'mayorista' }];
   const copia = [...lista];
-  const { grupos, otros } = agrupar(lista);
+  const { grupos, exclusivos, sueltos } = agrupar(lista);
   assert.deepStrictEqual(grupos.map(g => [g.base.plu, g.pack && g.pack.plu, g.bulto && g.bulto.plu]), [['B', null, null], ['A', '8', '9']]);
-  assert.deepStrictEqual(otros.map(c => c.plu), ['7', '10', 'X']);
+  assert.deepStrictEqual(sueltos.map(c => c.plu), ['7', '10']);
+  assert.deepStrictEqual(exclusivos.map(c => c.plu), ['X']);
   assert.deepStrictEqual(lista, copia);
 });
 
-test('Márgenes: igualar en minorista sin margen queda habilitado; en mayorista sin base sigue bloqueado', () => {
+test('Márgenes: igualar en minorista sin margen queda habilitado; en variante sin base sigue bloqueado; exclusivo como minorista', () => {
   const src = leer('public/js/prod2_margenes.js');
   const start = src.indexOf('function permisos(');
   const fin = src.indexOf('const btnIgualar');
-  const M = { esMayorista: c => !!c.variante || c.tipo === 'mayorista', sinBase: c => c.margen == null && !c.variante, esVariante: c => !!c.variante };
+  const M = { esMayorista: c => !!c.variante || c.tipo === 'mayorista', sinBase: c => (c.variante ? c.precioSinDescuento == null : c.margen == null), esVariante: c => !!c.variante };
   const permisos = new Function('M', 'ocup', `${src.slice(start, fin)}; return permisos;`)(M, () => false);
   const base = { costoVenta: 10, precioSiga: 20 };
   const min = permisos({ ...base, margen: null });
   assert.strictEqual(min.off, false);
   assert.strictEqual(min.offV, true, 'validar sin margen sigue bloqueado');
-  const may = permisos({ ...base, tipo: 'mayorista', margen: null });
-  assert.strictEqual(may.off, true);
-  assert.strictEqual(may.tip, 'Falta el margen de producción');
+  const ex = permisos({ ...base, tipo: 'mayorista', margen: null });
+  assert.strictEqual(ex.off, false, 'exclusivo: igualar no necesita margen');
+  assert.strictEqual(ex.offV, true, 'exclusivo: validar exige margen');
+  const exM = permisos({ ...base, tipo: 'mayorista', margen: 10, descuentoPct: null });
+  assert.strictEqual(exM.offV, false, 'exclusivo: validar no exige descuento');
+  const vr = permisos({ ...base, variante: { tipo: 'pack' }, precioSinDescuento: null });
+  assert.strictEqual(vr.off, true);
+  assert.strictEqual(vr.tip, 'El minorista no tiene precio en SIGA');
 });
