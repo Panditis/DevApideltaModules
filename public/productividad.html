@@ -550,7 +550,10 @@ const COLS_PROD_HIST = [
 ];
 // Una fila por lote, con la fecha adelante: en la tabla del período los renglones vienen de
 // días distintos y sin la fecha no se ubican.
-const colsHistConFecha = () => [{ k: 'fecha', t: 'Fecha', html: f => escHtml(dm(f.fecha)) }, ...COLS_HIST];
+const colsHistConFecha = V => colsVista(V, [{ k: 'fecha', t: 'Fecha', html: f => escHtml(dm(f.fecha)) }, ...COLS_HIST]);
+// Fraccionado solo mide Envasado: ahí se sacan las columnas de Etiquetado/Empaquetado.
+const colsVista = (V, cols) => V.soloEnvasado
+  ? cols.filter(c => !/Etiquetado|Empaquetado/.test(c.k)) : cols;
 const COLS_HIST = [
   { k: 'producto', t: 'Producto', clave: true },
   { k: 'plu', t: 'PLU' },
@@ -605,7 +608,7 @@ const VISTAS = {
           intro: 'Lo que se carga por el sistema en la sala de producción, lote por lote. '
                + 'Lo anterior vive en <b>Historial de sala</b>.' },
   frac: { suf: 'frac', url: '/api/productividad/historial-fraccionado',
-          rot: 'el fraccionado cargado',
+          rot: 'el fraccionado cargado', soloEnvasado: true,
           intro: 'Lo que se carga por el sistema en la sala de fraccionado, lote por lote.' },
   hist: { suf: 'hist', url: '/api/productividad/historial', rot: 'el archivo de resúmenes',
           intro: 'Los resúmenes de sala archivados en <code>data/resumenes</code>, leídos completos.' },
@@ -624,7 +627,7 @@ const $v = (V, base) => $(`${base}-${V.suf}`);
 // del servidor), por eso van sin escapar: la intro trae su propio <b>/<code>.
 // La página queda corta a propósito: números, gráfico y qué se produjo. El detalle por día, los
 // lotes y los tiempos de la línea se abren en el modal.
-function htmlVista(suf, intro) {
+function htmlVista(suf, intro, soloEnvasado) {
   const id = base => `${base}-${suf}`;
   return `
     <div id="${id('cargando')}" class="cargando" hidden>Midiendo…</div>
@@ -721,8 +724,8 @@ function htmlTiempos(suf) {
       <input class="buscador" id="${id('q-tprod')}" placeholder="Buscar producto o PLU" aria-label="Buscar producto o PLU">
     </div>
     <p class="desc">Cuánto lleva cada producto en cada tarea, promediado sobre los lotes que tienen
-      ese horario cargado: el lote al que le falta la hora de etiquetado no entra al promedio de
-      etiquetado, pero sí al de las tareas que sí registró.</p>
+      ese horario cargado${soloEnvasado ? ': el lote sin hora de fin de envasado no entra al promedio.'
+        : ': el lote al que le falta la hora de etiquetado no entra al promedio de etiquetado, pero sí al de las tareas que sí registró.'}</p>
     <div class="panel"><table id="${id('t-tprod')}"></table></div>`;
 }
 
@@ -1295,7 +1298,7 @@ function pintarModalDia(V) {
     <div class="panel"><table id="m-t-lotes"></table></div>
     ${htmlTareas(tareas)}`;
   pintarTabla($('m-t-prod'), colsQueSeProdujo(d, null), filasQueSeProdujo(V, d, null));
-  pintarTabla($('m-t-lotes'), COLS_HIST, lotesDelPeriodo(V, d));
+  pintarTabla($('m-t-lotes'), colsVista(V, COLS_HIST), lotesDelPeriodo(V, d));
   if (tareas.length) pintarTabla($('m-t-tareas'), COLS_TAREAS_DIA, tareas);
 }
 
@@ -1309,12 +1312,12 @@ function pintarModalLotes(V) {
     <p class="desc">${nf(lotes.length)} ${plural(lotes.length, 'lote', 'lotes')} en orden de fecha: quién hizo cada tarea y en qué horario.</p>
     <div class="panel"><table id="m-t-lotes"></table></div>
     ${htmlTareas(tareas)}`;
-  pintarTabla($('m-t-lotes'), colsHistConFecha(), lotes, '', 25);
+  pintarTabla($('m-t-lotes'), colsHistConFecha(V), lotes, '', 25);
   if (tareas.length) pintarTabla($('m-t-tareas'), COLS_TAREAS, tareas);
 }
 
 const pintarTablaTiempos = V => pintarTabla(
-  $v(V, 't-tprod'), COLS_PROD_HIST, V.datos.productos || [], $v(V, 'q-tprod').value, 10);
+  $v(V, 't-tprod'), colsVista(V, COLS_PROD_HIST), V.datos.productos || [], $v(V, 'q-tprod').value, 10);
 
 function pintarModalTiempos(V) {
   $('modal-tit').textContent = 'Tiempos de la línea';
@@ -1393,7 +1396,7 @@ async function cargarVista(V, forzar) {
 // Los controles de las tres vistas se enganchan iguales: mismo pane, distinto sufijo.
 // El markup se inyecta primero: todo lo de abajo busca ids que recién existen después de esto.
 for (const V of Object.values(VISTAS)) {
-  $('pane-' + V.suf).innerHTML = htmlVista(V.suf, V.intro);
+  $('pane-' + V.suf).innerHTML = htmlVista(V.suf, V.intro, V.soloEnvasado);
   // Otra unidad, otros períodos: la selección vuelve a "el último contra el anterior".
   $v(V, 'uni').querySelectorAll('button').forEach(b => b.onclick = () => {
     V.unidad = elegirEnSegmento($v(V, 'uni'), b);

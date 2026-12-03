@@ -459,9 +459,22 @@ test('paquetesRealesPorProducto ignora cargas sin horario para los minutos pero 
   assert.strictEqual(r.minPorPaquete, 3); // 30/10
 });
 
-test('conRolFraccionado respeta los roles propios de la carga', () => {
-  const c = { id: 1, empleado: 'ANA', roles: [{ rol: 'Etiquetado', nombre: 'LUIS', desde: '08:00', hasta: '09:00' }] };
-  assert.strictEqual(conRolFraccionado(c), c);
+test('conRolFraccionado deja solo los roles de Envasado, sin mutar la original', () => {
+  const env = { rol: 'Envasado', nombre: 'ANA', desde: '08:00', hasta: '09:00' };
+  const c = { id: 1, empleado: 'ANA / LUIS / EVA', roles: [
+    env,
+    { rol: 'Etiquetado', nombre: 'LUIS', desde: '08:00', hasta: '09:00' },
+    { rol: 'Empaquetado', nombre: 'EVA', desde: '08:00', hasta: '09:00' },
+  ] };
+  const r = conRolFraccionado(c);
+  assert.deepStrictEqual(r.roles, [env]);
+  assert.strictEqual(c.roles.length, 3);
+});
+
+test('conRolFraccionado con solo Etiquetado deja roles vacío y no cae al empleado', () => {
+  const c = { id: 5, empleado: 'LUIS', roles: [{ rol: 'Etiquetado', nombre: 'LUIS', desde: '08:00', hasta: '09:00' }] };
+  assert.deepStrictEqual(conRolFraccionado(c).roles, []);
+  assert.strictEqual(c.roles.length, 1);
 });
 
 test('conRolFraccionado arma Envasado con el empleado y el horario, sin mutar la original', () => {
