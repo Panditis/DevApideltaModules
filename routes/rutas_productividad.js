@@ -29,7 +29,7 @@ module.exports = function crearRutasProductividad(deps) {
     leerRegistros, leerOrdenes,
     DATA_DIR, PLANES_PATH, CATALOGO_PATH, PROD_REG_PATH, PROD_HIST_PATH,
     FRAC_REG_PATH, HISTORIAL_PATH, FAMILIAS_MANUALES_PATH,
-    REF_SALA_PATH, REF_PROD_PATH, LISTA_PRECIOS_VENTA,
+    REF_SALA_PATH, REF_PROD_PATH, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL,
   } = deps;
   const router = express.Router();
 
@@ -285,11 +285,40 @@ async function preciosOVacio() {
   }
 }
 
+// Precio por kilo de cada granel: el más bajo entre los productos con precio cuya fórmula activa
+// lo consume. Estima el precio de los lotes sin precio en SIGA (los "X PEDIDOS"). Precio de lista
+// bruto: el descuento lo aplica precioDe igual que a todo.
+let cachePrecioKg = { sello: 0, mapa: new Map() };
+async function precioKgPorGranel() {
+  if (Date.now() - cachePrecioKg.sello < PRECIOS_TTL_MS) return cachePrecioKg.mapa;
+  const rows = await query(`
+    SELECT pc.IdProductoComponente AS Granel,
+           MIN(CAST(psp.PrecioVenta AS FLOAT) / pc.Cantidad) AS PrecioKg
+    FROM dbo.ProductosComponentes pc
+    JOIN ProductosSucursalesPrecios psp ON psp.IdProducto = pc.IdProducto
+     AND psp.IdSucursal = 1 AND psp.IdListaPrecios = ${LISTA_PRECIOS_VENTA}
+    WHERE psp.PrecioVenta > 0 AND pc.Cantidad > 0 AND ${FORMULA_ACTIVA_SQL}
+    GROUP BY pc.IdProductoComponente
+  `);
+  const mapa = new Map();
+  for (const r of rows) mapa.set(String(r.Granel).trim(), Number(r.PrecioKg) || 0);
+  cachePrecioKg = { sello: Date.now(), mapa };
+  return mapa;
+}
+
+// Precios reales más los estimados por granel. Sin SIGA quedan los reales (o nada).
+async function preciosParaCargas(cargas) {
+  const precios = await preciosOVacio();
+  let porKg = new Map();
+  try { porKg = await precioKgPorGranel(); } catch (e) { console.error('precio por kilo de granel:', e.message); }
+  return productividad.preciosConEstimados(precios, cargas, porKg);
+}
+
 // Tablero de una sala (`fuente` da { cargas, tareas }) con su referencia guardada en `refPath`;
 // la primera vez la referencia se calcula y se guarda sola.
 async function tableroDe(fuente, refPath, req) {
   const { cargas, tareas } = await fuente();
-  const precios = await preciosOVacio();
+  const { precios, estimados } = await preciosParaCargas(cargas);
   const r = historialSala.resumen({ cargas, tareas }, {
     desde: req.query.desde ? safeDate(req.query.desde) : null,
     hasta: req.query.hasta ? safeDate(req.query.hasta) : null,
@@ -301,13 +330,13 @@ async function tableroDe(fuente, refPath, req) {
     referencia = historialSala.referencia({ cargas }, precios, new Date().toISOString());
     guardarJSON(refPath, referencia);
   }
-  return { ...r, referencia };
+  return { ...r, referencia, preciosEstimados: estimados };
 }
 
 async function recalcularRef(fuente, refPath) {
-  const precios = await preciosOVacio();
-  const referencia = historialSala.referencia({ cargas: (await fuente()).cargas },
-                                              precios, new Date().toISOString());
+  const { cargas } = await fuente();
+  const { precios } = await preciosParaCargas(cargas);
+  const referencia = historialSala.referencia({ cargas }, precios, new Date().toISOString());
   guardarJSON(refPath, referencia);
   return referencia;
 }

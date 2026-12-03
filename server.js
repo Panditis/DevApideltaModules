@@ -2609,7 +2609,7 @@ app.use(require('./routes/rutas_productividad')({
   leerRegistros, leerOrdenes,
   DATA_DIR, PLANES_PATH, CATALOGO_PATH, PROD_REG_PATH, PROD_HIST_PATH,
   FRAC_REG_PATH, HISTORIAL_PATH, FAMILIAS_MANUALES_PATH,
-  REF_SALA_PATH, REF_PROD_PATH, LISTA_PRECIOS_VENTA,
+  REF_SALA_PATH, REF_PROD_PATH, LISTA_PRECIOS_VENTA, FORMULA_ACTIVA_SQL,
 }));
 
 app.use(require('./routes/rutas_fraccionado_externo')({

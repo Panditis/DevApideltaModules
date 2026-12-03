@@ -973,7 +973,8 @@ const estadoValor = x => (!x ? 'no' : (x.valor === 0 && x.sinPrecio > 0 ? 'sin' 
 const SIN_PRECIO = '<span class="sin-precio" title="Ningún lote tiene precio de lista: queda fuera del total">sin precio</span>';
 const NO_PRODUJO = '<span class="apagado">no se produjo</span>';
 const GUION = '<span class="apagado">—</span>';
-const celdaValor = (estado, v) => (estado === 'sin' ? SIN_PRECIO : estado === 'no' ? NO_PRODUJO : plata(v));
+const EST = '<span class="apagado" title="Precio estimado: precio por kilo más bajo del mismo granel">est.</span>';
+const celdaValor = (estado, v, estimado) => (estado === 'sin' ? SIN_PRECIO : estado === 'no' ? NO_PRODUJO : plata(v) + (estimado ? ' ' + EST : ''));
 const difPlata = d => (!d ? GUION
   : `<span class="delta ${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '+' : '−'}${plata(Math.abs(d))}</span>`);
 
@@ -999,14 +1000,15 @@ function filasQueSeProdujo(V, A, B) {
 
 // Con comparación, las dos columnas de plata llevan el nombre corto de su período: "Producido" y
 // "Producido (comparado)" obligaban a mirar el selector para saber cuál era cuál.
-function colsQueSeProdujo(A, B) {
+function colsQueSeProdujo(A, B, V) {
+  const est = new Set((V && V.datos.preciosEstimados) || []);
   return [
     { k: 'producto', t: 'Producto', clave: true },
     { k: 'lotes', t: 'Lotes', num: true, html: f => (f.lotes ? nf(f.lotes) : GUION) },
     { k: 'unidades', t: 'Unidades', num: true, html: f => (f.lotes ? nf(f.unidades) : GUION) },
-    { k: 'valorA', t: B ? `Producido ${rotuloCorto(A)}` : 'Producido', num: true, html: f => celdaValor(f.estA, f.valorA) },
+    { k: 'valorA', t: B ? `Producido ${rotuloCorto(A)}` : 'Producido', num: true, html: f => celdaValor(f.estA, f.valorA, est.has(f.plu)) },
     ...(!B ? [] : [
-      { k: 'valorB', t: `Producido ${rotuloCorto(B)}`, num: true, html: f => celdaValor(f.estB, f.valorB) },
+      { k: 'valorB', t: `Producido ${rotuloCorto(B)}`, num: true, html: f => celdaValor(f.estB, f.valorB, est.has(f.plu)) },
       { k: 'dif', t: 'Diferencia', num: true, html: f => difPlata(f.dif) },
     ]),
   ];
@@ -1040,7 +1042,7 @@ function pintarQueSeProdujo(V) {
   $v(V, 'sel-b').innerHTML = '<option value="">— sin comparar —</option>' + lista.filter(p => p !== A)
     .map(p => `<option value="${escHtml(p.clave)}"${p === B ? ' selected' : ''}>${escHtml(tituloPeriodo(p))}</option>`)
     .join('');
-  pintarTabla($v(V, 't-prodper'), colsQueSeProdujo(A, B), filasQueSeProdujo(V, A, B), '', POR_PAGINA_PRODUJO);
+  pintarTabla($v(V, 't-prodper'), colsQueSeProdujo(A, B, V), filasQueSeProdujo(V, A, B), '', POR_PAGINA_PRODUJO);
 }
 
 // Gráfico y listado salen de la misma lista de períodos: hablan siempre de lo mismo y la barra
@@ -1297,7 +1299,7 @@ function pintarModalDia(V) {
     <p class="desc">Quién hizo cada tarea y en qué horario.</p>
     <div class="panel"><table id="m-t-lotes"></table></div>
     ${htmlTareas(tareas)}`;
-  pintarTabla($('m-t-prod'), colsQueSeProdujo(d, null), filasQueSeProdujo(V, d, null));
+  pintarTabla($('m-t-prod'), colsQueSeProdujo(d, null, V), filasQueSeProdujo(V, d, null));
   pintarTabla($('m-t-lotes'), colsVista(V, COLS_HIST), lotesDelPeriodo(V, d));
   if (tareas.length) pintarTabla($('m-t-tareas'), COLS_TAREAS_DIA, tareas);
 }

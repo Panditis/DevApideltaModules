@@ -491,3 +491,69 @@ test('conRolFraccionado sin roles ni empleado devuelve la carga igual', () => {
   assert.strictEqual(conRolFraccionado(c), c);
   assert.strictEqual(conRolFraccionado({ id: 4 }).roles, undefined);
 });
+
+const { preciosConEstimados } = require('../lib/productividad');
+const precioKg8101 = new Map([['8101', 50]]);
+
+test('preciosConEstimados no pisa el precio real de SIGA', () => {
+  const r = preciosConEstimados(new Map([['1', 100]]), [{ plu: '1', granel: '8101', cantFormula: 1 }], precioKg8101);
+  assert.strictEqual(r.precios.get('1'), 100);
+  assert.deepStrictEqual(r.estimados, []);
+});
+
+test('preciosConEstimados estima con cantFormula y la primera carga del plu gana', () => {
+  const r = preciosConEstimados(new Map(), [
+    { plu: '2', granel: '8101', cantFormula: 0.5 },
+    { plu: '2', granel: '8101', cantFormula: 9 },
+  ], precioKg8101);
+  assert.strictEqual(r.precios.get('2'), 25);
+  assert.deepStrictEqual(r.estimados, ['2']);
+});
+
+test('preciosConEstimados sin cantFormula cae a granelConsumido / cantFraccionada', () => {
+  const r = preciosConEstimados(new Map(), [{ plu: '3', granel: '8101', cantFormula: 0, granelConsumido: 10, cantFraccionada: 5 }], precioKg8101);
+  assert.strictEqual(r.precios.get('3'), 100);
+  assert.deepStrictEqual(r.estimados, ['3']);
+});
+
+test('preciosConEstimados deja sin precio la carga sin granel o con granel desconocido', () => {
+  const r = preciosConEstimados(new Map(), [{ plu: '4', cantFormula: 1 }, { plu: '5', granel: '9999', cantFormula: 1 }], precioKg8101);
+  assert.strictEqual(r.precios.has('4'), false);
+  assert.strictEqual(r.precios.has('5'), false);
+  assert.deepStrictEqual(r.estimados, []);
+});
+
+test('preciosConEstimados con precio por kilo 0 o sin kilos no estima (ni NaN ni Infinity)', () => {
+  const r = preciosConEstimados(new Map(), [
+    { plu: '6', granel: '8100', cantFormula: 1 },                                         // precioKg 0
+    { plu: '7', granel: '8101', cantFormula: 0, granelConsumido: 10, cantFraccionada: 0 }, // división por 0
+    { plu: '8', granel: '8101', cantFormula: 'abc' },                                     // basura
+  ], new Map([['8100', 0], ['8101', 50]]));
+  assert.strictEqual(r.precios.size, 0);
+  assert.deepStrictEqual(r.estimados, []);
+});
+
+test('preciosConEstimados reemplaza un precio real en 0 y no muta el Map original', () => {
+  const precios = new Map([['1', 100], ['9', 0]]);
+  const r = preciosConEstimados(precios, [{ plu: ' 9 ', granel: ' 8101 ', cantFormula: 2 }], precioKg8101);
+  assert.strictEqual(r.precios.get('9'), 100);
+  assert.deepStrictEqual(r.estimados, ['9']);
+  assert.strictEqual(precios.get('9'), 0);
+  assert.notStrictEqual(r.precios, precios);
+});
+
+test('preciosConEstimados con el caso mixto completo y entradas nulas', () => {
+  const precios = new Map([['1', 100]]);
+  const r = preciosConEstimados(precios, [
+    { plu: '1', granel: '8101', cantFormula: 1 },
+    { plu: '2', granel: '8101', cantFormula: 0.5 },
+    { plu: '3', granel: '8101', cantFormula: 0, granelConsumido: 10, cantFraccionada: 5 },
+    { plu: '4', cantFormula: 1 },
+    { plu: '2', granel: '8101', cantFormula: 9 },
+    null, { granel: '8101', cantFormula: 1 },
+  ], precioKg8101);
+  assert.deepStrictEqual([...r.precios], [['1', 100], ['2', 25], ['3', 100]]);
+  assert.deepStrictEqual(r.estimados, ['2', '3']);
+  assert.strictEqual(precios.size, 1);
+  assert.deepStrictEqual(preciosConEstimados(null, null, null), { precios: new Map(), estimados: [] });
+});
