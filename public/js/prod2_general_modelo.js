@@ -14,7 +14,7 @@
     validado: { texto: 'Validado', clase: 'bg-ok/10 text-ok', orden: 6 },
   };
   const TOLERANCIA_SIGA = 0.005;
-  // Solo la variante (pack/bulto) lleva descuento, sobre el precio final del minorista (con IVA). El mayorista exclusivo va directo con su margen, sin descuento.
+  // Solo la variante (pack/bulto) lleva descuento, sobre el precio final del minorista (sin IVA). El mayorista exclusivo va directo con su margen, sin descuento.
   const esVariante = c => !!c.variante;
   const esMayorista = c => esVariante(c) || c.tipo === 'mayorista';
   const esExclusivo = c => !esVariante(c) && c.tipo === 'mayorista';
@@ -71,11 +71,12 @@
     return { ok: true, valor: r.n };
   }
   // ── margen de producción (tab Márgenes): márgenes SUMADOS, sin redondeo (el servidor da el valor final) ──────────────────────
-  // Minorista: costoVenta × (1 + mp/100 + ml/100) × (1 + IVA/100 si lleva IVA). null si falta costo o el margen tipeado no es válido/vacío.
-  // Variante pack/bulto: c.precioSinDescuento (precio final del minorista con IVA, lo calcula el servidor; no se aplica IVA extra) × (1 − d/100); sin margenes ni costo.
-  // Mayorista exclusivo: costoVenta × (1 + mp/100), SIN IVA (aunque c.conIva venga true), margen de locales ni descuento.
+  // Minorista: costoVenta × (1 + mp/100 + ml/100), SIN IVA (Producción no usa IVA). null si falta costo o el margen tipeado no es válido/vacío.
+  // Variante pack/bulto: c.precioSinDescuento (precio final del minorista sin IVA, lo calcula el servidor) × (1 − d/100); sin margenes ni costo.
+  // Mayorista exclusivo: costoVenta × (1 + mp/100), sin margen de locales ni descuento.
   // txtDesc undefined = el descuento guardado en el código.
   // baseVar (opcional, solo variantes): base de descuento viva (ver baseVarianteViva); undefined = c.precioSinDescuento, null = sin base.
+  // ivaPct: parámetro heredado, se ignora (Producción no tiene IVA).
   function precioProduccionVivo(c, txt, margenLocales, ivaPct, txtDesc, baseVar) {
     if (esVariante(c)) {
       const d = txtDesc === undefined ? { ok: true, valor: c.descuentoPct == null ? null : c.descuentoPct } : parsearDescuento(txtDesc);
@@ -88,18 +89,17 @@
     const m = parsearMargen(txt);
     if (!m.ok || m.valor == null) return null;
     const ml = esExclusivo(c) ? 0 : (margenLocales || 0);
-    const iva = c.conIva && !esExclusivo(c) ? 1 + (ivaPct || 0) / 100 : 1;
-    return r2(c.costoVenta * (1 + m.valor / 100 + ml / 100) * iva);
+    return r2(c.costoVenta * (1 + m.valor / 100 + ml / 100));
   }
   // Base de descuento viva de una variante. Con base 'precio-minorista' (minorista validado) sigue el margen tipeado del minorista:
-  // r2(r2(costoVenta) × (1 + m/100 + ml/100) × (1 + IVA/100) × f), con IVA, igual que el servidor. null si el margen no parsea; si no, el precioSinDescuento del servidor.
+  // r2(r2(costoVenta) × (1 + m/100 + ml/100) × f), sin IVA, igual que el servidor. ivaPct se ignora. null si el margen no parsea; si no, el precioSinDescuento del servidor.
   function baseVarianteViva(variante, minorista, txtMargenMin, ml, ivaPct) {
     if (variante.baseDescuento !== 'precio-minorista') return variante.precioSinDescuento;
     const m = parsearMargen(txtMargenMin);
     if (!m.ok || m.valor == null || minorista.costoVenta == null) return null;
     const f = factorUnidad(variante, minorista);
     if (f == null) return null;
-    return r2(r2(minorista.costoVenta) * (1 + m.valor / 100 + (ml || 0) / 100) * (1 + (ivaPct || 0) / 100) * f);
+    return r2(r2(minorista.costoVenta) * (1 + m.valor / 100 + (ml || 0) / 100) * f);
   }
   // Venta ausente = 'presentacion'. Idéntica a la del servidor.
   const ventaDe = c => (c && c.venta === 'kg' ? 'kg' : 'presentacion');

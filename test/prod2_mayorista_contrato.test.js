@@ -112,7 +112,7 @@ test('contrato: variante con minorista validado (precio-minorista): back == fron
       for (const plu of ['800', '801']) {
         const c = g.codigos.find(x => x.plu === plu);
         assert.deepStrictEqual([c.baseDescuento, c.minoristaValidado], ['precio-minorista', true], plu);
-        assert.strictEqual(c.precioSinDescuento, Math.round(min.costoVenta * (1 + mp / 100 + g.margenLocales / 100) * (1 + g.ivaPct / 100) * 100) / 100, `${plu} mp ${mp}`);
+        assert.strictEqual(c.precioSinDescuento, Math.round(min.costoVenta * (1 + mp / 100 + g.margenLocales / 100) * 100) / 100, `${plu} mp ${mp}`);
         assert.strictEqual(M.precioProduccionVivo(c, txt(c.margenProduccion), c.margenLocales, g.ivaPct, txt(c.descuentoPct)), c.precioProduccion, `${plu} mp ${mp}`);
       }
     }

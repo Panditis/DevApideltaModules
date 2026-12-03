@@ -910,7 +910,8 @@ test('márgenes: fórmula con márgenes sumados, aviso por SIGA y filtrado por d
   const { genModelo: M } = cargar();
   const c = { ...GEN, costoVenta: 100, conIva: false, precioSiga: 200, margenProduccionMax: 75 };
   assert.strictEqual(M.precioProduccionVivo(c, '30', 25, 21), 155);
-  assert.strictEqual(M.precioProduccionVivo({ ...c, conIva: true }, '30', 25, 21), 187.55);
+  assert.strictEqual(M.precioProduccionVivo({ ...c, conIva: true }, '30', 25, 21), 155, 'Producción no tiene IVA: conIva no cuenta');
+  assert.strictEqual(M.precioProduccionVivo({ ...GEN, costoVenta: 7502.34 }, '87', 25, 21), 15904.96, 'caso real: 7502,34 × (1 + 0,87 + 0,25)');
   assert.strictEqual(M.precioProduccionVivo(c, '', 25, 21), null);
   assert.strictEqual(M.precioProduccionVivo({ ...c, costoVenta: null }, '30', 25, 21), null);
   assert.strictEqual(M.chequearSigaProduccion(c, '75', 25, 21).supera, false); // justo en el tope (precio 200)
@@ -937,16 +938,16 @@ test('descuento: parsearDescuento acepta 0 ≤ d < 100 o vacío', () => {
   for (const malo of ['-1', '100', 'abc', '150']) assert.strictEqual(M.parsearDescuento(malo).ok, false, malo);
 });
 
-test('descuento: precio en vivo de variante (base SIGA del minorista con IVA) y de mayorista exclusivo (sin IVA, margen de locales ni descuento)', () => {
+test('descuento: precio en vivo de variante (base SIGA del minorista) y de mayorista exclusivo (sin IVA, margen de locales ni descuento)', () => {
   const { genModelo: M } = cargar();
   const pack = { ...GEN_BULTO, variante: { deMinorista: '500', tipo: 'pack' }, costoVenta: 100, conIva: true, margenProduccion: 99, margenProduccionEfectivo: null, precioSinDescuento: 150, baseDescuento: 'siga-minorista', descuentoPct: 10 };
-  assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21), 135, '150 × 0,9, sin margenes ni IVA extra (la base ya trae IVA)');
+  assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21), 135, '150 × 0,9, sin margenes');
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, '20'), 120, 'descuento tipeado');
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, ''), null, 'sin descuento');
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, '100'), null, 'descuento inválido');
   assert.strictEqual(M.precioProduccionVivo({ ...pack, precioSinDescuento: null }, '', 25, 21), null, 'minorista sin precio SIGA');
   const ex = { ...GEN, tipo: 'mayorista', costoVenta: 100, conIva: true, margenProduccion: 25, descuentoPct: 10 };
-  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21), 125, '100 × 1,25, sin IVA (conIva:true no cuenta), margen de locales ni descuento');
+  assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21), 125, '100 × 1,25, sin margen de locales ni descuento');
   assert.strictEqual(M.precioProduccionVivo(ex, '25', 25, 21, '50'), 125, 'ignora el descuento tipeado');
   assert.strictEqual(M.precioProduccionVivo(ex, '', 25, 21), null, 'exclusivo sin margen');
   assert.strictEqual(M.precioProduccionVivo({ ...ex, conIva: false }, '25', 25, 21), 125, 'mismo precio con conIva:false');
@@ -958,13 +959,12 @@ test('descuento: baseVarianteViva y precio vivo de variante con base calculada d
   const { genModelo: M } = cargar();
   const min = { ...GEN, costoVenta: 100 };
   const pack = { ...GEN_BULTO, variante: { deMinorista: '500', tipo: 'pack' }, precioSinDescuento: 150, baseDescuento: 'precio-minorista', descuentoPct: 10 };
-  assert.strictEqual(M.baseVarianteViva(pack, min, '30', 25, 21), 187.55, '100 × (1 + 0,30 + 0,25) × 1,21');
-  assert.strictEqual(M.baseVarianteViva(pack, min, '30', 25, 0), 155, 'IVA 0');
-  assert.strictEqual(M.baseVarianteViva(pack, min, '33,33', 25, 21), 191.58, 'redondea a centavos');
+  assert.strictEqual(M.baseVarianteViva(pack, min, '30', 25, 21), 155, '100 × (1 + 0,30 + 0,25), sin IVA');
+    assert.strictEqual(M.baseVarianteViva(pack, min, '33,33', 25, 21), 158.33, 'redondea a centavos');
   assert.strictEqual(M.baseVarianteViva(pack, min, 'abc', 25, 21), null, 'margen inválido');
   assert.strictEqual(M.baseVarianteViva(pack, min, '', 25, 21), null, 'margen vacío');
   assert.strictEqual(M.baseVarianteViva({ ...pack, baseDescuento: 'siga-minorista' }, min, '30', 25, 21), 150, 'base SIGA: ignora margen e IVA');
-  assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, undefined, M.baseVarianteViva(pack, min, '30', 25, 21)), 168.8, '187,55 × 0,9');
+  assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, undefined, M.baseVarianteViva(pack, min, '30', 25, 21)), 139.5, '155 × 0,9');
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, undefined, null), null, 'sin base viva');
   assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21), 135, 'sin base viva pasada: usa la del servidor');
 });
@@ -979,21 +979,21 @@ test('pesables: factorUnidad y base del pack/bulto por unidad', () => {
   assert.strictEqual(M.factorUnidad({ ...packU, venta: undefined }, { ...minKg, venta: undefined }), 1, 'venta ausente = presentación');
   assert.strictEqual(M.factorUnidad(packU, { ...minKg, kgMP: 0 }), null, 'kgMP inválido');
   assert.strictEqual(M.factorUnidad(packU, { ...minKg, kgMP: null }), null, 'kgMP ausente');
-  assert.strictEqual(M.baseVarianteViva(packU, minKg, '30', 25, 21), 93.78, '100 × 1,55 × 1,21 × 0,5');
+  assert.strictEqual(M.baseVarianteViva(packU, minKg, '30', 25, 21), 77.5, '100 × 1,55 × 0,5');
   assert.strictEqual(M.baseVarianteViva(packU, { ...minKg, kgMP: 0 }, '30', 25, 21), null, 'sin factor, sin base');
-  assert.strictEqual(M.precioProduccionVivo(packU, '', 25, 21, undefined, M.baseVarianteViva(packU, minKg, '30', 25, 21)), 84.4, '93,78 × 0,9');
+  assert.strictEqual(M.precioProduccionVivo(packU, '', 25, 21, undefined, M.baseVarianteViva(packU, minKg, '30', 25, 21)), 69.75, '77,5 × 0,9');
 });
 
-test('descuento: caso real, minorista 18.310/kg con IVA, kgMP 0,5, pack a 7.790 (14,91 %)', () => {
+test('descuento: caso real, minorista costo 7.502,34/kg (mp 87, locales 25) = 15.904,96, kgMP 0,5, pack 14,91 %', () => {
   const { genModelo: M } = cargar();
-  // costo 9763 × (1 + 0,30 + 0,25) × 1,21 ≈ 18.310/kg
-  const minKg = { ...GEN, venta: 'kg', kgMP: 0.5, costoVenta: 9763 };
-  const pack = { ...GEN_BULTO, variante: { deMinorista: '500', tipo: 'pack' }, venta: 'presentacion', baseDescuento: 'precio-minorista', precioSinDescuento: 9155, descuentoPct: 14.91 };
-  const base = M.baseVarianteViva(pack, minKg, '30', 25, 21);
-  assert.ok(Math.abs(base - 9155) < 0.5, `base ${base}`);
-  const precio = M.precioProduccionVivo(pack, '', 25, 21, undefined, base);
-  assert.ok(Math.abs(precio - 7790) < 0.5, `precio ${precio}`);
-  assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, '19,39', 9155), 7379.85, 'bulto 19,39 % ≈ 7.380');
+  // 7502,34 × (1 + 0,87 + 0,25) = 15.904,96/kg, sin IVA; el pack (0,5 kg) parte de 7.952,48
+  const minKg = { ...GEN, venta: 'kg', kgMP: 0.5, costoVenta: 7502.34 };
+  const pack = { ...GEN_BULTO, variante: { deMinorista: '500', tipo: 'pack' }, venta: 'presentacion', baseDescuento: 'precio-minorista', precioSinDescuento: 7952, descuentoPct: 14.91 };
+  assert.strictEqual(M.precioProduccionVivo(minKg, '87', 25, 21), 15904.96);
+  const base = M.baseVarianteViva(pack, minKg, '87', 25, 21);
+  assert.strictEqual(base, 7952.48);
+  assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, undefined, base), 6766.77);
+  assert.strictEqual(M.precioProduccionVivo(pack, '', 25, 21, '19,39', base), 6410.49, 'bulto 19,39 %');
 });
 
 test('precioEquivalenteMinorista: precio / factor, null sin factor ni precio', () => {
