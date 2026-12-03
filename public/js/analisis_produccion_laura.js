@@ -109,7 +109,7 @@ function lauFilaProducto(p, desde){
 }
 
 function lauFilaCategoria(g, c, desde){
-  const clave = `${g.nombre}0001${c.nombre}`;
+  const clave = `${g.nombre}\u0001${c.nombre}`;
   const abierta = lauCatAbierta.has(clave);
   const tiene = (c.productos || []).length > 0;
   const nombre = tiene
