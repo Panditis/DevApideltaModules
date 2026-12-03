@@ -147,11 +147,8 @@ function lauPintar(d){
   const cols = visibles.length;
   const head = '<tr><th>Grupo / Categoría / Producto</th>'
     + visibles.map(m => `<th class="num">${lauEtiquetaMes(m)}</th>`).join('') + '</tr>';
-  const totales = (d.totales || {}).meses;
-  const total = `<tr class="lau-t"><td>Total general</td>${lauCeldas(totales, desde)}</tr>`;
-  const totalVar = `<tr class="lau-v lau-vt"><td>Variación % vs mes anterior</td>${lauCeldasVar(totales, desde)}</tr>`;
   cont.innerHTML = `<div class="lau-wrap"><table class="lau-tabla"><thead>${head}</thead><tbody>`
-    + grupos.map(g => lauFilaGrupo(g, desde, cols)).join('') + total + totalVar + '</tbody></table></div>';
+    + grupos.map(g => lauFilaGrupo(g, desde, cols)).join('') + '</tbody></table></div>';
 }
 
 function lauClickTabla(e){

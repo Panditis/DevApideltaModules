@@ -209,11 +209,9 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .lau-tabla tr.lau-c>td:first-child{padding-left:28px}
 .lau-tabla tr.lau-p>td{font-size:13px;color:var(--muted);background:var(--bg)}
 .lau-tabla tr.lau-p>td:first-child{padding-left:52px}
-.lau-tabla tr.lau-t>td{border-top:2px solid var(--green);font-weight:800;color:var(--green-dark)}
 .lau-tabla tr.lau-gt>td{font-weight:700;border-top:1px solid var(--green-mid);color:var(--green-dark)}
 .lau-tabla tr.lau-v>td{font-size:13px;color:var(--muted)}
 .lau-tabla tr.lau-v>td:first-child{padding-left:28px;font-style:italic}
-.lau-tabla tr.lau-vt>td{font-weight:800}
 .lau-tog{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
 .lau-tog .caret{display:inline-block;width:14px;font-size:10px;color:var(--muted)}
 .lau-up{color:#1e7b34;font-weight:600}
