@@ -54,6 +54,7 @@ test('sqlVentasMensuales excluye sucursales 6/8/11, filtra ids y agrupa por mes'
   assert.match(sql, /'SUCURSAL'/);
   assert.match(sql, /GROUP BY vp\.IdProducto, p\.NombreProducto, YEAR\(v\.Fecha\), MONTH\(v\.Fecha\)/);
   assert.doesNotMatch(sql, /NombreRubro/);
+  assert.match(sql, /AND NOT \(v\.IdCliente = '1790' AND v\.Fecha < '2026-12-01'\)/);
 });
 
 test('armarResumen reparte filas, respeta el orden y cuenta un código repetido en cada categoría', () => {
