@@ -128,7 +128,8 @@ function lauFilaGrupo(g, desde, cols){
     + `<span class="caret">${cerrado ? '▶' : '▼'}</span>${escHtml(g.nombre)}</button></td></tr>`;
   const cats = cerrado ? '' : (g.categorias || []).map(c => lauFilaCategoria(g, c, desde)).join('');
   const tot = `<tr class="lau-gt"><td>Total ${escHtml(g.nombre)}</td>${lauCeldas(g.meses, desde)}</tr>`;
-  return cab + cats + tot;
+  const vari = `<tr class="lau-v"><td>Variación % vs mes anterior</td>${lauCeldasVar(g.meses, desde)}</tr>`;
+  return cab + cats + tot + vari;
 }
 
 function lauPintar(d){
@@ -148,12 +149,9 @@ function lauPintar(d){
     + visibles.map(m => `<th class="num">${lauEtiquetaMes(m)}</th>`).join('') + '</tr>';
   const totales = (d.totales || {}).meses;
   const total = `<tr class="lau-t"><td>Total general</td>${lauCeldas(totales, desde)}</tr>`;
-  // Variación mes a mes al pie: una fila por grupo y otra del total general.
-  const varHead = `<tr class="lau-vh"><td colspan="${cols + 1}">Variación % vs mes anterior</td></tr>`;
-  const varFilas = grupos.map(g => `<tr class="lau-v"><td>${escHtml(g.nombre)}</td>${lauCeldasVar(g.meses, desde)}</tr>`).join('')
-    + `<tr class="lau-v lau-vt"><td>Total general</td>${lauCeldasVar(totales, desde)}</tr>`;
+  const totalVar = `<tr class="lau-v lau-vt"><td>Variación % vs mes anterior</td>${lauCeldasVar(totales, desde)}</tr>`;
   cont.innerHTML = `<div class="lau-wrap"><table class="lau-tabla"><thead>${head}</thead><tbody>`
-    + grupos.map(g => lauFilaGrupo(g, desde, cols)).join('') + total + varHead + varFilas + '</tbody></table></div>';
+    + grupos.map(g => lauFilaGrupo(g, desde, cols)).join('') + total + totalVar + '</tbody></table></div>';
 }
 
 function lauClickTabla(e){
