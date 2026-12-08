@@ -16,6 +16,8 @@ const CACHE_SUCURSALES_MS = 5 * 60 * 1000;
 const CHEQUEO_CIERRE_MS = 60 * 1000;
 const MAX_ITEMS = 50;
 const MAX_OBSERVACION = 500;
+const HISTORIAL_DIAS_DEFAULT = 15;
+const HISTORIAL_DIAS_MAX = 93;
 
 function httpError(status, mensaje, extra) { return Object.assign(new Error(mensaje), { status, extra }); }
 
@@ -45,7 +47,7 @@ module.exports = function crearRutasControlFisico(deps) {
     res.sendFile(pub('control_fisico_central.html'));
   });
   router.get('/css/control_fisico.css', (_q, res) => res.sendFile(pub('css', 'control_fisico.css')));
-  for (const js of ['control_fisico', 'control_fisico_central', 'control_fisico_config', 'control_fisico_comun', 'control_fisico_lista']) {
+  for (const js of ['control_fisico', 'control_fisico_central', 'control_fisico_config', 'control_fisico_comun', 'control_fisico_lista', 'control_fisico_historial']) {
     router.get(`/js/${js}.js`, (_q, res) => res.sendFile(pub('js', `${js}.js`)));
   }
 
@@ -160,7 +162,7 @@ module.exports = function crearRutasControlFisico(deps) {
     const cfg = cf.normalizarConfig(await store.leerConfig());
     const archivo = await store.leerLista(fecha);
     let dia = diaDe(archivo, idSuc);
-    if (dia && dia.estado === 'abierto' && !dia.reabierto && cf.pasoCierre(fecha, ahora())) {
+    if (dia && dia.estado === 'abierto' && !dia.reabierto && !dia.rechazado && cf.pasoCierre(fecha, ahora())) {
       dia = await cerrarAuto(idSuc, fecha, dia);
       await guardarDia(fecha, idSuc, dia);
     }
@@ -175,18 +177,21 @@ module.exports = function crearRutasControlFisico(deps) {
     return {
       fecha, sucursal: { id: suc.id, nombre: suc.nombre },
       esDiaControl: cf.esDiaControl(cfg, fecha), sinControl: cf.esSinControl(cfg, suc.id, fecha),
-      enHorario: !!(dia && dia.reabierto) || (!!dia && cf.enHorario(fecha, now)),
+      enHorario: !!(dia && (dia.reabierto || dia.rechazado)) || (!!dia && cf.enHorario(fecha, now)),
       estado, reabierto: !!(dia && dia.reabierto), cerradoPor: (dia && dia.cerradoPor) || null, cerradoEn: (dia && dia.cerradoEn) || null,
+      enviadoAprobacionPor: (dia && dia.enviadoAprobacionPor) || null, enviadoAprobacionEn: (dia && dia.enviadoAprobacionEn) || null,
+      rechazo: (dia && dia.rechazo) || null, rechazado: !!(dia && dia.rechazado),
       proximoDiaControl: cf.proximoDiaControl(cfg, suc.id, fecha), preguntas: cfg.preguntas,
       filas: ((dia && dia.filas) || []).map(f => cf.vistaFila(f, cfg.preguntas, estado)),
     };
   }
 
-  // Un día reabierto por admin se edita a cualquier hora hasta que se vuelva a cerrar.
+  // Un día reabierto por admin o rechazado por la central se edita a cualquier hora hasta que se vuelva a cerrar.
   function exigirEditable(dia, fecha) {
     if (!dia) throw httpError(409, 'No hay lista de control para este día.');
+    if (dia.estado === 'en_aprobacion') throw httpError(409, 'El control del día está en aprobación de la central.');
     if (dia.estado !== 'abierto') throw httpError(409, 'El control del día está cerrado.');
-    if (dia.reabierto) return;
+    if (dia.reabierto || dia.rechazado) return;
     if (!cf.enHorario(fecha, ahora())) throw httpError(409, `Fuera de horario: la carga cierra a las ${cf.HORA_CIERRE}:00.`);
   }
 
@@ -227,6 +232,15 @@ module.exports = function crearRutasControlFisico(deps) {
     return { ...v, columnasStock: columnas, filas: v.filas.map(f => ({ ...f, stocks: stock.get(f.idProducto) || {} })) };
   }));
 
+  // Solo los chats del día, para el refresco en vivo (liviano: no lee Siga ni arma la vista).
+  router.get('/api/control-fisico/mensajes', api(async req => {
+    const ctx = contexto(req);
+    const suc = await sucursalDe(ctx, req.query.sucursal, false);
+    const fecha = fechaDe(ctx, req.query.fecha);
+    const dia = diaDe(await store.leerLista(fecha), suc.id);
+    return { mensajes: Object.fromEntries(((dia && dia.filas) || []).map(f => [f.idProducto, cf.mensajesDe(f)])) };
+  }));
+
   router.post('/api/control-fisico/actualizar', escribir(async ({ ctx, dia, suc, fecha, b }) => {
     exigirEditable(dia, fecha);
     if (!Array.isArray(b.items) || !b.items.length || b.items.length > MAX_ITEMS) throw httpError(400, `Mandá entre 1 y ${MAX_ITEMS} productos.`);
@@ -259,27 +273,20 @@ module.exports = function crearRutasControlFisico(deps) {
     return { dia: conFila(dia, idProducto, { checklist: { ...fila.checklist, [preguntaId]: marca } }) };
   }));
 
-  // Respuesta de la central a la sucursal sobre un producto (cómo proseguir). Se permite con el día cerrado:
-  // es una indicación, no cambia conteos ni estados. Texto vacío la borra.
-  router.post('/api/control-fisico/respuesta', escribir(async ({ ctx, dia, suc, fecha, b }) => {
+  // Chat por producto entre la sucursal y Stock e Inventario. Se permite con el día cerrado: no cambia
+  // conteos ni estados. La sucursal solo escribe en su día de hoy (fechaDe/sucursalDe lo fuerzan).
+  router.post('/api/control-fisico/mensaje', escribir(async ({ ctx, dia, suc, fecha, b }) => {
     if (!dia) throw httpError(409, 'No hay lista de control para este día.');
     const idProducto = idProductoDe(b.idProducto);
-    buscarFila(dia, idProducto);
+    const f = buscarFila(dia, idProducto);
     const texto = String(b.texto ?? '').trim();
-    if (texto.length > MAX_OBSERVACION) throw httpError(400, `La respuesta admite hasta ${MAX_OBSERVACION} caracteres.`);
-    await evento(ctx, suc, fecha, 'respuesta', { idProducto, texto });
-    const respuesta = texto ? { texto, usuario: ctx.usuario, fecha: ahora().toISOString() } : null;
-    return { dia: conFila(dia, idProducto, { respuesta }) };
-  }, { central: true }));
-
-  router.post('/api/control-fisico/observacion', escribir(async ({ ctx, dia, suc, fecha, b }) => {
-    exigirEditable(dia, fecha);
-    const idProducto = idProductoDe(b.idProducto);
-    buscarFila(dia, idProducto);
-    const texto = String(b.texto ?? '').trim();
-    if (texto.length > MAX_OBSERVACION) throw httpError(400, `La observación admite hasta ${MAX_OBSERVACION} caracteres.`);
-    await evento(ctx, suc, fecha, 'observacion', { idProducto, texto });
-    return { dia: conFila(dia, idProducto, { observacion: texto }) };
+    if (!texto) throw httpError(400, 'Escribí un mensaje.');
+    if (texto.length > MAX_OBSERVACION) throw httpError(400, `El mensaje admite hasta ${MAX_OBSERVACION} caracteres.`);
+    // La página central siempre manda sucursal; la de sucursal nunca (un admin ahí escribe como sucursal).
+    const lado = ctx.esCentral && b.sucursal != null ? 'central' : 'sucursal';
+    await evento(ctx, suc, fecha, 'mensaje', { idProducto, texto, lado });
+    const mensaje = { texto, usuario: ctx.usuario, lado, fecha: ahora().toISOString() };
+    return { dia: conFila(dia, idProducto, { mensajes: [...(f.mensajes || []), mensaje] }) };
   }));
 
   router.post('/api/control-fisico/cerrar', escribir(async ({ ctx, cfg, dia, suc, fecha }) => {
@@ -289,13 +296,33 @@ module.exports = function crearRutasControlFisico(deps) {
     const faltantes = cf.faltantesCierre(filas, cfg.preguntas);
     if (faltantes.length) return { dia: releido, error: httpError(409, 'Hay diferencias sin checklist completo.', { faltantes }) };
     await evento(ctx, suc, fecha, 'cierre', { stock: filas.map(f => ({ idProducto: f.idProducto, stock: f.stockSistema, contada: f.contada })) });
-    return { dia: { ...releido, estado: 'cerrado', cerradoPor: ctx.usuario, cerradoEn: ahora().toISOString(), reabierto: false } };
+    // El cierre de la sucursal pasa a aprobación de la central; el cierre final es POST /aprobar.
+    return { dia: { ...releido, estado: 'en_aprobacion', enviadoAprobacionPor: ctx.usuario, enviadoAprobacionEn: ahora().toISOString(), reabierto: false, rechazado: false } };
   }));
+
+  const exigirEnAprobacion = dia => {
+    if (!dia) throw httpError(409, 'Esta sucursal no tuvo control ese día.');
+    if (dia.estado !== 'en_aprobacion') throw httpError(409, 'El día no está en aprobación.');
+  };
+
+  router.post('/api/control-fisico/aprobar', escribir(async ({ ctx, dia, suc, fecha }) => {
+    exigirEnAprobacion(dia);
+    await evento(ctx, suc, fecha, 'aprobar', {});
+    return { dia: { ...dia, estado: 'cerrado', cerradoPor: ctx.usuario, cerradoEn: ahora().toISOString(), rechazado: false, rechazo: null } };
+  }, { central: true }));
+
+  router.post('/api/control-fisico/rechazar', escribir(async ({ ctx, dia, suc, fecha, b }) => {
+    exigirEnAprobacion(dia);
+    const motivo = String(b.motivo ?? '').trim();
+    if (!motivo || motivo.length > MAX_OBSERVACION) throw httpError(400, `Indicá el motivo del rechazo (hasta ${MAX_OBSERVACION} caracteres).`);
+    await evento(ctx, suc, fecha, 'rechazar', { motivo });
+    return { dia: { ...dia, estado: 'abierto', rechazado: true, rechazo: { motivo, usuario: ctx.usuario, fecha: ahora().toISOString() } } };
+  }, { central: true }));
 
   router.post('/api/control-fisico/reabrir', escribir(async ({ ctx, dia, suc, fecha }) => {
     if (!ctx.esAdmin) throw httpError(403, 'Solo un administrador puede reabrir un día.');
     if (!dia) throw httpError(409, 'Esta sucursal no tuvo control ese día.');
-    if (dia.estado === 'abierto') throw httpError(409, 'El día no está cerrado.');
+    if (dia.estado === 'abierto') throw httpError(409, 'El día no está cerrado.'); // cerrado, error_operativo o en_aprobacion
     await evento(ctx, suc, fecha, 'reabrir', { estadoAnterior: dia.estado });
     return { dia: { ...dia, estado: 'abierto', reabierto: true, reabiertoPor: ctx.usuario, reabiertoEn: ahora().toISOString(), cerradoPor: null, cerradoEn: null } };
   }, { central: true }));
@@ -425,10 +452,45 @@ module.exports = function crearRutasControlFisico(deps) {
       lista = r.lista;
       const v = vista(suc, fecha, r.cfg, r.dia, r.lista);
       filas.push({ id: suc.id, nombre: suc.nombre, esDiaControl: v.esDiaControl, sinControl: v.sinControl, estado: v.estado,
-        ...cf.resumenFilas((r.dia && r.dia.filas) || [], r.cfg.preguntas, v.estado), cerradoEn: v.cerradoEn });
+        ...cf.resumenFilas((r.dia && r.dia.filas) || [], r.cfg.preguntas, v.estado), cerradoEn: v.cerradoEn,
+        enviadoAprobacionPor: v.enviadoAprobacionPor, enviadoAprobacionEn: v.enviadoAprobacionEn });
     }
     if (!filas.length) lista = (await store.leerLista(fecha)).lista || null;
-    return { fecha, lista: { estado: lista ? lista.estado : 'sin_control', enviadaEn: (lista && lista.enviadaEn) || null, total: lista ? lista.productos.length : 0 }, sucursales: filas };
+    return {
+      fecha, lista: { estado: lista ? lista.estado : 'sin_control', enviadaEn: (lista && lista.enviadaEn) || null, total: lista ? lista.productos.length : 0 },
+      sucursales: filas, pendientesAprobacion: filas.filter(f => f.estado === 'en_aprobacion').length,
+    };
+  }));
+
+  // Días cerrados (aprobados) o en error operativo, leídos de listas/AAAA-MM-DD.json del rango.
+  router.get('/api/control-fisico/historial', api(async req => {
+    const ctx = contexto(req);
+    exigirCentral(ctx);
+    const hoy = cf.fechaLocal(ahora());
+    const hasta = hayValor(req.query.hasta) ? req.query.hasta : hoy;
+    const desde = hayValor(req.query.desde) ? req.query.desde : cf.sumarDias(hasta, -(HISTORIAL_DIAS_DEFAULT - 1));
+    if (!cf.fechaValida(desde) || !cf.fechaValida(hasta)) throw httpError(400, 'desde y hasta tienen que ser AAAA-MM-DD.');
+    if (desde > hasta) throw httpError(400, 'desde no puede ser posterior a hasta.');
+    if (cf.sumarDias(desde, HISTORIAL_DIAS_MAX - 1) < hasta) throw httpError(400, `El rango admite hasta ${HISTORIAL_DIAS_MAX} días.`);
+    const lista = await sucursales();
+    const filtro = hayValor(req.query.sucursal) ? (await sucursalDe(ctx, req.query.sucursal, false)).id : null;
+    const cfg = cf.normalizarConfig(await store.leerConfig());
+    const dias = [];
+    for (const fecha of (await store.fechasConLista()).filter(f => f >= desde && f <= hasta)) {
+      for (const [id, dia] of Object.entries((await store.leerLista(fecha)).sucursales || {})) {
+        if (dia.estado !== 'cerrado' && dia.estado !== 'error_operativo') continue;
+        if (filtro && Number(id) !== filtro) continue;
+        const s = lista.find(x => x.id === Number(id));
+        const r = cf.resumenFilas(dia.filas || [], cfg.preguntas, dia.estado);
+        dias.push({
+          fecha, sucursal: { id: Number(id), nombre: s ? s.nombre : `Sucursal ${id}` }, estado: dia.estado,
+          cerradoPor: dia.cerradoPor || null, cerradoEn: dia.cerradoEn || null,
+          total: r.total, ok: r.ok, conDiferencia: r.pendientes + r.revisadas, revisadas: r.revisadas,
+        });
+      }
+    }
+    dias.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.sucursal.nombre.localeCompare(b.sucursal.nombre, 'es'));
+    return { dias };
   }));
 
   router.get('/api/control-fisico/buscar-producto', api(async req => {
@@ -465,7 +527,7 @@ module.exports = function crearRutasControlFisico(deps) {
     for (const fecha of pendientes) {
       const dias = (await store.leerLista(fecha)).sucursales || {};
       for (const [id, dia] of Object.entries(dias)) {
-        if (dia.estado === 'abierto' && !dia.reabierto) await store.encolar(() => prepararDia(Number(id), fecha));
+        if (dia.estado === 'abierto' && !dia.reabierto && !dia.rechazado) await store.encolar(() => prepararDia(Number(id), fecha));
       }
     }
     pasadosRevisados = true;

@@ -206,11 +206,11 @@ test('rutas: sesión, módulo y aislamiento de sucursal', async () => {
     assert.strictEqual((await t.pedir('otro', 'GET', '/api/control-fisico/hoy')).status, 403);
     const r = await t.pedir('suc2', 'GET', '/api/control-fisico/hoy?sucursal=3');
     assert.strictEqual(r.body.sucursal.id, 2, 'ignora la sucursal pedida');
-    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/observacion', { sucursal: 3, idProducto: '20', texto: 'x' })).status, 403);
+    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/mensaje', { sucursal: 3, idProducto: '20', texto: 'x' })).status, 403);
     assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/hoy')).status, 400);
     assert.strictEqual((await t.pedir('suc2', 'GET', '/api/control-fisico/panel')).status, 403);
     assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/hoy?sucursal=1')).status, 400, 'la central no tiene control');
-    for (const [m, ruta] of [['GET', 'lista'], ['POST', 'lista/enviar'], ['POST', 'lista/regenerar'], ['POST', 'asignar'], ['POST', 'quitar'], ['POST', 'reabrir']]) {
+    for (const [m, ruta] of [['GET', 'lista'], ['POST', 'lista/enviar'], ['POST', 'lista/regenerar'], ['POST', 'asignar'], ['POST', 'quitar'], ['POST', 'reabrir'], ['POST', 'aprobar'], ['POST', 'rechazar'], ['GET', 'historial']]) {
       assert.strictEqual((await t.pedir('suc2', m, `/api/control-fisico/${ruta}`, m === 'POST' ? { fecha: HOY, sucursal: 2, idProducto: '99' } : undefined)).status, 403, ruta);
     }
   } finally { t.cerrar(); }
@@ -269,7 +269,7 @@ test('rutas: borrador, edición, envío único y flujo completo de la sucursal',
     for (const p of PREG) await t.pedir('suc2', 'POST', '/api/control-fisico/checklist', { idProducto: '10', preguntaId: p.id, marcado: true });
     r = await t.pedir('suc2', 'POST', '/api/control-fisico/cerrar', {});
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.deepStrictEqual([r.body.estado, r.body.filas.find(f => f.idProducto === '10').estado], ['cerrado', 'revisada']);
+    assert.deepStrictEqual([r.body.estado, r.body.filas.find(f => f.idProducto === '10').estado], ['en_aprobacion', 'revisada']);
     assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/reabrir', { sucursal: 2, fecha: HOY })).status, 403);
     r = await t.pedir('admin', 'POST', '/api/control-fisico/reabrir', { sucursal: 2, fecha: HOY });
     assert.deepStrictEqual([r.body.estado, r.body.reabierto], ['abierto', true]);
@@ -462,7 +462,7 @@ test('rutas: día pasado reabierto lo edita y cierra la central con fecha; sin e
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     assert.strictEqual(r.body.estado, 'abierto', 'el cierre automático no toca el reabierto');
     r = await t.pedir('central', 'POST', '/api/control-fisico/cerrar', { sucursal: 2, fecha: HOY });
-    assert.deepStrictEqual([r.status, r.body.estado, r.body.reabierto], [200, 'cerrado', false]);
+    assert.deepStrictEqual([r.status, r.body.estado, r.body.reabierto], [200, 'en_aprobacion', false]);
     assert.strictEqual((await t.pedir('admin', 'POST', '/api/control-fisico/reabrir', { sucursal: 2, fecha: '2026-12-07' })).status, 409);
   } finally { t.cerrar(); }
 });
@@ -504,7 +504,7 @@ test('rutas: sucursal en esperando_lista no puede escribir nada ni pedir otra fe
   const t = armar();
   try {
     await t.pedir('central', 'GET', `/api/control-fisico/lista?fecha=${HOY}`);
-    for (const [ruta, body] of [['actualizar', { items: [{ idProducto: '10', contada: 1 }] }], ['checklist', { idProducto: '10', preguntaId: 'p1', marcado: true }], ['observacion', { idProducto: '10', texto: 'x' }], ['cerrar', {}]]) {
+    for (const [ruta, body] of [['actualizar', { items: [{ idProducto: '10', contada: 1 }] }], ['checklist', { idProducto: '10', preguntaId: 'p1', marcado: true }], ['mensaje', { idProducto: '10', texto: 'x' }], ['cerrar', {}]]) {
       const r = await t.pedir('suc2', 'POST', `/api/control-fisico/${ruta}`, body);
       assert.deepStrictEqual([r.status, r.body.error], [409, 'No hay lista de control para este día.'], ruta);
     }
@@ -546,18 +546,127 @@ test('rutas: /hoy?stock=1 suma stock de central + sucursales solo para la centra
   } finally { t.cerrar(); }
 });
 
-test('rutas: respuesta de la central por producto, visible para la sucursal; la sucursal no puede responder', async () => {
+test('rutas: chat por producto entre sucursal y central, con lado y orden', async () => {
   const t = armar();
   try {
     await t.pedir('central', 'GET', `/api/control-fisico/lista?fecha=${HOY}`);
     assert.strictEqual((await t.enviar()).status, 200);
     const id = (await t.pedir('suc2', 'GET', '/api/control-fisico/hoy')).body.filas[0].idProducto;
-    let r = await t.pedir('central', 'POST', '/api/control-fisico/respuesta', { sucursal: 2, idProducto: id, texto: 'Revisá el remito 123' });
+    let r = await t.pedir('suc2', 'POST', '/api/control-fisico/mensaje', { idProducto: id, texto: 'No encuentro el remito' });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    const fila = (await t.pedir('suc2', 'GET', '/api/control-fisico/hoy')).body.filas.find(f => f.idProducto === id);
-    assert.deepStrictEqual([fila.respuesta.texto, fila.respuesta.usuario], ['Revisá el remito 123', 'central']);
-    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/respuesta', { idProducto: id, texto: 'x' })).status, 403);
-    r = await t.pedir('central', 'POST', '/api/control-fisico/respuesta', { sucursal: 2, idProducto: id, texto: '' });
-    assert.strictEqual(r.body.filas.find(f => f.idProducto === id).respuesta, null, 'vacío la borra');
+    r = await t.pedir('central', 'POST', '/api/control-fisico/mensaje', { sucursal: 2, idProducto: id, texto: 'Revisá el 123' });
+    const msgs = (await t.pedir('suc2', 'GET', '/api/control-fisico/hoy')).body.filas.find(f => f.idProducto === id).mensajes;
+    assert.deepStrictEqual(msgs.map(m => [m.lado, m.usuario, m.texto]), [['sucursal', 'suc2', 'No encuentro el remito'], ['central', 'central', 'Revisá el 123']]);
+    const vivo = await t.pedir('suc2', 'GET', '/api/control-fisico/mensajes');
+    assert.strictEqual(vivo.body.mensajes[id].length, 2, 'refresco en vivo trae los chats');
+    assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/mensajes?sucursal=2')).body.mensajes[id].length, 2);
+    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/mensaje', { idProducto: id, texto: '  ' })).status, 400, 'vacío no');
+    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/mensaje', { sucursal: 3, idProducto: id, texto: 'x' })).status, 403, 'otra sucursal no');
+  } finally { t.cerrar(); }
+});
+
+// ── Aprobación de cierre e historial ───────────────────────────────────────────
+// Deja la sucursal 2 lista para cerrar: todo contado igual al stock (sin diferencias).
+async function contarTodo(t, user = 'suc2', extra = {}) {
+  const filas = (await t.pedir('central', 'GET', '/api/control-fisico/hoy?sucursal=2' + (extra.fecha ? `&fecha=${extra.fecha}` : ''))).body.filas;
+  const items = filas.map(f => ({ idProducto: f.idProducto, contada: Math.max(0, f.stockSistema) }));
+  return t.pedir(user, 'POST', '/api/control-fisico/actualizar', { ...extra, items });
+}
+
+test('aprobación: cerrar → en_aprobacion → aprobar → cerrado y en el historial', async () => {
+  const t = armar();
+  try {
+    t.stock[2] = [P('11', 5), P('12', 3, 'Queso', true)];
+    await t.enviar();
+    assert.strictEqual((await contarTodo(t)).status, 200);
+    let r = await t.pedir('suc2', 'POST', '/api/control-fisico/cerrar', {});
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.deepStrictEqual([r.body.estado, r.body.enviadoAprobacionPor, r.body.cerradoPor, r.body.rechazo, r.body.rechazado], ['en_aprobacion', 'suc2', null, null, false]);
+    assert.match(r.body.enviadoAprobacionEn, /^\d{4}-\d{2}-\d{2}T/);
+    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/actualizar', { items: [{ idProducto: '11', contada: 1 }] })).status, 409, 'en aprobación no se edita');
+    r = await t.pedir('central', 'GET', `/api/control-fisico/panel?fecha=${HOY}`);
+    assert.deepStrictEqual([r.body.pendientesAprobacion, r.body.sucursales.find(s => s.id === 2).estado, r.body.sucursales.find(s => s.id === 2).enviadoAprobacionPor], [1, 'en_aprobacion', 'suc2']);
+    assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/historial')).body.dias.length, 0, 'en aprobación no va al historial');
+
+    t.reloj.ahora = new Date(2026, 11, 8, 13, 5);
+    await t.router.chequearCierres();
+    assert.strictEqual(t.leer(HOY).sucursales[2].estado, 'en_aprobacion', 'el cierre automático no toca en_aprobacion');
+
+    r = await t.pedir('central', 'POST', '/api/control-fisico/aprobar', { sucursal: 2, fecha: HOY });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.deepStrictEqual([r.body.estado, r.body.cerradoPor, r.body.rechazado], ['cerrado', 'central', false]);
+    assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/aprobar', { sucursal: 2, fecha: HOY })).status, 409, 'ya aprobado');
+    r = await t.pedir('central', 'GET', '/api/control-fisico/historial?sucursal=2');
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const [d] = r.body.dias;
+    assert.deepStrictEqual([d.fecha, d.sucursal, d.estado, d.cerradoPor, d.total, d.ok, d.conDiferencia, d.revisadas], [HOY, { id: 2, nombre: 'Suc 2' }, 'cerrado', 'central', 4, 4, 0, 0]); // la lista suma productos de la suc 3
+    r = await t.pedir('central', 'GET', '/api/control-fisico/historial');
+    assert.deepStrictEqual(r.body.dias.map(x => [x.sucursal.id, x.estado]), [[2, 'cerrado'], [3, 'error_operativo']], 'sin sucursal trae todas');
+    const eventos = fs.readFileSync(path.join(t.dir, 'eventos.jsonl'), 'utf8');
+    assert.ok(eventos.includes('"tipo":"aprobar"'));
+  } finally { t.cerrar(); }
+});
+
+test('aprobación: rechazar → abierto y editable pasadas las 13 → cerrar de nuevo → aprobar', async () => {
+  const t = armar();
+  try {
+    t.stock[2] = [P('11', 5)];
+    await t.enviar();
+    await contarTodo(t);
+    await t.pedir('suc2', 'POST', '/api/control-fisico/cerrar', {});
+    assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/rechazar', { sucursal: 2, fecha: HOY })).status, 400, 'sin motivo');
+    assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/rechazar', { sucursal: 2, fecha: HOY, motivo: '   ' })).status, 400);
+    assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/rechazar', { sucursal: 2, fecha: HOY, motivo: 'x'.repeat(501) })).status, 400);
+    let r = await t.pedir('central', 'POST', '/api/control-fisico/rechazar', { sucursal: 2, fecha: HOY, motivo: 'Recontá el 11' });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.deepStrictEqual([r.body.estado, r.body.rechazado, r.body.rechazo.motivo, r.body.rechazo.usuario], ['abierto', true, 'Recontá el 11', 'central']);
+    assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/rechazar', { sucursal: 2, fecha: HOY, motivo: 'otra' })).status, 409, 'rechazar exige en_aprobacion');
+
+    t.reloj.ahora = new Date(2026, 11, 8, 15, 0);
+    await t.router.chequearCierres();
+    r = await t.pedir('suc2', 'GET', '/api/control-fisico/hoy');
+    assert.deepStrictEqual([r.body.estado, r.body.rechazado, r.body.enHorario], ['abierto', true, true], 'el cierre automático no toca el rechazado');
+    r = await t.pedir('suc2', 'POST', '/api/control-fisico/actualizar', { items: [{ idProducto: '11', contada: 5 }] });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    r = await t.pedir('suc2', 'POST', '/api/control-fisico/cerrar', {});
+    assert.deepStrictEqual([r.status, r.body.estado, r.body.rechazado, r.body.rechazo.motivo], [200, 'en_aprobacion', false, 'Recontá el 11']);
+    r = await t.pedir('central', 'POST', '/api/control-fisico/aprobar', { sucursal: 2, fecha: HOY });
+    assert.deepStrictEqual([r.body.estado, r.body.rechazado, r.body.rechazo], ['cerrado', false, null]);
+  } finally { t.cerrar(); }
+});
+
+test('aprobación: aprobar fuera de en_aprobacion 409; la sucursal no aprueba, rechaza ni ve historial', async () => {
+  const t = armar();
+  try {
+    await t.enviar();
+    assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/aprobar', { sucursal: 2, fecha: HOY })).status, 409, 'abierto');
+    assert.strictEqual((await t.pedir('central', 'POST', '/api/control-fisico/aprobar', { sucursal: 2, fecha: '2026-12-01' })).status, 409, 'sin día');
+    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/aprobar', {})).status, 403);
+    assert.strictEqual((await t.pedir('suc2', 'POST', '/api/control-fisico/rechazar', { motivo: 'x' })).status, 403);
+    assert.strictEqual((await t.pedir('suc2', 'GET', '/api/control-fisico/historial')).status, 403);
+  } finally { t.cerrar(); }
+});
+
+test('historial: default 15 días, rango máximo 93, fechas inválidas 400, orden por fecha desc', async () => {
+  const t = armar();
+  try {
+    const listas = path.join(t.dir, 'listas');
+    fs.mkdirSync(listas, { recursive: true });
+    const dia = (estado, extra = {}) => ({ estado, cerradoPor: 'x', cerradoEn: 'y', filas: [{ ...cf.filaNueva(P('11', 5), 'azar'), contada: 4 }], ...extra });
+    const lista = { estado: 'enviada', productos: [] };
+    fs.writeFileSync(path.join(listas, '2026-11-23.json'), JSON.stringify({ lista, sucursales: { 2: dia('cerrado') } })); // fuera del default
+    fs.writeFileSync(path.join(listas, '2026-11-24.json'), JSON.stringify({ lista, sucursales: { 3: dia('cerrado'), 2: dia('error_operativo') } }));
+    fs.writeFileSync(path.join(listas, '2026-12-07.json'), JSON.stringify({ lista, sucursales: { 2: dia('cerrado'), 3: dia('en_aprobacion') } }));
+    let r = await t.pedir('central', 'GET', '/api/control-fisico/historial');
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.deepStrictEqual(r.body.dias.map(d => [d.fecha, d.sucursal.id, d.estado]), [['2026-12-07', 2, 'cerrado'], ['2026-11-24', 2, 'error_operativo'], ['2026-11-24', 3, 'cerrado']]);
+    assert.deepStrictEqual([r.body.dias[0].conDiferencia, r.body.dias[0].ok], [1, 0]);
+    r = await t.pedir('central', 'GET', '/api/control-fisico/historial?desde=2026-11-23&hasta=2026-11-23&sucursal=2');
+    assert.deepStrictEqual(r.body.dias.map(d => d.fecha), ['2026-11-23']);
+    assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/historial?desde=2026-09-07&hasta=2026-12-08')).status, 200, '93 días');
+    assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/historial?desde=2026-09-06&hasta=2026-12-08')).status, 400, '94 días');
+    assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/historial?desde=2026-12-08&hasta=2026-12-01')).status, 400);
+    assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/historial?desde=2026-02-30')).status, 400);
+    assert.strictEqual((await t.pedir('central', 'GET', '/api/control-fisico/historial?sucursal=1')).status, 400);
   } finally { t.cerrar(); }
 });

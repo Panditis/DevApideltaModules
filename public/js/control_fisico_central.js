@@ -21,6 +21,7 @@
   function chipSucursal(s) {
     if (s.sinControl) return '<span class="cf-chip cf-chip--neutro">Feriado / sin control</span>';
     if (!s.esDiaControl) return '<span class="cf-chip cf-chip--neutro">No es día de control</span>';
+    if (s.estado === 'en_aprobacion') return '<span class="cf-chip cf-chip--warn">En aprobación</span>';
     if (s.estado === 'cerrado') return '<span class="cf-chip cf-chip--ok">Cerrado</span>';
     if (s.estado === 'error_operativo') return '<span class="cf-chip cf-chip--crit">Error operativo</span>';
     if (s.estado === 'esperando_lista') return '<span class="cf-chip cf-chip--neutro">Esperando lista</span>';
@@ -39,7 +40,7 @@
       ${activa ? `<div class="grid grid-cols-4 gap-2">
         ${dato(`${s.contados}/${s.total}`, 'Contados')}${dato(s.ok, 'OK', 'text-ok')}${dato(s.pendientes, 'Pendientes', s.pendientes ? 'text-warn' : '')}
         <div><div class="cf-rev">${esc(s.revisadas)}</div><div class="text-[11px] uppercase font-semibold" style="color:#0958d9">Revisadas</div></div></div>
-        <p class="text-xs text-gris mt-2">${s.cerradoEn ? `Cierre: ${esc(fmtHora(s.cerradoEn))}` : 'Sin cierre'}</p>
+        <p class="text-xs text-gris mt-2">${s.estado === 'en_aprobacion' && s.enviadoAprobacionEn ? `Enviado: ${esc(fmtHora(s.enviadoAprobacionEn))}` : s.cerradoEn ? `Cierre: ${esc(fmtHora(s.cerradoEn))}` : 'Sin cierre'}</p>
         ${sinConteo(s) ? '<p class="cf-aviso cf-aviso--warn text-xs mt-2">Cerró sin contar ningún producto.</p>' : ''}` : ''}
     </button>`;
   }
@@ -48,7 +49,9 @@
     const cola = panel.sucursales.reduce((a, s) => a + (s.revisadas || 0), 0);
     const vacias = panel.sucursales.filter(sinConteo);
     $('panel').className = 'grid gap-4';
+    const esperando = panel.sucursales.filter(s => s.estado === 'en_aprobacion');
     $('panel').innerHTML = `
+      ${panel.pendientesAprobacion > 0 ? `<div class="cf-aviso cf-aviso--warn" role="status"><strong>${panel.pendientesAprobacion} sucursal${panel.pendientesAprobacion === 1 ? '' : 'es'} esperando aprobación</strong>${esperando.length ? ': ' + esperando.map(s => esc(s.nombre)).join(', ') : ''}.</div>` : ''}
       ${listaEstado && listaEstado !== 'enviada' ? '<div class="cf-aviso cf-aviso--info" role="status">La lista del día todavía no se envió: las sucursales ven “Esperando lista”. Revisala y enviala desde la pestaña Lista del día.</div>' : ''}
       ${vacias.length ? `<div class="cf-aviso cf-aviso--warn"><strong>Atención:</strong> cerraron el control sin contar ningún producto: ${vacias.map(s => esc(s.nombre)).join(', ')}.</div>` : ''}
       <div class="cf-aviso cf-aviso--info"><strong>${cola}</strong> producto${cola === 1 ? '' : 's'} revisado${cola === 1 ? '' : 's'} para corregir en Siga (cola de correcciones de Stock e Inventario) · ${esc(fmtFecha(panel.fecha))}.</div>
@@ -67,19 +70,23 @@
   // ── Detalle de una sucursal ────────────────────────────────────────────────
   function renderDetalle() {
     const d = detalle.data;
+    CF.chatContexto('central', `${d.sucursal.id}-${d.fecha}`);
     const r = resumen(d.filas);
     $('vista-detalle').innerHTML = `
       <div class="flex items-center gap-3 flex-wrap">
         <button type="button" class="cf-btn" id="det-volver">← Volver al panel</button>
         <h2 class="text-lg font-bold">${esc(d.sucursal.nombre)} · ${esc(fmtFecha(d.fecha))}</h2>
         ${chipSucursal({ ...d })}
+        ${d.estado === 'en_aprobacion' ? `<span class="text-sm text-gris">Enviado por ${esc(d.enviadoAprobacionPor)} el ${esc(fmtFechaHora(d.enviadoAprobacionEn))}</span>` : ''}
+        ${d.estado === 'en_aprobacion' ? '<span class="ml-auto flex gap-2"><button type="button" class="cf-btn cf-btn--pri" id="det-aprobar">Aprobar cierre</button><button type="button" class="cf-btn cf-btn--peligro" id="det-rechazar">Rechazar</button></span>' : ''}
         ${d.estado === 'cerrado' ? `<span class="text-sm text-gris">Cerrado por ${esc(d.cerradoPor)} el ${esc(fmtFechaHora(d.cerradoEn))}</span>` : ''}
         ${(d.estado === 'cerrado' || d.estado === 'error_operativo') && esAdmin ? '<button type="button" class="cf-btn ml-auto" id="det-reabrir">Reabrir día</button>' : ''}
         ${(d.columnasStock || []).length ? `<button type="button" class="cf-btn" id="det-stock" aria-pressed="${verStock}">${verStock ? 'Ocultar stocks' : 'Mostrar stocks'}</button>` : ''}
         ${editable(d) ? `<button type="button" class="cf-btn cf-btn--pri ml-auto" id="det-cerrar"${r.pendientes > 0 ? ' disabled' : ''}>Cerrar control</button>` : ''}
       </div>
+      ${d.rechazo ? `<div class="cf-aviso cf-aviso--crit" role="status">Rechazo anterior: ${esc(d.rechazo.motivo)} (${esc(d.rechazo.usuario)} · ${esc(fmtFechaHora(d.rechazo.fecha))})</div>` : ''}
       <p class="text-sm font-semibold">${r.total} productos · ${r.ok} OK · ${r.pendientes} pendientes · ${r.revisadas} revisadas</p>
-      <div class="cf-card shadow-fluent" style="padding:0;overflow-x:auto">${renderTabla(verStock ? d : { ...d, columnasStock: [] }, { editable: editable(d), abiertos, escritos, faltantes, acciones: accionesFila })}</div>`;
+      <div class="cf-card shadow-fluent" style="padding:0;overflow-x:auto">${renderTabla(verStock ? d : { ...d, columnasStock: [] }, { editable: editable(d), abiertos, escritos, faltantes })}</div>`;
   }
 
   async function abrirSucursal(id) {
@@ -96,15 +103,7 @@
 
   // Ocultar/mostrar columnas de stock de central y sucursales en el detalle (se recuerda en este navegador).
   let verStock = localStorage.getItem('cf-ver-stock') !== '0';
-  const accionesFila = f => `<button type="button" class="cf-btn" data-resp="${esc(f.idProducto)}" aria-label="Responder a la sucursal sobre ${esc(f.nombre)}">${f.respuesta ? 'Editar respuesta' : 'Responder'}</button>`;
-
-  async function responder(idProducto) {
-    const f = detalle.data.filas.find(x => String(x.idProducto) === idProducto);
-    if (!f) return;
-    const texto = await apdPedir(`Indicación para la sucursal sobre ${f.plu} · ${f.nombre}. Dejalo vacío para borrarla.`, f.respuesta ? f.respuesta.texto : '', { titulo: 'Responder a la sucursal' });
-    if (texto === null) return;
-    if (await postDia('respuesta', { idProducto, texto })) toast(texto.trim() ? 'Respuesta enviada' : 'Respuesta borrada');
-  }
+  CF.chatEnVivo(() => (detalle && !$('vista-detalle').hidden ? `${BASE}/mensajes?sucursal=${encodeURIComponent(detalle.id)}&fecha=${encodeURIComponent(fecha())}` : null), () => detalle && detalle.data);
 
   async function postDia(ruta, body) {
     try { await api(`${BASE}/${ruta}`, { sucursal: detalle.id, fecha: fecha(), ...body }); await abrirSucursal(detalle.id); return true; }
@@ -131,6 +130,17 @@
     if (await postDia('cerrar', {})) toast('Control cerrado');
   }
 
+  async function aprobar() {
+    const ok = await apdConfirmar(`¿Aprobar el cierre de ${detalle.data.sucursal.nombre} del ${fmtFecha(detalle.data.fecha)}? Queda como cierre final en el historial.`, { titulo: 'Aprobar cierre', aceptar: 'Aprobar cierre' });
+    if (ok && await postDia('aprobar', {})) toast('Cierre aprobado');
+  }
+
+  async function rechazar() {
+    const motivo = await apdPedir('Motivo del rechazo (la sucursal lo va a ver):', '', { titulo: 'Rechazar cierre' });
+    if (motivo == null || !motivo.trim()) return;
+    if (await postDia('rechazar', { motivo: motivo.trim() })) toast('Cierre rechazado: la sucursal puede corregirlo');
+  }
+
   async function reabrir() {
     const ok = await apdConfirmar(`¿Reabrir el control de ${detalle.data.sucursal.nombre} del ${fmtFecha(detalle.data.fecha)}? Solo un administrador puede hacerlo.`, { titulo: 'Reabrir día', aceptar: 'Reabrir' });
     if (!ok) return;
@@ -153,23 +163,36 @@
     if (b.id === 'det-volver') volver();
     else if (b.id === 'det-reabrir') reabrir();
     else if (b.id === 'det-cerrar') cerrarDia();
+    else if (b.id === 'det-aprobar') aprobar();
+    else if (b.id === 'det-rechazar') rechazar();
     else if (b.id === 'det-stock') { verStock = !verStock; localStorage.setItem('cf-ver-stock', verStock ? '1' : '0'); renderDetalle(); }
-    else if (b.dataset.resp) responder(b.dataset.resp);
     else if (b.dataset.upd) actualizar(b.dataset.upd);
-    else if (b.dataset.obs) postDia('observacion', { idProducto: b.dataset.obs, texto: $('obs-' + b.dataset.obs).value }).then(ok => { if (ok) { CF.borradoresObs.delete(b.dataset.obs); toast('Observación guardada'); } });
+    else if (b.dataset.msg) { const texto = $('msg-' + b.dataset.msg).value.trim(); if (texto) { CF.borradoresObs.delete(b.dataset.msg); postDia('mensaje', { idProducto: b.dataset.msg, texto }).then(ok => { if (!ok) CF.borradoresObs.set(b.dataset.msg, texto); }); } }
     else if (b.dataset.exp) { abiertos.has(b.dataset.exp) ? abiertos.delete(b.dataset.exp) : abiertos.add(b.dataset.exp); renderDetalle(); }
   });
 
-  const TABS = ['lista', 'panel', 'config'];
+  // Historial necesita los nombres de sucursal del panel; click en fila abre el detalle de ese día.
+  const abrirHistorial = async () => {
+    if (!panel) await cargarPanel(true);
+    CFHistorial.abrir($('vista-historial'), panel ? panel.sucursales : [], async (id, f) => {
+      $('fecha').value = f; panel = null; detalle = null;
+      await abrirSucursal(id);
+      mostrarTab('panel');
+    });
+  };
+
+  const TABS = ['lista', 'panel', 'historial', 'config'];
   let tabActual = 'lista';
   function mostrarTab(cual) {
     tabActual = cual;
     TABS.forEach(t => { const on = t === cual; $('tab-' + t).classList.toggle('on', on); $('tab-' + t).setAttribute('aria-selected', String(on)); });
     $('vista-lista').hidden = cual !== 'lista';
     $('vista-config').hidden = cual !== 'config';
+    $('vista-historial').hidden = cual !== 'historial';
     $('vista-panel').hidden = cual !== 'panel' || !!detalle;
     $('vista-detalle').hidden = cual !== 'panel' || !detalle;
     if (cual === 'config') abrirConfig();
+    else if (cual === 'historial') abrirHistorial();
     else if (cual === 'panel' && !detalle) cargarPanel(!!panel);
   }
   TABS.forEach(t => $('tab-' + t).addEventListener('click', () => mostrarTab(t)));
@@ -177,6 +200,7 @@
   $('btn-recargar').addEventListener('click', () => {
     if (tabActual === 'lista') CFLista.cargar();
     else if (tabActual === 'panel') (detalle ? abrirSucursal(detalle.id) : cargarPanel());
+    else if (tabActual === 'historial') CFHistorial.buscar();
     else abrirConfig();
   });
 

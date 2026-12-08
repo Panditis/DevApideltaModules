@@ -27,6 +27,7 @@
   <div role="tablist" aria-label="Secciones" class="flex gap-1 border-b border-borde">
     <button id="tab-lista" role="tab" aria-selected="true" aria-controls="vista-lista" class="tab on" type="button">Lista del día</button>
     <button id="tab-panel" role="tab" aria-selected="false" aria-controls="vista-panel" class="tab" type="button">Panel de sucursales</button>
+    <button id="tab-historial" role="tab" aria-selected="false" aria-controls="vista-historial" class="tab" type="button">Historial</button>
     <button id="tab-config" role="tab" aria-selected="false" aria-controls="vista-config" class="tab" type="button">Configuración</button>
   </div>
 
@@ -38,6 +39,8 @@
 
   <section id="vista-detalle" hidden class="cf-vista" aria-label="Detalle de sucursal"></section>
 
+  <section id="vista-historial" role="tabpanel" aria-labelledby="tab-historial" hidden class="cf-vista"></section>
+
   <section id="vista-config" role="tabpanel" aria-labelledby="tab-config" hidden class="cf-vista"></section>
 </main>
 
@@ -45,6 +48,7 @@
 <script src="/js/control_fisico_comun.js"></script>
 <script src="/js/control_fisico_lista.js"></script>
 <script src="/js/control_fisico_config.js"></script>
+<script src="/js/control_fisico_historial.js"></script>
 <script src="/js/control_fisico_central.js"></script>
 </body>
 </html>

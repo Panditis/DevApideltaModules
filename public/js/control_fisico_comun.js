@@ -55,14 +55,51 @@ const CF = (() => {
     revisadas: filas.filter(f => f.estado === 'revisada').length,
   });
 
-  // Observaciones escritas y no guardadas, por idProducto: sobreviven al re-render (p. ej. al tildar el checklist).
+  // Mensajes de chat escritos y no enviados, por idProducto: sobreviven al re-render (p. ej. al tildar el checklist).
   const borradoresObs = new Map();
   document.addEventListener('input', e => {
     const t = e.target;
-    if (t && t.tagName === 'TEXTAREA' && t.id.startsWith('obs-')) borradoresObs.set(t.id.slice(4), t.value);
+    if (t && t.tagName === 'TEXTAREA' && t.id.startsWith('msg-')) borradoresObs.set(t.id.slice(4), t.value);
   });
 
-  // Detalle de una fila con diferencia: checklist + observación, como fila de la misma tabla.
+  // ── Chat: no leídos (por navegador), burbujas y refresco en vivo ─────────────
+  // lado = quién mira esta página ('sucursal' | 'central'); clave = sucursal-fecha del día que se ve.
+  const chatCtx = { lado: 'sucursal', clave: '' };
+  const chatContexto = (lado, clave) => { chatCtx.lado = lado; chatCtx.clave = clave; };
+  const claveVisto = f => `cf-visto-${chatCtx.clave}-${f.idProducto}`;
+  const marcarVisto = f => localStorage.setItem(claveVisto(f), String((f.mensajes || []).length));
+  const noLeidos = f => (f.mensajes || []).slice(Number(localStorage.getItem(claveVisto(f)) || 0)).filter(m => m.lado !== chatCtx.lado).length;
+
+  function htmlBadge(f) {
+    const n = (f.mensajes || []).length;
+    if (!n) return '';
+    const nuevos = noLeidos(f);
+    return nuevos
+      ? ` <span class="cf-chip cf-chip--nuevo" title="Mensajes nuevos">💬 ${nuevos} nuevo${nuevos === 1 ? '' : 's'}</span>`
+      : ` <span class="cf-chip cf-chip--info" title="Mensajes">💬 ${n}</span>`;
+  }
+
+  // column-reverse: el chat arranca scrolleado al último mensaje sin JS; por eso se pintan del más nuevo al más viejo.
+  function htmlMensajes(f) {
+    return [...(f.mensajes || [])].reverse().map(m => {
+      const central = m.lado === 'central';
+      return `<div class="cf-msg ${central ? 'cf-msg--central' : 'cf-msg--suc'}"><div class="cf-msg-quien">${central ? 'Stock e Inventario' : 'Sucursal'} · ${esc(m.usuario)}${m.fecha ? ' · ' + esc(fmtFechaHora(m.fecha)) : ''}</div>${esc(m.texto)}</div>`;
+    }).join('') || '<p class="cf-vacio" style="padding:8px">Sin mensajes todavía.</p>';
+  }
+
+  // Chat de la fila: sucursal a la derecha, Stock e Inventario a la izquierda.
+  function htmlChat(f, id) {
+    const borrador = borradoresObs.get(String(f.idProducto)) || '';
+    return `<div><strong style="font-size:13px">Conversación</strong>
+      <div class="cf-chat" id="chat-${id}" aria-live="polite">${htmlMensajes(f)}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;align-items:flex-end">
+        <label for="msg-${id}" class="sr-only">Mensaje sobre ${esc(f.nombre)}</label>
+        <textarea id="msg-${id}" class="cf-input" rows="2" placeholder="Escribí un mensaje…">${esc(borrador)}</textarea>
+        <button type="button" class="cf-btn cf-btn--pri" data-msg="${id}">Enviar</button>
+      </div></div>`;
+  }
+
+  // Detalle desplegable de una fila: checklist (solo con diferencia) + chat, como fila de la misma tabla.
   function htmlDetalle(f, preguntas, editable, cols) {
     const id = esc(f.idProducto);
     const checks = preguntas.map(p => {
@@ -72,12 +109,10 @@ const CF = (() => {
         <span>${esc(p.texto)}${quien}</span></label>`;
     }).join('') || '<p class="cf-vacio">No hay preguntas configuradas.</p>';
     return `<tr class="detalle"><td colspan="${cols}"><div class="fade-in" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));padding:4px 6px">
-      <div><strong style="font-size:13px">Checklist</strong>${checks}</div>
-      <div><label for="obs-${id}" style="font-size:13px;font-weight:700">Observación</label>
-        <textarea id="obs-${id}" class="cf-input" rows="3" ${editable ? '' : 'disabled'} style="margin-top:4px">${esc(borradoresObs.has(String(f.idProducto)) ? borradoresObs.get(String(f.idProducto)) : (f.observacion || ''))}</textarea>
-        ${editable ? `<button type="button" class="cf-btn mt-2" data-obs="${id}" style="margin-top:8px">Guardar observación</button>` : ''}
-        ${f.actualizadoPor ? `<p style="font-size:12px;color:#5c5f52;margin-top:6px">Última actualización: ${esc(f.actualizadoPor)} · ${esc(fmtFechaHora(f.actualizadoEn))}</p>` : ''}
-      </div></div></td></tr>`;
+      ${tieneDif(f) ? `<div><strong style="font-size:13px">Checklist</strong>${checks}
+        ${f.actualizadoPor ? `<p style="font-size:12px;color:#5c5f52;margin-top:6px">Última actualización: ${esc(f.actualizadoPor)} · ${esc(fmtFechaHora(f.actualizadoEn))}</p>` : ''}</div>` : ''}
+      ${htmlChat(f, id)}
+      </div></td></tr>`;
   }
 
   // opts: { editable, abiertos:Set, escritos:Map(idProducto→texto tipeado), faltantes:Set,
@@ -89,11 +124,26 @@ const CF = (() => {
     return `<td class="num"${n < 0 ? ' style="color:#c62828;font-weight:600"' : ''}>${esc(fmtCant(n, p.pesable))}</td>`;
   }
 
-  // Indicación de Stock e Inventario para esa fila (se ve en la sucursal y en la central).
-  function htmlRespuesta(f) {
-    if (!f.respuesta || !f.respuesta.texto) return '';
-    return `<div class="cf-respuesta" role="note"><strong>Stock e Inventario:</strong> ${esc(f.respuesta.texto)}
-      <span class="text-gris">· ${esc(f.respuesta.usuario)} ${esc(fmtHora(f.respuesta.fecha))}</span></div>`;
+  // Refresco en vivo de los chats cada CHAT_VIVO_MS: trae solo mensajes y parchea burbujas y avisos
+  // sin re-render (no pisa lo que se está tipeando). getUrl/getData devuelven null si no hay nada a la vista.
+  const CHAT_VIVO_MS = 8000;
+  function chatEnVivo(getUrl, getData) {
+    setInterval(async () => {
+      const url = getUrl(), d = getData();
+      if (document.hidden || !url || !d || !d.filas) return;
+      let r;
+      try { r = await api(url); } catch (e) { return; } // ponytail: un fallo de red se reintenta en el próximo ciclo
+      if (getData() !== d) return; // cambió la vista mientras tanto
+      for (const f of d.filas) {
+        const nuevos = (r.mensajes || {})[f.idProducto] || [];
+        if (nuevos.length === (f.mensajes || []).length) continue;
+        f.mensajes = nuevos;
+        const chat = document.getElementById('chat-' + f.idProducto);
+        if (chat) { chat.innerHTML = htmlMensajes(f); marcarVisto(f); }
+        const badge = document.getElementById('badge-' + f.idProducto);
+        if (badge) badge.innerHTML = htmlBadge(f);
+      }
+    }, CHAT_VIVO_MS);
   }
 
   function renderTabla(data, opts) {
@@ -105,13 +155,14 @@ const CF = (() => {
     const filasHtml = filas.map(f => {
       const id = esc(f.idProducto);
       const dif = tieneDif(f);
-      const abierto = dif && abiertos.has(String(f.idProducto));
+      const abierto = abiertos.has(String(f.idProducto)); // toda fila se despliega: el chat va en cualquier producto
+      if (abierto) marcarVisto(f); // chat a la vista = leído
       const val = escritos.has(String(f.idProducto)) ? escritos.get(String(f.idProducto)) : (f.contada ?? '');
       const cls = dif ? (faltantes.has(String(f.idProducto)) ? 'dif-falta' : 'dif') : '';
       const claseDif = f.diferencia > 0 ? 'cf-dif-pos' : 'cf-dif-neg';
       const tr = `<tr class="${cls}">
-        <td>${dif ? `<button type="button" class="cf-btn-exp" data-exp="${id}" aria-expanded="${abierto}" aria-label="Ver detalle de ${esc(f.nombre)}">${abierto ? '▾' : '▸'}</button>` : ''}<span class="plu">${esc(f.plu)}</span></td>
-        <td>${esc(f.nombre)}${f.pesable ? ' <span class="cf-chip cf-chip--neutro">kg</span>' : ''}${htmlRespuesta(f)}</td>
+        <td><button type="button" class="cf-btn-exp" data-exp="${id}" aria-expanded="${abierto}" aria-label="Ver detalle y conversación de ${esc(f.nombre)}">${abierto ? '▾' : '▸'}</button><span class="plu">${esc(f.plu)}</span></td>
+        <td>${esc(f.nombre)}${f.pesable ? ' <span class="cf-chip cf-chip--neutro">kg</span>' : ''}<span id="badge-${id}">${htmlBadge(f)}</span></td>
         <td class="num">${esc(fmtCant(f.stockSistema, f.pesable))}</td>
         <td class="num"><input class="cf-input cf-input--num" type="number" min="0" inputmode="${f.pesable ? 'decimal' : 'numeric'}"
           step="${f.pesable ? '0.001' : '1'}" data-cont="${id}" value="${esc(val)}" ${editable ? '' : 'disabled'} aria-label="Cantidad contada de ${esc(f.nombre)}"></td>
@@ -136,5 +187,5 @@ const CF = (() => {
     return n;
   }
 
-  return { $, esc, api, toast, fmtFecha, fmtHora, fmtFechaHora, fmtCant, hoyISO, chipEstado, resumen, renderTabla, celdaStock, leerCantidad, tieneDif, borradoresObs };
+  return { $, esc, api, toast, fmtFecha, fmtHora, fmtFechaHora, fmtCant, hoyISO, chipEstado, resumen, renderTabla, celdaStock, leerCantidad, tieneDif, borradoresObs, chatContexto, chatEnVivo };
 })();

@@ -1,7 +1,7 @@
 'use strict';
 // Control físico — página de sucursal. El server usa la sucursal del usuario (sin selector).
 (() => {
-  const { $, esc, api, toast, fmtFecha, fmtFechaHora, resumen, renderTabla, leerCantidad } = CF;
+  const { $, esc, api, toast, fmtFecha, fmtHora, fmtFechaHora, resumen, renderTabla, leerCantidad } = CF;
   const BASE = '/api/control-fisico';
   let data = null;
   const abiertos = new Set();
@@ -16,20 +16,23 @@
     const add = (tipo, txt) => a.push(`<div class="cf-aviso cf-aviso--${tipo}" role="${tipo === 'crit' ? 'alert' : 'status'}">${txt}</div>`);
     if (d.sinControl) add('info', 'Hoy no hay control (feriado o día sin control).');
     else if (!d.esDiaControl) add('info', `Hoy no es día de control para esta sucursal.${d.proximoDiaControl ? ` Próximo día de control: <strong>${esc(fmtFecha(d.proximoDiaControl))}</strong>.` : ''}`);
-    else if (d.estado === 'cerrado') add('info', `Control cerrado por <strong>${esc(d.cerradoPor)}</strong> el ${esc(fmtFechaHora(d.cerradoEn))}. Solo lectura.`);
+    else if (d.estado === 'en_aprobacion') add('info', `Enviado a aprobación por <strong>${esc(d.enviadoAprobacionPor)}</strong> a las ${esc(fmtHora(d.enviadoAprobacionEn))}. Stock e Inventario lo está revisando.`);
+    else if (d.estado === 'cerrado') add('info', `Aprobado por <strong>${esc(d.cerradoPor)}</strong> el ${esc(fmtFechaHora(d.cerradoEn))}. Solo lectura.`);
     else if (d.estado === 'error_operativo') add('crit', 'Error operativo: falta de control. El día se cerró sin control realizado.');
     else if (d.estado === 'esperando_lista') add('warn', 'Stock e Inventario todavía no envió la lista de hoy. Cuando la envíe vas a poder cargar el control.');
     else if (d.estado === 'sin_lista') add('warn', 'Todavía no hay lista de productos para hoy.');
     else if (!d.enHorario) add('warn', 'Fuera de horario: la carga está habilitada hasta las 13:00.');
+    if (editable(d) && d.rechazo) add('crit', `Stock e Inventario rechazó el cierre: ${esc(d.rechazo.motivo)} (${esc(d.rechazo.usuario)} · ${esc(fmtHora(d.rechazo.fecha))}). Corregí y volvé a enviar.`);
     if (editable(d)) {
       const n = resumen(d.filas).pendientes;
-      if (n > 0) add('warn', `Faltan revisar ${n} diferencia${n === 1 ? '' : 's'} para poder cerrar el día.`);
+      if (n > 0) add('warn', `Faltan revisar ${n} diferencia${n === 1 ? '' : 's'} para poder enviar a aprobación.`);
     }
     $('avisos').innerHTML = a.join('');
   }
 
   function render() {
     const d = data;
+    CF.chatContexto('sucursal', `${d.sucursal ? d.sucursal.id : ''}-${d.fecha}`);
     $('sucursal-nombre').textContent = d.sucursal ? d.sucursal.nombre : '';
     $('titulo-dia').textContent = `Control del día · ${fmtFecha(d.fecha)}`;
     const r = resumen(d.filas);
@@ -43,6 +46,7 @@
   }
 
   function setData(d) { data = d; render(); }
+  CF.chatEnVivo(() => (data && data.filas && data.filas.length ? `${BASE}/mensajes` : null), () => data);
 
   async function cargar() {
     try { setData(await api(`${BASE}/hoy`)); }
@@ -73,9 +77,9 @@
   }
 
   async function cerrar() {
-    const ok = await apdConfirmar('Una vez cerrado, el control del día queda en solo lectura. ¿Cerrar el control del día?', { titulo: 'Cerrar control del día', aceptar: 'Cerrar control' });
+    const ok = await apdConfirmar('Stock e Inventario va a revisar el control del día. Mientras lo revisa queda en solo lectura; si lo rechaza, podés corregirlo y volver a enviarlo. ¿Enviar a aprobación?', { titulo: 'Enviar a aprobación', aceptar: 'Enviar a aprobación' });
     if (!ok) return;
-    try { faltantes = new Set(); setData(await api(`${BASE}/cerrar`, {})); toast('Control cerrado'); }
+    try { faltantes = new Set(); setData(await api(`${BASE}/cerrar`, {})); toast('Enviado a aprobación'); }
     catch (e) {
       if (e.status === 409 && e.data && Array.isArray(e.data.faltantes)) { faltantes = new Set(e.data.faltantes.map(String)); render(); }
       toast(e.message, true);
@@ -94,7 +98,7 @@
     if (!b) return;
     if (b.dataset.upd) actualizar([b.dataset.upd]);
     else if (b.dataset.exp) { abiertos.has(b.dataset.exp) ? abiertos.delete(b.dataset.exp) : abiertos.add(b.dataset.exp); render(); }
-    else if (b.dataset.obs) post('observacion', { idProducto: b.dataset.obs, texto: $('obs-' + b.dataset.obs).value }).then(ok => { if (ok) { CF.borradoresObs.delete(b.dataset.obs); toast('Observación guardada'); } });
+    else if (b.dataset.msg) { const texto = $('msg-' + b.dataset.msg).value.trim(); if (texto) post('mensaje', { idProducto: b.dataset.msg, texto }).then(ok => { if (ok) { CF.borradoresObs.delete(b.dataset.msg); render(); } }); }
   });
   $('btn-todo').addEventListener('click', () => actualizar(data.filas.map(f => f.idProducto)));
   $('btn-cerrar').addEventListener('click', cerrar);

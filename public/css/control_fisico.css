@@ -49,5 +49,11 @@
 [hidden] { display: none !important; }
 .cf-vista { display: grid; gap: 16px; }
 
-/* Respuesta de la central dentro de la fila del producto */
-.cf-respuesta { margin-top: 6px; padding: 6px 8px; border-left: 3px solid #0958d9; background: #e8f0fe; border-radius: 4px; font-size: 13px; white-space: pre-line; }
+/* Chat por producto */
+.cf-chat { display: flex; flex-direction: column-reverse; gap: 6px; height: 280px; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; padding: 8px; background: #f6f7f4; border-radius: 8px; }
+.cf-msg { max-width: 85%; padding: 6px 10px; border-radius: 10px; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+.cf-msg--suc { align-self: flex-end; background: #fff; border: 1px solid rgba(26,28,24,.16); }
+.cf-msg--central { align-self: flex-start; background: #e8f0fe; border: 1px solid #b9cdf5; }
+.cf-msg-quien { font-size: 11px; color: #5c5f52; margin-bottom: 2px; }
+.cf-chip--info { background: #e8f0fe; color: #0958d9; }
+.cf-chip--nuevo { background: #c62828; color: #fff; font-weight: 700; }
