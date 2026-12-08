@@ -443,7 +443,7 @@ async function initHub(){
   // 4) Módulos: se listan TODOS los activos; los bloqueados se muestran igual.
   let mods = [];
   try { const r = await fetch('/api/modulos'); if (r.ok) mods = await r.json(); } catch(e){ mods = []; }
-  const tiles = (Array.isArray(mods) ? mods : []).map(m => ({ ...(ESTILOS[m.ref] || ESTILO_DEFAULT), ...m }));
+  const tiles = (Array.isArray(mods) ? mods : []).filter(m => !m.oculto).map(m => ({ ...(ESTILOS[m.ref] || ESTILO_DEFAULT), ...m }));
   grid.innerHTML = tilesHTML(tiles, user) + soonHTML;
   [...grid.querySelectorAll('.fade-up')].forEach((el,i)=>{ el.style.animationDelay = (i*55)+'ms'; });
   if (window.lucide) lucide.createIcons();

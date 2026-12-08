@@ -223,6 +223,7 @@ body{color:var(--on-surf);font-size:14px;line-height:1.55}
               <th>Módulo</th>
               <th>Ref</th>
               <th style="text-align:center">Activo</th>
+              <th style="text-align:center" title="Lo saca del inicio; sigue funcionando por su URL">Oculto en el hub</th>
               <th style="text-align:center">Requiere login</th>
             </tr>
           </thead>
@@ -647,13 +648,13 @@ async function cargarModulos() {
     // Los usuarios ya cargados pueden depender de los títulos de módulo.
     if (state.usuarios.length) renderUsuarios();
   } catch (e) {
-    tbModulos.innerHTML = '<tr><td colspan="4" class="empty">No se pudieron cargar los módulos.</td></tr>';
+    tbModulos.innerHTML = '<tr><td colspan="5" class="empty">No se pudieron cargar los módulos.</td></tr>';
     mostrarBanner(e.message, 'err');
   }
 }
 function renderModulos() {
   if (state.modulos.length === 0) {
-    tbModulos.innerHTML = '<tr><td colspan="4" class="empty">No hay módulos.</td></tr>';
+    tbModulos.innerHTML = '<tr><td colspan="5" class="empty">No hay módulos.</td></tr>';
     return;
   }
   tbModulos.innerHTML = state.modulos.map(m => {
@@ -675,6 +676,12 @@ function renderModulos() {
       </td>
       <td style="text-align:center">
         <label class="sw" style="justify-content:center">
+          <input type="checkbox" data-campo="oculto" ${m.oculto ? 'checked' : ''} ${dis}>
+          <span class="sw-track"></span>
+        </label>
+      </td>
+      <td style="text-align:center">
+        <label class="sw" style="justify-content:center">
           <input type="checkbox" data-campo="requiereAuth" ${m.requiereAuth ? 'checked' : ''} ${dis}>
           <span class="sw-track"></span>
         </label>
@@ -689,6 +696,7 @@ document.getElementById('btn-guardar-modulos').addEventListener('click', async (
   const payload = filas.map(tr => ({
     ref: tr.getAttribute('data-ref'),
     activo: tr.querySelector('input[data-campo=activo]').checked,
+    oculto: tr.querySelector('input[data-campo=oculto]').checked,
     requiereAuth: tr.querySelector('input[data-campo=requiereAuth]').checked
   }));
   const btn = document.getElementById('btn-guardar-modulos');
