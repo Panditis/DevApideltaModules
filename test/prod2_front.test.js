@@ -481,6 +481,9 @@ test('general: precio mostrado y exportado redondeado al múltiplo configurado',
   assert.strictEqual(M.precioRedondeado(c(1224, null), 50), 1200);
   assert.strictEqual(M.precioRedondeado(c(1234.456, null), 0), 1234.46, 'redondeo 0 = r2');
   assert.strictEqual(M.precioRedondeado(c(null, 10), 50), null);
+  assert.strictEqual(M.costoRedondeado({ costoVenta: 987.6 }, 50), 1000, 'costo al mismo múltiplo');
+  assert.strictEqual(M.costoRedondeado({ costoVenta: 987.654 }, 0), 987.65);
+  assert.strictEqual(M.costoRedondeado({ costoVenta: null }, 50), null);
   const enc = ['Codigo', 'Nombre', 'Costo', 'Venta'];
   const L = plano(M.listasExportCambios([c(1234.4, 1000), c(1224, 1200)], 50));
   assert.deepStrictEqual(L.todo.slice(1).map(f => f[3]), [1250], 'redondeado igual a SIGA no se exporta');

@@ -36,7 +36,7 @@
           <span class="inline-flex items-center gap-1 ml-2"><input id="p2g-red" type="text" inputmode="decimal" value="${esc(est.redondeo == null ? '' : est.redondeo)}" class="w-16 text-right ${U.INPUT}" aria-describedby="p2g-red-ayuda p2g-red-msg"> $
             <button type="submit" class="${U.BTN_SEC}">Guardar</button></span>
           <span id="p2g-red-msg" data-gen="red-msg" role="status" class="block min-h-[1rem]"></span>
-          <span id="p2g-red-ayuda" class="block">El precio de venta final se redondea al múltiplo más cercano de este valor. 0 = sin redondeo.</span>
+          <span id="p2g-red-ayuda" class="block">El costo y el precio de venta se redondean al múltiplo más cercano de este valor. 0 = sin redondeo.</span>
         </form>
       </div>
       <div data-gen="aviso" class="mb-3 space-y-2"></div>
@@ -83,7 +83,7 @@
       <td class="${U.TD}">${esc(c.nombre || '—')}</td>
       <td class="${U.TD}">${esc(M.duenoNombre(c))}<span class="block text-[11px] text-gris">${c.dueno ? (c.dueno.tipo === 'familia' ? 'Familia' : 'Receta') : ''}</span></td>
       <td class="${U.TD} text-xs">${esc(M.tipoTexto(c))}${M.esVariante(c) && c.descuentoPct != null ? `<span class="block text-[11px] text-gris">Descuento ${esc(M.pct(c.descuentoPct))}</span>` : ''}</td>
-      <td class="${U.TD} text-right tabular-nums">${esc(monto(c.costoVenta))}</td>
+      <td class="${U.TD} text-right tabular-nums">${esc(monto(M.costoRedondeado(c, redondeo)))}</td>
       <td class="${U.TD} text-right tabular-nums font-semibold">${esc(monto(M.precioRedondeado(c, redondeo)))}</td>
       <td class="${U.TD} text-right tabular-nums">${esc(monto(c.precioSiga))}</td>
       <td class="${U.TD}">${celdaEstado(c)}</td>
