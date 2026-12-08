@@ -90,7 +90,8 @@ module.exports = function crearRutasReparto(deps) {
   // ── Páginas ─────────────────────────────────────────────────────────────────
   const enviar = archivo => (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', archivo),
     err => { if (err && !res.headersSent) res.status(404).send('No encontrado'); });
-  router.get('/reparto', (req, res) => res.redirect(esCentral(req) ? '/reparto/carga' : '/reparto/recepcion'));
+  // Sub-hub: central/admin ven las 3 opciones; sucursal solo tiene Recepción, va directo.
+  router.get('/reparto', (req, res, next) => (esCentral(req) ? next() : res.redirect('/reparto/recepcion')), enviar('reparto.html'));
   router.get('/reparto/recepcion', enviar('reparto_recepcion.html'));
   router.get('/reparto/carga', (req, res, next) => (esCentral(req) ? next()
     : res.status(403).send('Sin permiso para el control de carga.')), enviar('reparto_carga.html'));
