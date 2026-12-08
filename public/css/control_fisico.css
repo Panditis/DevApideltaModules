@@ -1,0 +1,53 @@
+/* Control físico — estilos compartidos por control_fisico.html y control_fisico_central.html.
+   Usa los tokens del theme (apidelta-theme.js/.css); acá solo lo propio del módulo. */
+.cf-card { background: #fff; border: 1px solid rgba(26,28,24,.16); border-radius: 12px; padding: 16px; }
+.cf-chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.cf-chip--ok { background: #dff6dd; color: #0e700e; }
+.cf-chip--warn { background: #fff4ce; color: #8a5d00; }
+.cf-chip--crit { background: #fde7e9; color: #a4262c; }
+.cf-chip--info { background: #e6f4ff; color: #0958d9; }
+.cf-chip--neutro { background: #f1f3ee; color: #5c5f52; }
+.cf-aviso { padding: 12px 14px; border-radius: 8px; font-size: 14px; border: 1px solid; }
+.cf-aviso--warn { background: #fff4ce; color: #5c3d00; border-color: #f0dc9a; }
+.cf-aviso--crit { background: #fde7e9; color: #a4262c; border-color: #f6c6c2; }
+.cf-aviso--info { background: #e6f4ff; color: #0b3d80; border-color: #b8d9f5; }
+.cf-vacio { color: #5c5f52; padding: 20px; text-align: center; font-size: 14px; }
+
+.cf-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cf-tabla th, .cf-tabla td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(26,28,24,.16); vertical-align: middle; }
+.cf-tabla th { color: #5c5f52; font-weight: 600; font-size: 12px; text-transform: uppercase; }
+.cf-tabla td.num, .cf-tabla th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cf-tabla tbody tr:hover { background: #f5f8f1; }
+.cf-tabla tr.dif, .cf-tabla tr.dif:hover { background: #fff1e0; }
+.cf-tabla tr.dif-falta, .cf-tabla tr.dif-falta:hover { background: #ffe0c2; }
+.cf-tabla tr.detalle, .cf-tabla tr.detalle:hover { background: #fffaf3; }
+.cf-tabla .plu { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: #5c5f52; }
+.cf-dif-pos { color: #0e700e; font-weight: 700; }
+.cf-dif-neg { color: #b45309; font-weight: 700; }
+.cf-input { width: 100%; padding: 6px 10px; border: 1px solid rgba(26,28,24,.3); border-radius: 8px; background: #fff; font-size: 14px; }
+.cf-input--num { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+.cf-input:disabled { background: #f1f3ee; color: #5c5f52; }
+.cf-btn { padding: 6px 14px; border-radius: 8px; border: 1px solid rgba(26,28,24,.25); background: #fff; color: #242423; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cf-btn:hover:not(:disabled) { background: #f0f4ea; }
+.cf-btn--pri { background: #405936; border-color: #405936; color: #fff; }
+.cf-btn--pri:hover:not(:disabled) { background: #4f6e42; }
+.cf-btn--peligro { color: #a4262c; border-color: #f6c6c2; }
+.cf-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cf-btn-exp { background: none; border: 0; cursor: pointer; color: #405936; font-size: 14px; padding: 2px 6px; border-radius: 6px; }
+.cf-btn-exp:hover { background: rgba(64,89,54,.12); }
+:is(.cf-btn, .cf-btn-exp, .cf-input, .cf-sucursal, textarea, select, input):focus-visible { outline: 2px solid #405936; outline-offset: 2px; }
+.cf-check { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; font-size: 14px; }
+.cf-check small { color: #5c5f52; }
+.cf-toast { position: fixed; right: 16px; bottom: 16px; z-index: 50; max-width: 380px; padding: 12px 16px; border-radius: 8px; font-size: 14px; box-shadow: 0 6.4px 14.4px rgba(26,28,24,.13); }
+.cf-toast--ok { background: #dff6dd; color: #0e700e; border: 1px solid #b7e3b3; }
+.cf-toast--err { background: #fde7e9; color: #a4262c; border: 1px solid #f6c6c2; }
+.cf-sucursal { text-align: left; cursor: pointer; background: #fff; border: 1px solid rgba(26,28,24,.16); border-radius: 12px; padding: 14px; transition: box-shadow 150ms, border-color 150ms; }
+.cf-sucursal:hover { box-shadow: 0 1.6px 3.6px rgba(26,28,24,.13); border-color: #405936; }
+.cf-rev { font-size: 26px; font-weight: 800; color: #0958d9; font-variant-numeric: tabular-nums; line-height: 1; }
+
+/* Bug: Tailwind .grid (display:grid) pisaba el atributo hidden y las vistas ocultas se veían. */
+[hidden] { display: none !important; }
+.cf-vista { display: grid; gap: 16px; }
+
+/* Respuesta de la central dentro de la fila del producto */
+.cf-respuesta { margin-top: 6px; padding: 6px 8px; border-left: 3px solid #0958d9; background: #e8f0fe; border-radius: 4px; font-size: 13px; white-space: pre-line; }

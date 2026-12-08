@@ -1,0 +1,140 @@
+'use strict';
+// Control físico — utilidades y render de la tabla de conteo, compartidos por la página de
+// sucursal y la del centro de control. Todo texto que viene de Siga pasa por esc().
+
+const CF = (() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // fetch JSON; ante error lanza Error(mensaje del server) con .status y .data (p. ej. 409 faltantes).
+  async function api(url, body) {
+    const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    let r;
+    try { r = await fetch(url, opts); } catch (e) { throw new Error('Sin conexión con el servidor'); }
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* respuesta sin JSON */ }
+    if (r.status === 401) { location.href = '/login'; throw new Error('Sesión vencida'); }
+    if (!r.ok) {
+      const err = new Error((data && data.error) || `Error ${r.status}`);
+      err.status = r.status; err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  let toastTimer;
+  function toast(msg, esError) {
+    let t = $('cf-toast');
+    if (!t) { t = document.createElement('div'); t.id = 'cf-toast'; document.body.appendChild(t); }
+    t.className = 'cf-toast fade-in ' + (esError ? 'cf-toast--err' : 'cf-toast--ok');
+    t.setAttribute('role', esError ? 'alert' : 'status');
+    t.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.remove(), esError ? 7000 : 3000);
+  }
+
+  const fmtFecha = f => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(f || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (f || ''); };
+  const fmtHora = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
+  const fmtFechaHora = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }); };
+  const fmtCant = (n, pesable) => n == null ? '—' : Number(n).toLocaleString('es-AR', pesable ? { minimumFractionDigits: 0, maximumFractionDigits: 3 } : { maximumFractionDigits: 0 });
+  const fmtDif = (n, pesable) => n == null ? '—' : (n > 0 ? '+' : '') + fmtCant(n, pesable);
+  const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  const ESTADOS = {
+    ok: ['cf-chip--ok', 'OK'], pendiente: ['cf-chip--warn', 'Pendiente'], revisada: ['cf-chip--info', 'Revisada'],
+    sin_contar: ['cf-chip--neutro', 'Sin contar'], sin_control: ['cf-chip--crit', 'Sin control'],
+  };
+  const chipEstado = e => { const [c, t] = ESTADOS[e] || ['cf-chip--neutro', e || '—']; return `<span class="cf-chip ${c}">${esc(t)}</span>`; };
+
+  const tieneDif = f => f.diferencia != null && f.diferencia !== 0;
+  const resumen = filas => ({
+    total: filas.length,
+    ok: filas.filter(f => f.estado === 'ok').length,
+    conDif: filas.filter(tieneDif).length,
+    pendientes: filas.filter(f => f.estado === 'pendiente').length,
+    revisadas: filas.filter(f => f.estado === 'revisada').length,
+  });
+
+  // Observaciones escritas y no guardadas, por idProducto: sobreviven al re-render (p. ej. al tildar el checklist).
+  const borradoresObs = new Map();
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t && t.tagName === 'TEXTAREA' && t.id.startsWith('obs-')) borradoresObs.set(t.id.slice(4), t.value);
+  });
+
+  // Detalle de una fila con diferencia: checklist + observación, como fila de la misma tabla.
+  function htmlDetalle(f, preguntas, editable, cols) {
+    const id = esc(f.idProducto);
+    const checks = preguntas.map(p => {
+      const t = (f.checklist || {})[p.id];
+      const quien = t ? `<small> — ${esc(t.usuario)} · ${esc(fmtHora(t.fecha))}</small>` : '';
+      return `<label class="cf-check"><input type="checkbox" data-chk="${id}" data-preg="${esc(p.id)}" ${t ? 'checked' : ''} ${editable ? '' : 'disabled'}>
+        <span>${esc(p.texto)}${quien}</span></label>`;
+    }).join('') || '<p class="cf-vacio">No hay preguntas configuradas.</p>';
+    return `<tr class="detalle"><td colspan="${cols}"><div class="fade-in" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));padding:4px 6px">
+      <div><strong style="font-size:13px">Checklist</strong>${checks}</div>
+      <div><label for="obs-${id}" style="font-size:13px;font-weight:700">Observación</label>
+        <textarea id="obs-${id}" class="cf-input" rows="3" ${editable ? '' : 'disabled'} style="margin-top:4px">${esc(borradoresObs.has(String(f.idProducto)) ? borradoresObs.get(String(f.idProducto)) : (f.observacion || ''))}</textarea>
+        ${editable ? `<button type="button" class="cf-btn mt-2" data-obs="${id}" style="margin-top:8px">Guardar observación</button>` : ''}
+        ${f.actualizadoPor ? `<p style="font-size:12px;color:#5c5f52;margin-top:6px">Última actualización: ${esc(f.actualizadoPor)} · ${esc(fmtFechaHora(f.actualizadoEn))}</p>` : ''}
+      </div></div></td></tr>`;
+  }
+
+  // opts: { editable, abiertos:Set, escritos:Map(idProducto→texto tipeado), faltantes:Set,
+  //         acciones:fila→html (columna extra al final) }
+  // Stock actual de Siga de un producto en una sucursal (central). Negativos en rojo.
+  function celdaStock(p, c) {
+    const v = p.stocks ? p.stocks[c.id] : null;
+    const n = v == null ? 0 : Number(v);
+    return `<td class="num"${n < 0 ? ' style="color:#c62828;font-weight:600"' : ''}>${esc(fmtCant(n, p.pesable))}</td>`;
+  }
+
+  // Indicación de Stock e Inventario para esa fila (se ve en la sucursal y en la central).
+  function htmlRespuesta(f) {
+    if (!f.respuesta || !f.respuesta.texto) return '';
+    return `<div class="cf-respuesta" role="note"><strong>Stock e Inventario:</strong> ${esc(f.respuesta.texto)}
+      <span class="text-gris">· ${esc(f.respuesta.usuario)} ${esc(fmtHora(f.respuesta.fecha))}</span></div>`;
+  }
+
+  function renderTabla(data, opts) {
+    const { editable, abiertos = new Set(), escritos = new Map(), faltantes = new Set(), acciones } = opts;
+    const filas = data.filas || [];
+    if (!filas.length) return '<p class="cf-vacio">No hay productos en la lista de este día.</p>';
+    const stockCols = data.columnasStock || []; // solo viene en la central (?stock=1)
+    const cols = (acciones ? 8 : 7) + stockCols.length;
+    const filasHtml = filas.map(f => {
+      const id = esc(f.idProducto);
+      const dif = tieneDif(f);
+      const abierto = dif && abiertos.has(String(f.idProducto));
+      const val = escritos.has(String(f.idProducto)) ? escritos.get(String(f.idProducto)) : (f.contada ?? '');
+      const cls = dif ? (faltantes.has(String(f.idProducto)) ? 'dif-falta' : 'dif') : '';
+      const claseDif = f.diferencia > 0 ? 'cf-dif-pos' : 'cf-dif-neg';
+      const tr = `<tr class="${cls}">
+        <td>${dif ? `<button type="button" class="cf-btn-exp" data-exp="${id}" aria-expanded="${abierto}" aria-label="Ver detalle de ${esc(f.nombre)}">${abierto ? '▾' : '▸'}</button>` : ''}<span class="plu">${esc(f.plu)}</span></td>
+        <td>${esc(f.nombre)}${f.pesable ? ' <span class="cf-chip cf-chip--neutro">kg</span>' : ''}${htmlRespuesta(f)}</td>
+        <td class="num">${esc(fmtCant(f.stockSistema, f.pesable))}</td>
+        <td class="num"><input class="cf-input cf-input--num" type="number" min="0" inputmode="${f.pesable ? 'decimal' : 'numeric'}"
+          step="${f.pesable ? '0.001' : '1'}" data-cont="${id}" value="${esc(val)}" ${editable ? '' : 'disabled'} aria-label="Cantidad contada de ${esc(f.nombre)}"></td>
+        <td class="num ${dif ? claseDif : ''}">${esc(fmtDif(f.diferencia, f.pesable))}</td>
+        <td>${chipEstado(f.estado)}</td>
+        ${stockCols.map(c => celdaStock(f, c)).join('')}
+        <td>${editable ? `<button type="button" class="cf-btn" data-upd="${id}">Actualizar</button>` : ''}</td>
+        ${acciones ? `<td>${acciones(f)}</td>` : ''}</tr>`;
+      return tr + (abierto ? htmlDetalle(f, data.preguntas || [], editable, cols) : '');
+    }).join('');
+    return `<table class="cf-tabla"><thead><tr>
+      <th>PLU</th><th>Nombre</th><th class="num">Cant. sistema</th><th class="num">Cant. contada</th>
+      <th class="num">Diferencia</th><th>Estado</th>${stockCols.map(c => `<th class="num" title="Stock actual en Siga">${esc(c.nombre)}</th>`).join('')}<th><span class="sr-only">Acción</span></th>${acciones ? '<th><span class="sr-only">Orden</span></th>' : ''}
+      </tr></thead><tbody>${filasHtml}</tbody></table>`;
+  }
+
+  // Valida el texto tipeado de una fila; devuelve número o lanza Error con mensaje de UI.
+  function leerCantidad(f, texto) {
+    const n = Number(String(texto).replace(',', '.'));
+    if (String(texto).trim() === '' || !isFinite(n) || n < 0) throw new Error(`Cantidad inválida en ${f.nombre}`);
+    if (!f.pesable && !Number.isInteger(n)) throw new Error(`${f.nombre}: la cantidad debe ser entera`);
+    return n;
+  }
+
+  return { $, esc, api, toast, fmtFecha, fmtHora, fmtFechaHora, fmtCant, hoyISO, chipEstado, resumen, renderTabla, celdaStock, leerCantidad, tieneDif, borradoresObs };
+})();

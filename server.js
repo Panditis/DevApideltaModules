@@ -2764,6 +2764,12 @@ app.use(require('./routes/rutas_vencimientos')({
   store: require('./lib/vencimientos').crearStore({ rutaDatos: path.join(DATA_DIR, 'vencimientos.json'), rutaConfig: path.join(DATA_DIR, 'vencimientos_config.json') }),
   idSucursalDe: auth.idSucursalDe, actualizarUsuario: auth.actualizarUsuario, getPool, tienePermiso: auth.tienePermiso, sucursalesSiga,
 }));
+// Control físico sucursales: data/control_fisico/; SIGA solo lectura (stock y búsqueda de productos).
+app.use(require('./routes/rutas_control_fisico')({
+  store: require('./lib/control_fisico_store').crearStore(path.join(DATA_DIR, 'control_fisico')),
+  siga: require('./lib/control_fisico_siga').crearSiga({ query }),
+  sucursalesSiga, idSucursalDe: auth.idSucursalDe, puedeAcceder: auth.puedeAcceder,
+}));
 
 
 // Precios históricos: LISTA_PRECIOS_VENTA es un const declarado miles de líneas después del

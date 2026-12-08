@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Centro de control físico · Apidelta</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/css/apidelta-theme.js"></script>
+<link rel="stylesheet" href="/css/apidelta-theme.css">
+<link rel="stylesheet" href="/css/control_fisico.css">
+</head>
+<body class="font-body text-ink">
+<header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent">
+  <div class="max-w-[1300px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
+    <h1 class="font-disp text-2xl font-bold">CONTROL FÍSICO · CENTRO</h1>
+    <span class="text-sm">Stock e Inventario</span>
+    <div class="ml-auto flex items-center gap-2 flex-wrap">
+      <label for="fecha" class="text-sm text-white">Fecha</label>
+      <input id="fecha" type="date" class="cf-input" style="width:auto;color:#242423">
+      <button id="btn-recargar" type="button" class="bg-verde cf-btn">Recargar</button>
+      <a href="/" class="text-sm">← Inicio</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1300px] mx-auto px-4 py-5 grid gap-4">
+  <div role="tablist" aria-label="Secciones" class="flex gap-1 border-b border-borde">
+    <button id="tab-lista" role="tab" aria-selected="true" aria-controls="vista-lista" class="tab on" type="button">Lista del día</button>
+    <button id="tab-panel" role="tab" aria-selected="false" aria-controls="vista-panel" class="tab" type="button">Panel de sucursales</button>
+    <button id="tab-config" role="tab" aria-selected="false" aria-controls="vista-config" class="tab" type="button">Configuración</button>
+  </div>
+
+  <section id="vista-lista" role="tabpanel" aria-labelledby="tab-lista" class="cf-vista"><div id="lista" class="cf-vacio">Cargando…</div></section>
+
+  <section id="vista-panel" role="tabpanel" aria-labelledby="tab-panel" hidden class="cf-vista">
+    <div id="panel" class="cf-vacio">Cargando…</div>
+  </section>
+
+  <section id="vista-detalle" hidden class="cf-vista" aria-label="Detalle de sucursal"></section>
+
+  <section id="vista-config" role="tabpanel" aria-labelledby="tab-config" hidden class="cf-vista"></section>
+</main>
+
+<script src="/js/apd-dialogo.js"></script>
+<script src="/js/control_fisico_comun.js"></script>
+<script src="/js/control_fisico_lista.js"></script>
+<script src="/js/control_fisico_config.js"></script>
+<script src="/js/control_fisico_central.js"></script>
+</body>
+</html>

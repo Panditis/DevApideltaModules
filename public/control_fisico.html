@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control físico · Apidelta</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/css/apidelta-theme.js"></script>
+<link rel="stylesheet" href="/css/apidelta-theme.css">
+<link rel="stylesheet" href="/css/control_fisico.css">
+</head>
+<body class="font-body text-ink">
+<header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent">
+  <div class="max-w-[1200px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
+    <h1 class="font-disp text-2xl font-bold">CONTROL FÍSICO</h1>
+    <span id="sucursal-nombre" class="text-sm"></span>
+    <div class="ml-auto flex items-center gap-2">
+      <a href="/sucursales" class="text-sm">← Sucursales</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1200px] mx-auto px-4 py-5 grid gap-4">
+  <section class="cf-card shadow-fluent" aria-labelledby="titulo-dia">
+    <div class="flex items-start gap-3 flex-wrap">
+      <div>
+        <h2 id="titulo-dia" class="text-lg font-bold">Control del día</h2>
+        <p class="text-sm text-gris">Horario de carga: desde que Stock e Inventario envía la lista hasta las 13:00</p>
+        <p id="resumen" class="text-sm mt-1 font-semibold" aria-live="polite"></p>
+      </div>
+      <div class="ml-auto flex items-center gap-2 flex-wrap">
+        <button id="btn-todo" type="button" class="cf-btn" disabled>Actualizar todo</button>
+        <button id="btn-cerrar" type="button" class="cf-btn cf-btn--pri" disabled>Cerrar control del día</button>
+      </div>
+    </div>
+    <div id="avisos" class="grid gap-2 mt-3"></div>
+  </section>
+
+  <section class="cf-card shadow-fluent" style="padding:0;overflow-x:auto" aria-label="Productos a contar">
+    <div id="tabla" class="cf-vacio">Cargando…</div>
+  </section>
+</main>
+
+<script src="/js/apd-dialogo.js"></script>
+<script src="/js/control_fisico_comun.js"></script>
+<script src="/js/control_fisico.js"></script>
+</body>
+</html>
