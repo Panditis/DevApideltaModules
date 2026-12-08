@@ -20,6 +20,7 @@
         <label for="sel-suc" class="text-sm">Sucursal</label>
         <select id="sel-suc" class="px-2 py-1.5 rounded-lg text-sm text-ink bg-white"></select>
       </div>
+      <a id="lnk-envios" href="/reparto/envios" class="hidden text-sm">Control de envíos</a>
       <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
       <a href="/" class="text-sm">← Inicio</a>
     </div>
@@ -125,6 +126,7 @@ function armarAdmin(lista) {
   esAdmin = Array.isArray(lista);
   $('admin-suc').classList.toggle('hidden', !esAdmin);
   $('admin-suc').classList.toggle('flex', esAdmin);
+  $('lnk-envios').classList.toggle('hidden', !esAdmin);   // solo central/admin (reparto-central)
   if (esAdmin) {
     const sel = $('sel-suc');
     sel.replaceChildren();
@@ -163,6 +165,15 @@ function vistaSinEncargo() {
 
 function vistaAbierto() {
   const w = el('div', 'space-y-3');
+  const dev = (encargo.devoluciones || []).slice(-1)[0];
+  if (dev) {
+    const b = el('div', 'rounded-lg border border-crit bg-[#fde7e9] text-sm px-4 py-3');
+    b.setAttribute('role', 'alert');
+    b.appendChild(el('p', 'font-semibold text-crit', 'Casa Central devolvió este encargo para corregir'));
+    b.appendChild(el('p', 'mt-1', dev.motivo));
+    b.appendChild(el('p', 'text-xs text-gris mt-1', `${dev.por ? 'Devuelto por ' + dev.por : 'Devuelto'} el ${(dev.at || '').replace('T', ' ').slice(0, 16)}`));
+    w.appendChild(b);
+  }
   if (hayNuevas) w.appendChild(el('div', 'rounded-lg border border-warn bg-[#fff4ce] text-warn text-sm px-4 py-2',
     'Hay cotizaciones nuevas. Cerrá este encargo primero para poder abrir el siguiente.'));
   w.appendChild(barra());

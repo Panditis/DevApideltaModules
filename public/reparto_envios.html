@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de envíos · Apidelta</title>
+<link rel="icon" href="/favicon.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/css/apidelta-theme.js"></script>
+<link rel="stylesheet" href="/css/apidelta-theme.css">
+<script src="/js/apd-dialogo.js"></script>
+</head>
+<body class="font-body text-ink">
+<header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
+  <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
+    <h1 class="font-disp text-2xl font-bold">CONTROL DE ENVÍOS</h1>
+    <span class="text-sm">Casa Central · encargos de sucursales</span>
+    <div class="ml-auto flex items-center gap-3">
+      <a href="/reparto/carga" class="text-sm">Control de carga</a>
+      <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
+      <a href="/" class="text-sm">← Inicio</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-4 py-4 space-y-4">
+  <section aria-label="Filtros" class="flex flex-wrap items-center gap-2">
+    <label for="f-suc" class="text-sm text-gris">Sucursal</label>
+    <select id="f-suc" class="px-3 py-1.5 rounded-lg border border-borde bg-card text-sm"><option value="">Todas</option></select>
+    <span class="w-px h-6 bg-borde mx-1" aria-hidden="true"></span>
+    <div id="chips" class="flex flex-wrap gap-2" role="group" aria-label="Estados"></div>
+  </section>
+
+  <div id="estado" role="status" aria-live="polite"></div>
+  <div id="lista"></div>
+  <div id="detalle" aria-live="polite"></div>
+</main>
+
+<script>
+'use strict';
+const ESTADOS = {
+  abierto:   { txt: 'Abierto',   cls: 'bg-[#e6f4ff] text-[#0958d9]' },
+  cerrado:   { txt: 'Cerrado',   cls: 'bg-[#fff4ce] text-warn' },
+  procesado: { txt: 'Procesado', cls: 'bg-[#e8f3df] text-ok' },
+};
+const HS_AVISO = 24, HS_CRITICO = 48;   // antigüedad del cierre que se destaca
+const $ = id => document.getElementById(id);
+let encargos = [];
+let conteos = {};
+let filtroEstado = 'cerrado';           // lo pendiente de revisar es lo que más importa
+let seleccionado = null;                // id del encargo en detalle
+let det = null;                         // {encargo, nombre, resumen, devoluciones}
+const sucs = new Map();                 // suc → nombre (acumula para que el filtro no se achique)
+
+const fmt = n => (n == null ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 }));
+const signo = n => (n > 0 ? '+' : '') + fmt(n);
+const fechaHora = s => (s ? s.replace('T', ' ').slice(0, 16) : '—');
+
+function el(tag, cls, texto) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (texto != null) n.textContent = texto;
+  return n;
+}
+function boton(txt, cls, fn) {
+  const b = el('button', cls, txt);
+  b.type = 'button';
+  b.addEventListener('click', fn);
+  return b;
+}
+const BTN = 'px-3 py-2 rounded-lg border border-borde text-sm min-h-11 disabled:opacity-40 disabled:cursor-not-allowed';
+const BTN_PRIM = 'px-4 py-2 rounded-lg bg-verde text-white text-sm font-semibold min-h-11 disabled:opacity-40 disabled:cursor-not-allowed';
+
+function mostrarEstado(tipo, msg) {
+  const box = $('estado');
+  box.replaceChildren();
+  if (!msg) return;
+  const d = el('div', 'rounded-xl border bg-card p-6 text-center text-sm ' + (tipo === 'error' ? 'border-crit text-crit' : 'border-borde text-gris'), msg);
+  if (tipo === 'error') d.appendChild(boton('Reintentar', 'ml-3 px-3 py-1 rounded-lg border border-borde text-ink', cargar));
+  box.appendChild(d);
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || ('Error ' + r.status)), { status: r.status, datos: j });
+  return j;
+}
+const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+function descargar(nombre, mime, contenido) {
+  const url = URL.createObjectURL(new Blob([contenido], { type: mime || 'text/csv;charset=utf-8' }));
+  const a = el('a'); a.href = url; a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ── Lista ── */
+async function cargar() {
+  mostrarEstado('carga', 'Cargando…');
+  const q = new URLSearchParams();
+  if (filtroEstado) q.set('estado', filtroEstado);
+  if ($('f-suc').value) q.set('suc', $('f-suc').value);
+  try {
+    const j = await api('/api/reparto/envios' + (q.toString() ? '?' + q : ''));
+    encargos = j.encargos || [];
+    conteos = j.conteos || {};
+    encargos.forEach(e => sucs.set(e.suc, e.nombre || e.suc));
+    armarFiltros();
+    mostrarEstado(encargos.length ? '' : 'carga', encargos.length ? '' : 'No hay encargos con este filtro.');
+    renderLista();
+    if (seleccionado != null) abrirDetalle(seleccionado);
+  } catch (e) {
+    mostrarEstado('error', e.status === 403 ? 'Tu usuario no tiene permiso para ver el control de envíos.' : 'No se pudo cargar: ' + e.message);
+  }
+}
+
+function armarFiltros() {
+  const sel = $('f-suc'), actual = sel.value;
+  sel.replaceChildren(new Option('Todas', ''));
+  [...sucs].sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, n]) => sel.appendChild(new Option(n, k)));
+  sel.value = actual;
+  const box = $('chips');
+  box.replaceChildren();
+  [['', 'Todos', null], ...Object.entries(ESTADOS).map(([k, v]) => [k, v.txt, conteos[k]])].forEach(([k, txt, n]) => {
+    const on = filtroEstado === k;
+    const b = boton(n == null ? txt : `${txt} (${n})`,
+      'px-3 py-1.5 rounded-full border text-sm min-h-9 ' + (on ? 'bg-verde text-white border-verde' : 'border-borde bg-card'),
+      () => { filtroEstado = k; cargar(); });
+    b.setAttribute('aria-pressed', on);
+    box.appendChild(b);
+  });
+}
+
+function badge(estado) {
+  const e = ESTADOS[estado] || { txt: estado, cls: 'bg-bg text-gris' };
+  return el('span', 'px-2 py-0.5 rounded-full text-xs font-semibold ' + e.cls, e.txt);
+}
+
+function celdaAntiguedad(e) {
+  const td = el('td', 'px-3 py-2');
+  if (e.estado !== 'cerrado' || e.antiguedadHs == null) return td;
+  const hs = e.antiguedadHs;
+  const txt = hs >= HS_CRITICO ? `${Math.floor(hs / 24)} d ${Math.floor(hs % 24)} h` : `${Math.floor(hs)} h`;
+  const cls = hs >= HS_CRITICO ? 'text-crit font-semibold' : hs >= HS_AVISO ? 'text-warn font-semibold' : 'text-gris';
+  td.appendChild(el('span', cls, (hs >= HS_AVISO ? '⚠ ' : '') + txt));
+  return td;
+}
+
+function renderLista() {
+  const box = $('lista');
+  box.replaceChildren();
+  if (!encargos.length) return;
+  const wrap = el('div', 'rounded-xl border border-borde bg-card shadow-fluent overflow-x-auto');
+  const t = el('table', 'w-full text-sm');
+  const hr = el('tr');
+  ['#', 'Sucursal', 'Estado', 'Cerrado por', 'Cerrado', 'Antigüedad', 'Renglones', 'Difs.', 'Devol.', ''].forEach(h => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left', h)));
+  const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  encargos.forEach(e => {
+    const r = e.resumen || {};
+    const tr = el('tr', 'border-t border-borde ' + (e.id === seleccionado ? 'bg-[#e8f3df]/50' : ''));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums text-gris', e.id));
+    tr.appendChild(el('td', 'px-3 py-2 font-semibold', e.nombre || e.suc));
+    const te = el('td', 'px-3 py-2'); te.appendChild(badge(e.estado)); tr.appendChild(te);
+    tr.appendChild(el('td', 'px-3 py-2', e.cerradoPor || '—'));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums', fechaHora(e.cerradoAt)));
+    tr.appendChild(celdaAntiguedad(e));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums', `${fmt(r.revisadas)}/${fmt(r.total)}`));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums ' + (r.difs ? 'text-crit font-semibold' : 'text-gris'), fmt(r.difs || 0)));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums text-gris', fmt((e.devoluciones || []).length)));
+    const ta = el('td', 'px-3 py-2 text-right');
+    const b = boton('Ver detalle', 'px-3 py-1.5 rounded-lg border border-borde text-sm min-h-9', () => abrirDetalle(e.id));
+    b.setAttribute('aria-label', `Ver detalle del encargo ${e.id} de ${e.nombre || e.suc}`);
+    ta.appendChild(b); tr.appendChild(ta);
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); wrap.appendChild(t); box.appendChild(wrap);
+}
+
+/* ── Detalle ── */
+async function abrirDetalle(id) {
+  seleccionado = id;
+  renderLista();
+  try {
+    det = await api('/api/reparto/envios/' + encodeURIComponent(id));
+    renderDetalle();
+    $('detalle').scrollIntoView({ block: 'nearest' });
+  } catch (e) {
+    det = null;
+    $('detalle').replaceChildren(el('div', 'rounded-xl border border-crit bg-card p-5 text-sm text-crit', 'No se pudo cargar el encargo: ' + e.message));
+  }
+}
+
+function renderDetalle() {
+  const box = $('detalle');
+  box.replaceChildren();
+  if (!det) return;
+  const enc = det.encargo, lineas = enc.lineas || [], r = det.resumen || {};
+  const s = el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5 space-y-4');
+  const cab = el('div', 'flex items-center gap-3 flex-wrap');
+  cab.appendChild(el('h2', 'text-lg font-semibold', `Encargo #${enc.id} · ${det.nombre || enc.suc}`));
+  cab.appendChild(badge(enc.estado));
+  cab.appendChild(boton('Cerrar detalle', 'ml-auto ' + BTN, () => { seleccionado = null; det = null; renderLista(); renderDetalle(); }));
+  s.appendChild(cab);
+
+  const meta = [
+    `Ventana: ${fechaHora(enc.desde)} a ${fechaHora(enc.hasta)}`,
+    `Cerrado por ${enc.cerradoPor || '—'} el ${fechaHora(enc.cerradoAt)}`,
+    enc.exportadoAt ? `REC-SUC descargado por ${enc.exportadoPor || '—'} el ${fechaHora(enc.exportadoAt)}` : 'REC-SUC sin descargar',
+    enc.procesadoAt ? `Procesado por ${enc.procesadoPor || '—'} el ${fechaHora(enc.procesadoAt)}` : null,
+    `${fmt(r.revisadas)}/${fmt(r.total)} renglones revisados · ${fmt(r.difs || 0)} con diferencia`,
+  ].filter(Boolean);
+  const ul = el('ul', 'text-sm text-gris space-y-0.5');
+  meta.forEach(m => ul.appendChild(el('li', null, m)));
+  s.appendChild(ul);
+
+  s.appendChild(acciones(enc));
+  s.appendChild(tablaLineas(lineas));
+  const dv = devoluciones(det.devoluciones || enc.devoluciones || []);
+  if (dv) s.appendChild(dv);
+  box.appendChild(s);
+}
+
+function acciones(enc) {
+  const g = el('div', 'flex items-center gap-2 flex-wrap');
+  const cerrado = enc.estado === 'cerrado', procesado = enc.estado === 'procesado';
+  const dev = boton('Devolver a sucursal', BTN, devolver);
+  dev.disabled = !cerrado;
+  if (!cerrado) dev.title = 'Solo se puede devolver un encargo cerrado';
+  const rec = boton('Descargar REC-SUC', BTN_PRIM, descargarRecSuc);
+  rec.disabled = !(cerrado || procesado);
+  if (rec.disabled) rec.title = 'El encargo todavía no fue cerrado por la sucursal';
+  const dif = boton('Descargar diferencias', BTN, descargarDiferencias);
+  const proc = boton('Marcar procesado', BTN, procesar);
+  proc.disabled = !(cerrado && enc.exportadoAt);
+  if (proc.disabled && !procesado) proc.title = cerrado ? 'Descargá el REC-SUC antes de marcarlo procesado' : 'Solo se procesa un encargo cerrado';
+  g.append(dev, rec, dif, proc);
+  return g;
+}
+
+function tablaLineas(lineas) {
+  const wrap = el('div', 'rounded-lg border border-borde overflow-x-auto');
+  if (!lineas.length) { wrap.appendChild(el('p', 'text-sm text-gris text-center py-6', 'El encargo no tiene renglones.')); return wrap; }
+  const t = el('table', 'w-full text-sm');
+  const hr = el('tr');
+  [['PLU', ''], ['Producto', ''], ['Enviado', 'text-right'], ['Recibido', 'text-right'], ['Dif.', 'text-right']].forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
+  const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  // diferencias primero: es lo que se revisa
+  [...lineas].sort((a, b) => (b.dif !== 0) - (a.dif !== 0)).forEach(l => {
+    const d = l.dif != null ? l.dif : Math.round((l.recibido - l.enviado) * 1000) / 1000;
+    const tr = el('tr', 'border-t border-borde ' + (d !== 0 ? 'bg-[#fff4ce]/50' : ''));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums text-gris', l.plu));
+    const nom = el('td', 'px-3 py-2', l.nombre);
+    if (l.enviado === 0) nom.appendChild(el('span', 'ml-2 text-xs font-semibold text-crit', 'NO VENÍA'));
+    tr.appendChild(nom);
+    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.enviado)));
+    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums font-semibold', fmt(l.recibido)));
+    const td = el('td', 'px-3 py-2 text-right tabular-nums', d !== 0 ? '⚠ ' + signo(d) : '0');
+    if (d !== 0) td.className += ' font-semibold text-crit';
+    tr.appendChild(td);
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); wrap.appendChild(t);
+  return wrap;
+}
+
+function devoluciones(lista) {
+  if (!lista.length) return null;
+  const w = el('div', 'space-y-2');
+  w.appendChild(el('h3', 'text-sm font-semibold', 'Historial de devoluciones'));
+  lista.forEach(d => {
+    const c = el('div', 'rounded-lg border border-borde bg-bg px-3 py-2 text-sm');
+    c.appendChild(el('p', 'font-semibold', d.motivo));
+    c.appendChild(el('p', 'text-xs text-gris mt-0.5',
+      `Devuelto por ${d.por || '—'} el ${fechaHora(d.at)} · había sido cerrado por ${d.cerradoPor || '—'} el ${fechaHora(d.cerradoAt)}`));
+    w.appendChild(c);
+  });
+  return w;
+}
+
+/* ── Acciones ── */
+async function accion(fn) {
+  try { await fn(); } catch (e) {
+    await apdAvisar(e.message, { titulo: e.status === 409 ? 'No se puede realizar la acción' : 'Error' });
+    if (e.status === 409) cargar();
+  }
+}
+
+async function devolver() {
+  const enc = det.encargo;
+  let motivo = '';
+  for (;;) {
+    const v = await apdPedir(`Encargo #${enc.id} de ${det.nombre || enc.suc}.\nLa sucursal lo va a ver reabierto con este motivo (3 a 300 caracteres).`, motivo, { titulo: 'Devolver a sucursal' });
+    if (v == null) return;
+    motivo = v.trim();
+    if (motivo.length >= 3 && motivo.length <= 300) break;
+    await apdAvisar('El motivo es obligatorio: entre 3 y 300 caracteres.', { titulo: 'Motivo inválido' });
+  }
+  await accion(async () => {
+    await post('/api/reparto/envios/devolver', { id: enc.id, motivo });
+    await cargar();
+    await apdAvisar('El encargo volvió a la sucursal.', { titulo: 'Devuelto' });
+  });
+}
+
+const descargarRecSuc = () => accion(async () => {
+  const j = await post('/api/reparto/envios/exportar-recsuc', { id: det.encargo.id });
+  descargar(j.archivo.nombre, j.archivo.mime, j.archivo.contenido);
+  det = { ...det, encargo: { ...det.encargo, ...j.encargo, lineas: det.encargo.lineas } };
+  renderDetalle();
+  cargar();
+});
+
+const descargarDiferencias = () => accion(async () => {
+  const id = det.encargo.id;
+  const r = await fetch(`/api/reparto/envios/${encodeURIComponent(id)}/diferencias.csv`);
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || ('Error ' + r.status)), { status: r.status });
+  const cd = /filename="?([^";]+)"?/i.exec(r.headers.get('Content-Disposition') || '');   // nombre del back
+  descargar(cd ? cd[1] : `diferencias_encargo_${id}.csv`, 'text/csv;charset=utf-8', await r.blob());
+});
+
+async function procesar() {
+  const enc = det.encargo;
+  const ok = await apdConfirmar(
+    `Confirmá que el REC-SUC del encargo #${enc.id} (${det.nombre || enc.suc}) ya se importó en Siga.\n\nDespués no se puede reabrir.`,
+    { titulo: 'Marcar procesado', aceptar: 'Marcar procesado' });
+  if (!ok) return;
+  await accion(async () => {
+    await post('/api/reparto/envios/procesar', { id: enc.id });
+    await cargar();
+  });
+}
+
+$('btn-recargar').addEventListener('click', cargar);
+$('f-suc').addEventListener('change', cargar);
+armarFiltros();
+cargar();
+</script>
+</body>
+</html>

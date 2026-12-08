@@ -10,18 +10,20 @@ const rep = require('../lib/reparto');
 const enc = (lineas, extra = {}) => ({ id: 1, suc: 'riv', estado: 'abierto', lineas, ...extra });
 const linea = (plu, enviado, extra = {}) => ({ plu, nombre: '', enviado, recibido: enviado, escaneado: 0, revisado: false, origen: null, ...extra });
 
-test('desdeEncargo: max(hasta del último encargo, REC-SUC); dos repartos seguidos no repiten', () => {
+test('desdeEncargo (E3): con encargos = hasta del último (ignora REC-SUC posterior); sin encargos = REC-SUC', () => {
   const encargos = [{ suc: 'riv', hasta: '2026-12-09 09:41:12' }, { suc: 'urq', hasta: '2026-12-20 00:00:00' }];
   assert.strictEqual(rep.desdeEncargo(encargos, 'riv', '2026-12-08 10:00:00'), '2026-12-09 09:41:12');
-  assert.strictEqual(rep.desdeEncargo(encargos, 'riv', '2026-12-10T08:00:00'), '2026-12-10 08:00:00');
+  assert.strictEqual(rep.desdeEncargo(encargos, 'riv', '2026-12-10T08:00:00'), '2026-12-09 09:41:12');
+  assert.strictEqual(rep.desdeEncargo([], 'riv', '2026-12-10T08:00:00'), '2026-12-10 08:00:00');
   assert.strictEqual(rep.desdeEncargo([], 'riv', undefined), null);
 });
 
-test('armarEncargo: snapshot con recibido = enviado, hasta = última cotización, ignora cant <= 0', () => {
+test('armarEncargo: snapshot con recibido = enviado, ignora cant <= 0 pero hasta cubre también los plu con neto <= 0', () => {
   const d = rep.armarEncargo({ 200: { ultima: '2026-12-09 09:00:00', cant: 3 }, 100: { ultima: '2026-12-09 10:00:00', cant: 8 },
     300: { ultima: '2026-12-10 10:00:00', cant: 0 } }, new Map([[100, 'Arroz']]));
-  assert.strictEqual(d.hasta, '2026-12-09 10:00:00');
+  assert.strictEqual(d.hasta, '2026-12-10 10:00:00');   // el 300 (neto 0) no genera línea pero sí corre el corte
   assert.deepStrictEqual(d.lineas.map(l => [l.plu, l.enviado, l.recibido, l.revisado]), [[100, 8, 8, false], [200, 3, 3, false]]);
+  assert.strictEqual(rep.armarEncargo({ 1: { ultima: '2026-12-10 10:00:00', cant: -2 } }), null);   // solo netos <= 0 → nada
   assert.strictEqual(d.lineas[0].nombre, 'Arroz');
   assert.strictEqual(rep.armarEncargo({}), null);
 });
@@ -211,4 +213,140 @@ test('admin sin sucursal propia ni suc: GET encargo debería devolver la lista d
   const r = await a.llamar('get', '/api/reparto/encargo');
   assert.strictEqual(r.code, 200);
   assert.ok(Array.isArray(r.body.sucursales));
+});
+
+// ── E3: corte único, limpieza de la flag, devolver / exportar / procesar, CSV ──
+const prep = require('../lib/preparados');
+const { generarRecSuc, csvDiferencias } = require('../lib/reparto_recsuc');
+
+test('corteProcesado: sin encargos = REC-SUC; con procesado = hasta del último procesado; ninguno procesado = desde del primero', () => {
+  const E = [
+    { id: 1, suc: 'riv', estado: 'procesado', desde: '2026-12-01 00:00:00', hasta: '2026-12-05 10:00:00' },
+    { id: 4, suc: 'riv', estado: 'procesado', desde: '2026-12-05 10:00:00', hasta: '2026-12-06 10:00:00' },
+    { id: 5, suc: 'riv', estado: 'cerrado', desde: '2026-12-06 10:00:00', hasta: '2026-12-07 10:00:00' },
+    { id: 7, suc: 'urq', estado: 'cerrado', desde: '2026-12-03 08:00:00', hasta: '2026-12-04 08:00:00' },
+    { id: 3, suc: 'urq', estado: 'abierto', desde: '2026-12-02T08:00:00', hasta: '2026-12-03 08:00:00' },
+  ];
+  const rec = { riv: '2026-12-08 00:00:00', urq: '2026-12-09 00:00:00', ram: '2026-12-01 00:00:00' };
+  assert.deepStrictEqual(rep.corteProcesado(E, rec),
+    { riv: '2026-12-06 10:00:00', urq: '2026-12-02 08:00:00', ram: '2026-12-01 00:00:00' });
+  assert.deepStrictEqual(rec.riv, '2026-12-08 00:00:00');   // no muta
+  assert.deepStrictEqual(rep.corteProcesado([], rec), rec);
+  assert.deepStrictEqual(rep.corteProcesado(E), { riv: '2026-12-06 10:00:00', urq: '2026-12-02 08:00:00' });
+});
+
+test('flag Preparado: sigue vigente con encargo cerrado y se limpia al procesar con hasta == cotizadoAt', () => {
+  const ev = [{ suc: 'riv', plu: 7, cant: 1, cotizadoAt: '2026-12-05T10:00:00' }];
+  const enc1 = { id: 1, suc: 'riv', estado: 'cerrado', desde: '2026-12-04 09:00:00', hasta: '2026-12-05 10:00:00' };
+  const rec = { riv: '2026-12-06 00:00:00' };   // REC-SUC posterior: con encargos se ignora
+  assert.ok(prep.totales(ev, rep.corteProcesado([enc1], rec)).riv, 'cerrado no limpia');
+  const corte = rep.corteProcesado([{ ...enc1, estado: 'procesado' }], rec);
+  assert.strictEqual(prep.totales(ev, corte).riv, undefined, 'hasta == cotizadoAt limpia (>=)');
+  assert.ok(prep.totales(ev, { riv: '2026-12-05 09:59:59' }).riv, 'corte anterior no limpia');
+  assert.strictEqual(prep.totales(ev, { riv: '2026-12-06 00:00:00' }).riv, undefined, 'sin encargos el REC-SUC limpia');
+});
+
+const L3 = [linea(1, 2, { nombre: 'Yerba; "x"', recibido: 1.5 }), linea(2, 1, { nombre: 'B' }), linea(3, 1, { nombre: 'C', recibido: 0 }),
+  linea(4, 0, { nombre: 'Nuevo', recibido: 0.25 })];
+const cerradoE3 = { id: 2, suc: 'riv', estado: 'cerrado', cerradoPor: 'ana', cerradoAt: '2026-12-07T18:00:00', lineas: L3 };
+
+test('devolver: motivo 3-300 (400), solo cerrado (409), otro abierto (409); historial y anula export', () => {
+  assert.throws(() => rep.devolver([], cerradoE3, { motivo: '  ab ' }), e => e.status === 400);
+  assert.throws(() => rep.devolver([], cerradoE3, { motivo: 'x'.repeat(301) }), e => e.status === 400);
+  assert.throws(() => rep.devolver([], cerradoE3, {}), e => e.status === 400);
+  assert.throws(() => rep.devolver([], { ...cerradoE3, estado: 'procesado' }, { motivo: 'abc' }), e => e.status === 409);
+  assert.throws(() => rep.devolver([{ id: 9, suc: 'riv', estado: 'abierto' }], cerradoE3, { motivo: 'abc' }), e => e.status === 409);
+  const d = rep.devolver([], { ...cerradoE3, exportadoAt: 'X', exportadoPor: 'luis' }, { motivo: ' Falta yerba ', usuario: 'luis', ts: 'T1' });
+  assert.deepStrictEqual([d.estado, d.cerradoPor, d.cerradoAt, d.exportadoAt, d.exportadoPor], ['abierto', null, null, null, null]);
+  assert.deepStrictEqual(d.devoluciones, [{ por: 'luis', at: 'T1', motivo: 'Falta yerba', cerradoPor: 'ana', cerradoAt: '2026-12-07T18:00:00' }]);
+  assert.strictEqual(d.lineas, L3);   // conserva renglones
+  assert.strictEqual(cerradoE3.estado, 'cerrado');   // no muta
+  const d2 = rep.devolver([], { ...d, estado: 'cerrado', cerradoPor: 'ana', cerradoAt: 'T2' }, { motivo: 'otra vez' });
+  assert.deepStrictEqual(d2.devoluciones.map(x => x.motivo), ['Falta yerba', 'otra vez']);
+});
+
+test('procesar: 409 sin exportar, no cerrado, doble, anterior pendiente; marcarExportado solo cerrado/procesado', () => {
+  assert.throws(() => rep.procesar([], cerradoE3), e => e.status === 409 && /REC-SUC/.test(e.message));
+  assert.throws(() => rep.procesar([], { ...cerradoE3, estado: 'abierto', exportadoAt: 'x' }), e => e.status === 409);
+  assert.throws(() => rep.marcarExportado({ ...cerradoE3, estado: 'abierto' }), e => e.status === 409);
+  const x = rep.marcarExportado(cerradoE3, { usuario: 'luis', ts: 'T3' });
+  assert.deepStrictEqual([x.exportadoPor, x.exportadoAt], ['luis', 'T3']);
+  assert.throws(() => rep.procesar([{ id: 1, suc: 'riv', estado: 'cerrado' }], x), e => e.status === 409 && /encargo 1/.test(e.message));
+  assert.throws(() => rep.procesar([{ id: 1, suc: 'riv', estado: 'abierto' }], x), e => e.status === 409);
+  // anterior procesado, posterior abierto u otra sucursal: no bloquean
+  const ok = rep.procesar([{ id: 1, suc: 'riv', estado: 'procesado' }, { id: 3, suc: 'riv', estado: 'abierto' }, { id: 1, suc: 'urq', estado: 'cerrado' }], x,
+    { usuario: 'luis', ts: 'T4' });
+  assert.deepStrictEqual([ok.estado, ok.procesadoPor, ok.procesadoAt], ['procesado', 'luis', 'T4']);
+  assert.throws(() => rep.procesar([], ok), e => e.status === 409 && /ya está procesado/.test(e.message));
+  assert.strictEqual(rep.marcarExportado(ok, { ts: 'T5' }).exportadoAt, 'T5');   // procesado se puede re-exportar
+});
+
+test('diferencias / conDif / antiguedadHs', () => {
+  assert.deepStrictEqual(rep.diferencias(cerradoE3).map(l => [l.plu, l.dif]), [[1, -0.5], [3, -1], [4, 0.25]]);
+  assert.strictEqual(rep.conDif(linea(9, 0.3, { recibido: 0.1 })).dif, -0.2);   // redondeo a 3 decimales
+  assert.strictEqual(rep.antiguedadHs(cerradoE3, new Date('2026-12-08T06:30:00').getTime()), 12);
+  assert.strictEqual(rep.antiguedadHs({ ...cerradoE3, cerradoAt: '2026-12-07 18:00:00' }, new Date('2026-12-07T18:59:00').getTime()), 0);
+  assert.strictEqual(rep.antiguedadHs({ ...cerradoE3, estado: 'abierto' }), null);
+  assert.strictEqual(rep.antiguedadHs({ ...cerradoE3, cerradoAt: null }), null);
+});
+
+test('CSV REC-SUC: BOM, ;, solo recibido > 0, decimal punto; diferencias escapa ; y "', () => {
+  const g = generarRecSuc(cerradoE3);
+  assert.deepStrictEqual([g.nombre, g.mime], ['REC-SUC_riv_2.csv', 'text/csv;charset=utf-8']);
+  assert.strictEqual(g.contenido, '﻿PLU;Cantidad\r\n1;1.5\r\n2;1\r\n4;0.25\r\n');
+  assert.strictEqual(csvDiferencias(cerradoE3),
+    '﻿PLU;Producto;Enviado;Recibido;Diferencia\r\n1;"Yerba; ""x""";2;1.5;-0.5\r\n3;C;1;0;-1\r\n4;Nuevo;0;0.25;0.25\r\n');
+  const vacio = { ...cerradoE3, lineas: [linea(1, 2, { recibido: 0 })] };
+  assert.strictEqual(generarRecSuc(vacio).contenido, '﻿PLU;Cantidad\r\n');
+  assert.strictEqual(csvDiferencias({ ...cerradoE3, lineas: [linea(1, 2)] }), '﻿PLU;Producto;Enviado;Recibido;Diferencia\r\n');
+  assert.ok(csvDiferencias({ ...cerradoE3, lineas: [linea(1, 2, { nombre: 'a\nb', recibido: 1 })] }).includes('"a\nb"'));
+});
+
+// ── E3: DEV-COTIZACION emparejadas con faltantes (emparejarAjustes) ─────────────
+const lr = (plu, enviado, recibido) => linea(plu, enviado, { recibido, revisado: true });
+const ENC_AJ = [
+  { id: 1, suc: 'riv', estado: 'procesado', cerradoAt: '2026-12-01T10:00:00', lineas: [lr(7, 5, 3), lr(8, 2, 4)] },  // faltante 2 de 7; sobrante de 8
+  { id: 2, suc: 'riv', estado: 'cerrado', cerradoAt: '2026-12-03T10:00:00', lineas: [lr(7, 4, 2)] },                 // faltante 2 de 7
+  { id: 3, suc: 'riv', estado: 'abierto', cerradoAt: null, lineas: [lr(7, 9, 7)] },                                   // abierto
+  { id: 4, suc: 'urq', estado: 'cerrado', cerradoAt: '2026-12-01T10:00:00', lineas: [lr(7, 5, 3)] },
+];
+const dev = (comprobante, plu, cant, fecha, suc = 'riv') => ({ suc, plu, cant, comprobante, fecha });
+
+test('emparejarAjustes: la DEV más vieja va al encargo cerrado más viejo; la siguiente al próximo; sin faltante libre no empareja', () => {
+  const r = rep.emparejarAjustes(ENC_AJ, [
+    dev('X-1-B', 7, -2, '2026-12-04 09:00:00.100'),   // llega primero en la lista pero es la segunda en fecha
+    dev('X-1-A', 7, -2, '2026-12-02 09:00:00.000'),
+    dev('X-1-C', 7, -2, '2026-12-05 09:00:00'),       // ya no quedan faltantes de 7 en riv
+  ]);
+  assert.deepStrictEqual(r.encargos[0].ajustes, [{ plu: 7, cant: 2, comprobante: 'X-1-A', fecha: '2026-12-02 09:00:00.000' }]);
+  assert.deepStrictEqual(r.encargos[1].ajustes, [{ plu: 7, cant: 2, comprobante: 'X-1-B', fecha: '2026-12-04 09:00:00.100' }]);
+  assert.deepStrictEqual([...r.usados].sort(), ['X-1-A|7', 'X-1-B|7']);
+});
+
+test('emparejarAjustes: sobrante, cantidad distinta, DEV anterior al cerradoAt y encargo abierto no emparejan', () => {
+  const r = rep.emparejarAjustes(ENC_AJ, [
+    dev('S', 8, 2, '2026-12-02 09:00:00'),             // positiva (sobrante)
+    dev('S2', 8, -2, '2026-12-02 09:00:00'),           // 8 tiene sobrante, no faltante
+    dev('Q', 7, -3, '2026-12-02 09:00:00'),            // faltante es 2, no 3
+    dev('V', 7, -2, '2026-11-30 09:00:00', 'urq'),     // anterior al cerradoAt de urq
+    dev('O', 7, -2, '2026-11-30 09:00:00'),            // anterior a todos los cerrados de riv; el abierto no cuenta
+  ]);
+  assert.strictEqual(r.encargos, ENC_AJ);   // sin cambios: mismo array
+  assert.strictEqual(r.usados.size, 0);
+  assert.ok(r.encargos.every(e => e.ajustes === undefined));
+});
+
+test('emparejarAjustes: no muta; estable al repetir (misma referencia, sin duplicar); un ajuste por plu y encargo', () => {
+  const copia = JSON.parse(JSON.stringify(ENC_AJ));
+  const r = rep.emparejarAjustes(ENC_AJ, [dev('X-1-A', 7, -2, '2026-12-02 09:00:00')]);
+  assert.deepStrictEqual(ENC_AJ, copia);
+  assert.notStrictEqual(r.encargos, ENC_AJ);
+  const r2 = rep.emparejarAjustes(r.encargos, [dev('X-1-A', 7, -2, '2026-12-02 09:00:00')]);
+  assert.strictEqual(r2.encargos, r.encargos);
+  assert.ok(r2.usados.has('X-1-A|7'));
+  assert.strictEqual(r2.encargos[0].ajustes.length, 1);
+  // otra DEV del mismo plu posterior solo puede ir al encargo 2 (el 1 ya tiene ajuste de 7)
+  const r3 = rep.emparejarAjustes(r.encargos, [dev('X-1-D', 7, -2, '2026-12-02 12:00:00')]);
+  assert.strictEqual(r3.encargos, r.encargos);   // 2 cerró el 03: la DEV del 02 no le sirve
+  assert.strictEqual(rep.emparejarAjustes(ENC_AJ, []).encargos, ENC_AJ);
 });

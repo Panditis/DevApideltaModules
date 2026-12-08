@@ -2602,7 +2602,8 @@ app.use(require('./routes/rutas_distribucion')({
 // Control de repartos E2 (recepción por encargo + control de carga): data/recepciones.json; Siga solo lectura.
 app.use(require('./routes/rutas_reparto')({
   leerJSON, DISTRIB_CONFIG_PATH, DATA_DIR, idSucursalDe: auth.idSucursalDe, tienePermiso: auth.tienePermiso, sucursalesSiga,
-  siga: require('./lib/reparto_siga')({ query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH }),
+  siga: require('./lib/reparto_siga')({ query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH,
+    RECEPCIONES_PATH: path.join(DATA_DIR, 'recepciones.json') }),
 }));
 
 // Mismo criterio para el cruce de terminales: sus deps (leerJSON, guardarJSON,

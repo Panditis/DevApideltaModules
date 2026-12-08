@@ -3,6 +3,7 @@ const express = require('express');
 const path = require('path');
 const rep = require('../lib/reparto');
 const prep = require('../lib/preparados');
+const { generarRecSuc, csvDiferencias } = require('../lib/reparto_recsuc');
 
 // ── Control de repartos E2 (spec docs/superpowers/specs/2026-12-08-control-repartos-design.md) ──
 // Recepción por encargo (sucursal) y Control de carga (central, permiso 'reparto-central').
@@ -11,6 +12,8 @@ const prep = require('../lib/preparados');
 const PERMISO_CENTRAL = 'reparto-central';
 const CODIGO_RE = /^[0-9A-Za-z._-]{1,40}$/;
 const CANT_MAX = 100000;
+const ESTADOS = ['abierto', 'cerrado', 'procesado'];
+const DIAS_DEF = 30, DIAS_MAX = 365;
 
 function httpError(status, msg, extra) { return Object.assign(new Error(msg), { status, extra }); }
 function enteroPositivo(v, campo) {
@@ -25,12 +28,13 @@ module.exports = function crearRutasReparto(deps) {
   const PREPARADOS_PATH = path.join(DATA_DIR, 'preparados.json');
   const router = express.Router();
 
+  const fallo = (req, res, err) => {
+    if ([400, 401, 403, 404, 409].includes(err.status)) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
+    console.error('[reparto]', req.method, req.originalUrl, err);
+    res.status(500).json({ error: 'Error interno en control de repartos.' });
+  };
   const api = fn => async (req, res) => {
-    try { res.json({ ok: true, ...(await fn(req, req.body || {})) }); } catch (err) {
-      if ([400, 401, 403, 404, 409].includes(err.status)) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
-      console.error('[reparto]', req.method, req.originalUrl, err);
-      res.status(500).json({ error: 'Error interno en control de repartos.' });
-    }
+    try { res.json({ ok: true, ...(await fn(req, req.body || {})) }); } catch (err) { fallo(req, res, err); }
   };
 
   const sucursales = () => leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {};
@@ -67,9 +71,18 @@ module.exports = function crearRutasReparto(deps) {
     return e;
   }
   function exigirCentral(req) {
-    contexto(req);
+    const ctx = contexto(req);
     if (!esCentral(req)) throw httpError(403, 'No tenés permiso para el control de carga.');
+    return ctx;
   }
+  // Central ve todas las sucursales: solo 404.
+  function encargoCentral(store, id) {
+    const e = store.encargos.find(x => x.id === id);
+    if (!e) throw httpError(404, `Encargo ${id} inexistente.`);
+    return e;
+  }
+  // Corte único (E3), igual que siga.cortePorSuc de distribución: el REC-SUC solo cuenta sin encargos.
+  const cortePorSuc = async () => rep.corteProcesado(rep.leer(RECEPCIONES_PATH).encargos, await siga.ultimoRecSuc());
 
   // ── Páginas ─────────────────────────────────────────────────────────────────
   const enviar = archivo => (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', archivo),
@@ -78,6 +91,8 @@ module.exports = function crearRutasReparto(deps) {
   router.get('/reparto/recepcion', enviar('reparto_recepcion.html'));
   router.get('/reparto/carga', (req, res, next) => (esCentral(req) ? next()
     : res.status(403).send('Sin permiso para el control de carga.')), enviar('reparto_carga.html'));
+  router.get('/reparto/envios', (req, res, next) => (esCentral(req) ? next()
+    : res.status(403).send('Sin permiso para el control de envíos.')), enviar('reparto_envios.html'));
 
   // ── Recepción ───────────────────────────────────────────────────────────────
   router.get('/api/reparto/encargo', api(async req => {
@@ -90,7 +105,7 @@ module.exports = function crearRutasReparto(deps) {
     const suc = sucObjetivo(ctx, porDefecto || req.query.suc);
     const store = rep.leer(RECEPCIONES_PATH);
     const encargo = rep.abiertoDe(store.encargos, suc);
-    const rec = await siga.ultimoRecSuc();
+    const rec = encargo ? {} : await siga.ultimoRecSuc();
     let disponible = null, hayNuevas = false;
     if (encargo) {
       const cot = (await siga.cotizadoDesde({ [suc]: encargo.hasta }))[suc] || {};
@@ -186,7 +201,7 @@ module.exports = function crearRutasReparto(deps) {
     if (pedida != null && pedida !== '' && !esSuc(pedida)) throw httpError(400, 'sucursal inválida');
     const cfg = sucursales();
     const keys = pedida ? [pedida] : Object.keys(cfg);
-    const rec = await siga.ultimoRecSuc();
+    const rec = await cortePorSuc();
     const desde = Object.fromEntries(keys.filter(k => rec[k]).map(k => [k, rec[k]]));
     const [cot, ajustar, nomSuc] = await Promise.all([siga.cotizadoDesde(desde), ajustePreparados(), nombresSucursales()]);
     const tot = prep.totales(ajustar(prep.leer(PREPARADOS_PATH).eventos), rec);
@@ -201,9 +216,9 @@ module.exports = function crearRutasReparto(deps) {
     exigirCentral(req);
     if (!esSuc(b.suc)) throw httpError(400, 'sucursal inválida');
     const plu = enteroPositivo(b.plu, 'plu');
-    const rec = await siga.ultimoRecSuc();
+    const rec = await cortePorSuc();
     const c = rec[b.suc] ? ((await siga.cotizadoDesde({ [b.suc]: rec[b.suc] }))[b.suc] || {})[plu] : null;
-    if (!c || !(c.cant > 0)) throw httpError(400, 'Ese producto no está cotizado a la sucursal desde el último REC-SUC.');
+    if (!c || !(c.cant > 0)) throw httpError(400, 'Ese producto no está cotizado a la sucursal desde el último corte (encargo procesado o REC-SUC).');
     const [ajustar, nombres] = await Promise.all([ajustePreparados(), siga.productosPorPlu([plu])]);
     const store = prep.leer(PREPARADOS_PATH);   // desde acá sin await
     if ((prep.totales(ajustar(store.eventos), rec)[b.suc] || {})[plu]) throw httpError(409, 'Ese producto ya tiene preparado vigente.');
@@ -213,6 +228,68 @@ module.exports = function crearRutasReparto(deps) {
     const prepSuc = prep.totales(ajustar(eventos), rec)[b.suc] || {};
     return { fila: rep.compararCarga({ [plu]: prepSuc[plu] }, { [plu]: c }, nombres).filas[0] };
   }));
+
+  // ── Control de envíos (E3, central) ─────────────────────────────────────────
+  // Siga solo lectura: el REC-SUC se descarga y se importa a mano; "procesar" solo lo registra.
+  const nombreSuc = (nomSuc, e) => nomSuc[Number(e.idSucursal)] || e.suc;
+  const RANGO = { cerrado: 0, abierto: 1, procesado: 2 };
+
+  router.get('/api/reparto/envios', api(async req => {
+    exigirCentral(req);
+    const { estado, suc } = req.query;
+    if (estado && !ESTADOS.includes(estado)) throw httpError(400, 'estado inválido');
+    if (suc && !esSuc(suc)) throw httpError(400, 'sucursal inválida');
+    const dias = req.query.dias ? Number(req.query.dias) : DIAS_DEF;
+    if (!Number.isInteger(dias) || dias < 1 || dias > DIAS_MAX) throw httpError(400, `dias debe ser un entero entre 1 y ${DIAS_MAX}`);
+    const limite = prep.ahoraLocal(Date.now() - dias * 86400000);
+    const ahora = Date.now();
+    const base = rep.leer(RECEPCIONES_PATH).encargos
+      .filter(e => (!suc || e.suc === suc) && (e.estado !== 'procesado' || prep.claveFecha(e.procesadoAt) >= prep.claveFecha(limite)));
+    const conteos = Object.fromEntries(ESTADOS.map(s => [s, base.filter(e => e.estado === s).length]));
+    const nomSuc = await nombresSucursales();
+    const encargos = base.filter(e => !estado || e.estado === estado)
+      .sort((a, b) => (RANGO[a.estado] - RANGO[b.estado])
+        || (a.estado === 'cerrado' ? String(a.cerradoAt).localeCompare(String(b.cerradoAt)) : b.id - a.id))
+      .map(e => ({ id: e.id, suc: e.suc, nombre: nombreSuc(nomSuc, e), estado: e.estado, desde: e.desde, hasta: e.hasta,
+        creadoPor: e.creadoPor, cerradoPor: e.cerradoPor, cerradoAt: e.cerradoAt, antiguedadHs: rep.antiguedadHs(e, ahora),
+        resumen: rep.resumen(e), devoluciones: e.devoluciones || [], exportadoAt: e.exportadoAt || null, procesadoAt: e.procesadoAt || null }));
+    return { encargos, conteos };
+  }));
+
+  router.get('/api/reparto/envios/:id', api(async req => {
+    exigirCentral(req);
+    const e = encargoCentral(rep.leer(RECEPCIONES_PATH), enteroPositivo(req.params.id, 'id'));
+    return { encargo: { ...e, lineas: e.lineas.map(rep.conDif) }, nombre: nombreSuc(await nombresSucursales(), e),
+      resumen: rep.resumen(e), devoluciones: e.devoluciones || [], ajustes: e.ajustes || [] };
+  }));
+
+  router.get('/api/reparto/envios/:id/diferencias.csv', async (req, res) => {
+    try {
+      exigirCentral(req);
+      const e = encargoCentral(rep.leer(RECEPCIONES_PATH), enteroPositivo(req.params.id, 'id'));
+      res.attachment(`diferencias_${e.suc}_${e.id}.csv`).type('text/csv; charset=utf-8').send(csvDiferencias(e));
+    } catch (err) { fallo(req, res, err); }
+  });
+
+  // Leer-modificar-escribir sync (sin await en el medio), como el resto del módulo.
+  const cambiar = (req, b, fn) => {
+    const ctx = exigirCentral(req);
+    const id = enteroPositivo(b.id, 'id');
+    const store = rep.leer(RECEPCIONES_PATH);
+    const encargo = fn(store, encargoCentral(store, id), ctx.user.usuario || null);
+    rep.escribir(RECEPCIONES_PATH, rep.conEncargo(store, encargo));
+    return encargo;
+  };
+  router.post('/api/reparto/envios/devolver', api(async (req, b) => ({
+    encargo: cambiar(req, b, (store, e, usuario) => rep.devolver(store.encargos, e, { motivo: b.motivo, usuario })),
+  })));
+  router.post('/api/reparto/envios/exportar-recsuc', api(async (req, b) => {
+    const encargo = cambiar(req, b, (_s, e, usuario) => rep.marcarExportado(e, { usuario }));
+    return { archivo: generarRecSuc(encargo), encargo };
+  }));
+  router.post('/api/reparto/envios/procesar', api(async (req, b) => ({
+    encargo: cambiar(req, b, (store, e, usuario) => rep.procesar(store.encargos, e, { usuario })),
+  })));
 
   return router;
 };

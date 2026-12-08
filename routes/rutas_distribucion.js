@@ -1442,14 +1442,16 @@ function leerListasDistrib() {
   return l;
 }
 // Lecturas de Siga compartidas con reparto (E2): lib/reparto_siga.js.
-const { ultimoRecSuc, cotizadoDesde, productosPorPlu, resolverCodigo } =
-  require('../lib/reparto_siga')({ query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH });
+const { cortePorSuc, cotizadoDesde, productosPorPlu, resolverCodigo } = require('../lib/reparto_siga')({
+  query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH, RECEPCIONES_PATH: path.join(DATA_DIR, 'recepciones.json') });
 // ── Fact en vivo: productos facturados a cada sucursal desde su última recepción (REC-SUC) ──
+// E3: recByKey = cortePorSuc() (hasta del último encargo procesado; REC-SUC solo sin encargos).
 async function calcularFactLive() {
-  const recByKey = await ultimoRecSuc();
+  const recByKey = await cortePorSuc();
   const cot = await cotizadoDesde(recByKey);
   const factByKey = {};
-  for (const [k, porPlu] of Object.entries(cot)) factByKey[k] = new Set(Object.keys(porPlu).map(Number));
+  // Neto <= 0 (cotización anulada por DEV-COTIZACION) no cuenta como facturado.
+  for (const [k, porPlu] of Object.entries(cot)) factByKey[k] = new Set(Object.entries(porPlu).filter(([, c]) => c.cant > 0).map(([p]) => Number(p)));
   return { recByKey, factByKey, cotByKey: cot };
 }
 
@@ -1492,7 +1494,7 @@ function marcarPrep(filas, tot, keyDe, cot = {}) {
     }
     for (const [suc, porPlu] of Object.entries(cot || {})) {
       const c = porPlu[Number(f.plu)]; const ek = keyDe(suc);
-      if (c && ek && f.enviar[ek] !== undefined && !f.prep[ek]) f.cotSinPrep[ek] = c.cant;
+      if (c && c.cant > 0 && ek && f.enviar[ek] !== undefined && !f.prep[ek]) f.cotSinPrep[ek] = c.cant;
     }
   }
 }
@@ -1548,10 +1550,11 @@ function prepRuta(fn) {
 // Cotización de suc+plu desde el último REC-SUC de esa sucursal (null si no hay).
 async function cotizadoSinRecSuc(rec, suc, plu) {
   if (!rec[suc]) return null;
-  return ((await cotizadoDesde({ [suc]: rec[suc] }))[suc] || {})[Number(plu)] || null;
+  const c = ((await cotizadoDesde({ [suc]: rec[suc] }))[suc] || {})[Number(plu)];
+  return c && c.cant > 0 ? c : null;   // neto <= 0 = no cotizado
 }
 async function registrarPreparado(req, { suc, plu, nombre, cant, extra, tipo }) {
-  const rec0 = await ultimoRecSuc();
+  const rec0 = await cortePorSuc();
   const cot = await cotizadoSinRecSuc(rec0, suc, plu);
   const yaVigente = st => !!(prep.totales(st.eventos, rec0)[suc] || {})[String(plu)];
   // Meta: envío de la lista; si el motor da 0 pero está cotizado sin preparar, la cantidad cotizada.
@@ -1570,7 +1573,7 @@ async function registrarPreparado(req, { suc, plu, nombre, cant, extra, tipo }) 
 router.get('/api/distribucion/preparado', prepRuta(async (_b, req) => {
   const suc = req.query.suc;
   validarSuc(suc);
-  const [store, rec] = await Promise.all([estadoPreparados(), ultimoRecSuc()]);
+  const [store, rec] = await Promise.all([estadoPreparados(), cortePorSuc()]);
   const porPlu = prep.totales(store.eventos, rec)[suc] || {};
   // ponytail: vencidos de la última semana para avisar; ventana fija.
   const venc = prep.vencidos(store.eventos, suc, rec, Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -1600,7 +1603,7 @@ router.post('/api/distribucion/preparado/agregar', prepRuta(async (b, req) => {
 }));
 router.post('/api/distribucion/preparado/deshacer', prepRuta(async (b, req) => {
   validarSuc(b.suc);
-  const rec = await ultimoRecSuc();
+  const rec = await cortePorSuc();
   const store = prep.leer(PREPARADOS_PATH);   // desde acá sin await hasta escribir
   const r = prep.deshacer(store.eventos, b.suc, usuarioDe(req), rec);
   if (!r) throw err400('No hay escaneos tuyos para deshacer en esta sucursal.');
@@ -1612,7 +1615,7 @@ router.post('/api/distribucion/preparado/editar', prepRuta(async (b, req) => {
   validarSuc(b.suc);
   const plu = validarPluNum(b.plu);
   const cant = validarCant(b.cant, { permitirCero: true });
-  const [rec, nombres] = await Promise.all([ultimoRecSuc(), productosPorPlu([plu])]);
+  const [rec, nombres] = await Promise.all([cortePorSuc(), productosPorPlu([plu])]);
   const cot = await cotizadoSinRecSuc(rec, b.suc, plu);
   const store = prep.leer(PREPARADOS_PATH);   // desde acá sin await
   const g = (prep.totales(store.eventos, rec)[b.suc] || {})[String(plu)];
