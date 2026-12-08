@@ -724,6 +724,8 @@ app.get('/js/deposito_proarmet_mov.js', (_req, res) => res.sendFile(path.join(__
 app.get('/js/deposito_proarmet_ubic.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'deposito_proarmet_ubic.js')));
 // Reemplazo compartido de alert()/confirm()/prompt() nativos (apdAvisar/apdConfirmar/apdPedir).
 app.get('/js/apd-dialogo.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'apd-dialogo.js')));
+// Modo preparación de envíos (escaneo → preparado por sucursal) dentro de distribucion.html.
+app.get('/js/distribucion_preparacion.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'distribucion_preparacion.js')));
 // Whitelist explícita: el proyecto no usa express.static.
 for (const n of ['estado', 'resumen', 'registro', 'registros', 'envio', 'catalogo', 'agenda', 'init', 'formulas', 'mp', 'carrito', 'reserva', 'movimientos']) {
   app.get(`/js/planificacion_${n}.js`, (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', `planificacion_${n}.js`)));
@@ -2590,7 +2592,7 @@ app.use(require('./routes/rutas_consumo')({ apiRoute, leerJSON, guardarJSON, que
 // los recibe rutas_productividad.js (arriba); componentesFormulaPorPadre está declarada miles de
 // líneas después, así que este router también tiene que ir acá al final.
 app.use(require('./routes/rutas_distribucion')({
-  apiRoute, query, leerJSON, guardarJSON, cfg, DATA_DIR,
+  apiRoute, query, getPool, leerJSON, guardarJSON, cfg, DATA_DIR,
   PESABLES_LISTAS_PATH, sqlStockDistribucion, DISTRIB_CONFIG_PATH, A8020_CALC_PATH,
   _ventasJoin, FORMULA_ACTIVA_SQL, SIN_FORMULA_GENERICO_SQL, componentesFormulaPorPadre,
   CONSUMO_MENSUAL_PATH, FRAC_REG_PATH, HISTORIAL_PATH,
