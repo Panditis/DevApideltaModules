@@ -12,13 +12,13 @@
   };
   const setEst = parche => { est = { ...est, ...parche }; };
   const visibles = () => M.ordenar(M.filtrar(est.codigos, est.filtro), est.orden);
-  const cambios = () => visibles().filter(M.hayCambio);
+  const cambios = () => visibles().filter(c => M.hayCambio(c, est.redondeo));
 
   // Export de cambios: reusa dialogoExport / descargarListaSiga de precios_listados.js (mismo formato que Reventa).
   const LISTAS_EXPORT = [['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo'], ['pack', 'Pack'], ['bulto', 'Bulto'], ['todo', 'Todo junto']];
   function exportarCambios() {
     if (!cambios().length) { avisar('No hay cambios de precio para exportar con estos filtros.'); return; }
-    const listas = M.listasExportCambios(visibles());
+    const listas = M.listasExportCambios(visibles(), est.redondeo);
     dialogoExport(LISTAS_EXPORT.map(([lista, etiqueta]) => ({ lista, etiqueta, filas: listas[lista].length - 1 })),
       lista => descargarListaSiga(listas[lista], `produccion_${lista === 'todo' ? 'todo' : lista}`));
   }

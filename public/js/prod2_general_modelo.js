@@ -194,16 +194,18 @@
 
   // ── export de cambios (mismo formato que "Exportar decididos" de Reventa: Codigo, Nombre, Costo, Venta) ──────────────────────
   const ENCABEZADO_EXPORT = ['Codigo', 'Nombre', 'Costo', 'Venta'];
-  const hayCambio = c => c.precioProduccion != null && (c.precioSiga == null || Math.abs(c.precioProduccion - c.precioSiga) >= TOLERANCIA_SIGA);
-  const filaExport = c => [/^\d+$/.test(c.plu) ? Number(c.plu) : c.plu, c.nombre || '', c.costoVenta == null ? null : r2(c.costoVenta), c.precioProduccion];
-  function listasExportCambios(lista) {
-    const filas = lista.filter(hayCambio);
-    const de = tipo => [ENCABEZADO_EXPORT, ...filas.filter(c => tipoClave(c) === tipo).map(filaExport)];
-    return { minorista: de('minorista'), mayorista: de('mayorista'), pack: de('pack'), bulto: de('bulto'), todo: [ENCABEZADO_EXPORT, ...filas.map(filaExport)] };
+  // Precio de venta mostrado y exportado: redondeado al múltiplo `redondeo` (misma regla que lib/precios_esquema.js redondearMultiplo; 0 = r2).
+  const precioRedondeado = (c, redondeo) => (c.precioProduccion == null ? null : (redondeo > 0 ? Math.round(c.precioProduccion / redondeo) * redondeo : r2(c.precioProduccion)));
+  const hayCambio = (c, redondeo) => { const p = precioRedondeado(c, redondeo); return p != null && (c.precioSiga == null || Math.abs(p - c.precioSiga) >= TOLERANCIA_SIGA); };
+  const filaExport = (c, redondeo) => [/^\d+$/.test(c.plu) ? Number(c.plu) : c.plu, c.nombre || '', c.costoVenta == null ? null : r2(c.costoVenta), precioRedondeado(c, redondeo)];
+  function listasExportCambios(lista, redondeo) {
+    const filas = lista.filter(c => hayCambio(c, redondeo));
+    const de = tipo => [ENCABEZADO_EXPORT, ...filas.filter(c => tipoClave(c) === tipo).map(c => filaExport(c, redondeo))];
+    return { minorista: de('minorista'), mayorista: de('mayorista'), pack: de('pack'), bulto: de('bulto'), todo: [ENCABEZADO_EXPORT, ...filas.map(c => filaExport(c, redondeo))] };
   }
 
   P.genModelo = {
-    listasExportCambios, hayCambio, ESTADOS, esVariante, esMayorista, esExclusivo, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
+    listasExportCambios, hayCambio, precioRedondeado, ESTADOS, esVariante, esMayorista, esExclusivo, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
     parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, factorUnidad, precioEquivalenteMinorista, ventaDe, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

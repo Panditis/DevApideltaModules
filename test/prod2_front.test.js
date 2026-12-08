@@ -464,7 +464,7 @@ test('general: listasExportCambios filtra sin cambio, separa por tipo, código n
   const bulto = { ...GEN_BULTO, plu: '800', precioProduccion: 70, precioSiga: 60 };
   const pack = { ...bulto, plu: '801', variante: { deMinorista: '500', tipo: 'pack' } };
   const entrada = [min, igual, sinPrecio, exc, bulto, pack];
-  const L = plano(M.listasExportCambios(entrada));
+  const L = plano(M.listasExportCambios(entrada, 0));
   const enc = ['Codigo', 'Nombre', 'Costo', 'Venta'];
   assert.deepStrictEqual(L.minorista, [enc, [100, 'A', 100.46, 155]]);
   assert.deepStrictEqual(L.mayorista, [enc, ['X1', 'B', 100, 90]], 'código no numérico queda texto');
@@ -472,6 +472,21 @@ test('general: listasExportCambios filtra sin cambio, separa por tipo, código n
   assert.strictEqual(L.bulto.length, 2);
   assert.strictEqual(L.todo.length, 5, 'encabezado + 4 cambios (sin igual ni sin precio)');
   assert.strictEqual(entrada.length, 6);
+});
+
+test('general: precio mostrado y exportado redondeado al múltiplo configurado', () => {
+  const { genModelo: M } = cargar();
+  const c = (precioProduccion, precioSiga) => ({ ...GEN, plu: '200', nombre: 'R', precioProduccion, precioSiga });
+  assert.strictEqual(M.precioRedondeado(c(1234.4, null), 50), 1250);
+  assert.strictEqual(M.precioRedondeado(c(1224, null), 50), 1200);
+  assert.strictEqual(M.precioRedondeado(c(1234.456, null), 0), 1234.46, 'redondeo 0 = r2');
+  assert.strictEqual(M.precioRedondeado(c(null, 10), 50), null);
+  const enc = ['Codigo', 'Nombre', 'Costo', 'Venta'];
+  const L = plano(M.listasExportCambios([c(1234.4, 1000), c(1224, 1200)], 50));
+  assert.deepStrictEqual(L.todo.slice(1).map(f => f[3]), [1250], 'redondeado igual a SIGA no se exporta');
+  assert.strictEqual(M.hayCambio(c(1224, 1200), 50), false);
+  assert.strictEqual(M.hayCambio(c(1224, 1200), 0), true);
+  assert.deepStrictEqual(L.todo[0], enc);
 });
 
 test('general: validación de margen/tolerancia/redondeo y diferencia vs SIGA', () => {

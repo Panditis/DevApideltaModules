@@ -75,7 +75,7 @@
     return v && v.fecha ? esc(U.fecha(v.fecha)) : '<span class="text-gris">—</span>';
   }
 
-  function fila(c) {
+  function fila(c, redondeo) {
     const kg = c.venta === 'kg';
     const monto = n => (n == null ? '—' : `${M.dinero(n)}${kg ? ' /kg' : ''}`);
     return `<tr data-gen-fila="${esc(c.plu)}" class="hover:bg-bg/60">
@@ -84,7 +84,7 @@
       <td class="${U.TD}">${esc(M.duenoNombre(c))}<span class="block text-[11px] text-gris">${c.dueno ? (c.dueno.tipo === 'familia' ? 'Familia' : 'Receta') : ''}</span></td>
       <td class="${U.TD} text-xs">${esc(M.tipoTexto(c))}${M.esVariante(c) && c.descuentoPct != null ? `<span class="block text-[11px] text-gris">Descuento ${esc(M.pct(c.descuentoPct))}</span>` : ''}</td>
       <td class="${U.TD} text-right tabular-nums">${esc(monto(c.costoVenta))}</td>
-      <td class="${U.TD} text-right tabular-nums font-semibold">${esc(monto(c.precioProduccion))}</td>
+      <td class="${U.TD} text-right tabular-nums font-semibold">${esc(monto(M.precioRedondeado(c, redondeo)))}</td>
       <td class="${U.TD} text-right tabular-nums">${esc(monto(c.precioSiga))}</td>
       <td class="${U.TD}">${celdaEstado(c)}</td>
       <td class="${U.TD} text-xs">${celdaValidacion(c)}</td></tr>`;
@@ -95,7 +95,7 @@
     if (est.error) return `<div class="p-3">${U.aviso('error', est.error)}<button type="button" data-gen-reintentar class="${U.BTN_SEC} mt-2">Reintentar</button></div>`;
     if (!est.codigos.length) return '<p class="p-6 text-sm text-gris">Todavía no hay códigos cargados. Crealos desde una receta o una familia.</p>';
     if (!visibles.length) return '<p class="p-6 text-sm text-gris">Ningún código coincide con los filtros.</p>';
-    return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Códigos con costo, precio de venta, precio de SIGA y estado de validación</caption>${encabezado(est.orden)}<tbody>${visibles.map(fila).join('')}</tbody></table></div>`;
+    return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Códigos con costo, precio de venta, precio de SIGA y estado de validación</caption>${encabezado(est.orden)}<tbody>${visibles.map(c => fila(c, est.redondeo)).join('')}</tbody></table></div>`;
   }
 
   P.genVista = { cascara, cuenta, tabla, fila, opcionesDueno, bannerSiga };
