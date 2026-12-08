@@ -1441,50 +1441,10 @@ function leerListasDistrib() {
   for (const k of RESTR_SUCURSALES) l.restringidos[k] = (l.restringidos[k] || []).map(Number);
   return l;
 }
+// Lecturas de Siga compartidas con reparto (E2): lib/reparto_siga.js.
+const { ultimoRecSuc, cotizadoDesde, productosPorPlu, resolverCodigo } =
+  require('../lib/reparto_siga')({ query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH });
 // ── Fact en vivo: productos facturados a cada sucursal desde su última recepción (REC-SUC) ──
-// Último REC-SUC por sucursal (clave de distribucion_config.json) → { key: 'YYYY-MM-DD HH:MM:SS' }.
-async function ultimoRecSuc() {
-  const sucs = leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {};
-  const idSuc2key = {}, idSucs = [];
-  for (const [key, c] of Object.entries(sucs)) if (c.idSucursal) { idSuc2key[c.idSucursal] = key; idSucs.push(c.idSucursal); }
-  const recByKey = {};
-  if (idSucs.length) {
-    // CONVERT(varchar,120) returns 'YYYY-MM-DD HH:MM:SS' string — no JS Date/timezone conversion
-    const recRows = await query(`SELECT IdSucursal, CONVERT(varchar(19), MAX(FechaMovimiento), 120) AS Ult FROM MovimientosStock
-      WHERE IdTipoMovimiento='REC-SUC' AND IdSucursal IN (${idSucs.map(Number).join(',')}) GROUP BY IdSucursal`);
-    for (const r of recRows) { const k = idSuc2key[r.IdSucursal]; if (k && r.Ult) recByKey[k] = r.Ult; }
-  }
-  return recByKey;
-}
-// Cotizado (lo facturado/cotizado a la sucursal en Siga) desde una fecha por sucursal:
-// { key: fecha } → { key: { plu: { primera, ultima, cant } } }. Lo usan el Fact en vivo y los
-// preparados (vínculo con la cotización); E2/E3 lo reusan para "preparado vs cotizado".
-const FECHA_SIGA_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/;
-async function cotizadoDesde(desdeByKey) {
-  const sucs = leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {};
-  const idCli2key = {}, key2cli = {};
-  for (const [key, c] of Object.entries(sucs)) if (c.idCliente) { idCli2key[c.idCliente] = key; key2cli[key] = c.idCliente; }
-  // Fechas propias (Siga o data/preparados.json); el regex garantiza que no entra texto arbitrario al SQL.
-  const cliConds = Object.entries(desdeByKey || {})
-    .filter(([key, desde]) => key2cli[key] && FECHA_SIGA_RE.test(String(desde)))
-    .map(([key, desde]) => `(v.IdCliente = ${Number(key2cli[key])} AND v.Fecha > '${String(desde).replace('T', ' ')}')`);
-  const out = {};
-  if (!cliConds.length) return out;
-  const ventas = await query(`SELECT v.IdCliente, vp.IdProducto,
-      CONVERT(varchar(19), MIN(v.Fecha), 120) AS Primera, CONVERT(varchar(19), MAX(v.Fecha), 120) AS Ultima,
-      SUM(vp.Cantidad) AS Cant
-    FROM VentasProductos vp
-    INNER JOIN Ventas v ON v.IdSucursal=vp.IdSucursal AND v.IdTipoComprobante=vp.IdTipoComprobante
-      AND v.Letra=vp.Letra AND v.CentroEmisor=vp.CentroEmisor AND v.NumeroComprobante=vp.NumeroComprobante
-    WHERE ISNULL(v.IdEstadoComprobante,'')!='ANULADO'
-      AND (${cliConds.join(' OR ')})
-    GROUP BY v.IdCliente, vp.IdProducto`);
-  for (const r of ventas) {
-    const k = idCli2key[r.IdCliente]; if (!k) continue;
-    (out[k] = out[k] || {})[Number(r.IdProducto)] = { primera: r.Primera, ultima: r.Ultima, cant: Number(r.Cant) || 0 };
-  }
-  return out;
-}
 async function calcularFactLive() {
   const recByKey = await ultimoRecSuc();
   const cot = await cotizadoDesde(recByKey);
@@ -1552,28 +1512,6 @@ async function enviarPedido(suc, plu) {
   const fp = fa ? null : ultimaLista.pesables.filas.find(f => String(f.plu) === String(plu));
   const v = fa ? fa.enviar[SUC_A_ALM[suc]] : fp ? fp.enviar[suc] : undefined;
   return typeof v === 'number' && v > 0 ? v : null;
-}
-async function productosPorPlu(plus) {
-  if (!plus.length) return new Map();
-  const rq = (await getPool()).request();
-  const marcas = plus.map((p, i) => { rq.input('p' + i, String(p)); return '@p' + i; });
-  const r = await rq.query(`SELECT IdProducto, NombreProducto FROM Productos WHERE IdProducto IN (${marcas.join(',')})`);
-  return new Map(r.recordset.map(x => [Number(x.IdProducto), x.NombreProducto]));
-}
-// Barras de Siga (mismo criterio que rutas_compras: CodigoDeBarras + ProductosIdentificaciones).
-async function productoPorBarras(codigo) {
-  const r = await (await getPool()).request().input('c', codigo).query(`
-    SELECT IdProducto, NombreProducto FROM Productos WHERE CodigoDeBarras = @c
-    UNION
-    SELECT p.IdProducto, p.NombreProducto FROM ProductosIdentificaciones pi
-      JOIN Productos p ON p.IdProducto = pi.IdProducto WHERE pi.Identificacion = @c`);
-  const ids = [...new Set(r.recordset.map(x => Number(x.IdProducto)))];
-  if (ids.length > 1) throw err400(`Código ${codigo} ambiguo: apunta a los PLU ${ids.join(', ')}. Cargalo por nombre.`);
-  return ids.length ? { plu: ids[0], nombre: r.recordset[0].NombreProducto } : null;
-}
-function cajaDe(plu) {
-  const p = (leerJSON(PRESENTACIONES_COMPRA_PATH, {}) || {})[String(plu)];
-  return (p && presentacionDistribucion(p).unidadesPorBulto) || 1;
 }
 function validarSuc(suc) {
   const sucs = leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {};
@@ -1647,16 +1585,7 @@ router.post('/api/distribucion/preparado/escanear', prepRuta(async (b, req) => {
   validarSuc(b.suc);
   const codigo = String(b.codigo == null ? '' : b.codigo).trim();
   if (!/^[0-9A-Za-z._-]{1,40}$/.test(codigo)) throw err400('código inválido');
-  const p = prep.parsearCodigo(codigo);
-  let prod = null;
-  if (p.tipo === 'balanza') {
-    const nombre = (await productosPorPlu([p.plu])).get(p.plu);
-    if (nombre != null) prod = { plu: p.plu, nombre, cant: p.cant };
-  }
-  if (!prod) {
-    const x = await productoPorBarras(codigo);
-    if (x) prod = { ...x, cant: p.tipo === 'barras' && p.caja ? cajaDe(x.plu) : 1 };
-  }
+  const prod = await resolverCodigo(codigo);
   if (!prod) throw Object.assign(err400(`Código ${codigo} desconocido: buscalo por nombre.`), { status: 404, extra: { desconocido: true } });
   return registrarPreparado(req, { suc: b.suc, ...prod, extra: false, tipo: 'scan' });
 }));

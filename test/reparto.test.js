@@ -1,0 +1,214 @@
+'use strict';
+// Control de repartos E2: funciones puras de lib/reparto.js y permisos básicos de routes/rutas_reparto.js.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const rep = require('../lib/reparto');
+
+const enc = (lineas, extra = {}) => ({ id: 1, suc: 'riv', estado: 'abierto', lineas, ...extra });
+const linea = (plu, enviado, extra = {}) => ({ plu, nombre: '', enviado, recibido: enviado, escaneado: 0, revisado: false, origen: null, ...extra });
+
+test('desdeEncargo: max(hasta del último encargo, REC-SUC); dos repartos seguidos no repiten', () => {
+  const encargos = [{ suc: 'riv', hasta: '2026-12-09 09:41:12' }, { suc: 'urq', hasta: '2026-12-20 00:00:00' }];
+  assert.strictEqual(rep.desdeEncargo(encargos, 'riv', '2026-12-08 10:00:00'), '2026-12-09 09:41:12');
+  assert.strictEqual(rep.desdeEncargo(encargos, 'riv', '2026-12-10T08:00:00'), '2026-12-10 08:00:00');
+  assert.strictEqual(rep.desdeEncargo([], 'riv', undefined), null);
+});
+
+test('armarEncargo: snapshot con recibido = enviado, hasta = última cotización, ignora cant <= 0', () => {
+  const d = rep.armarEncargo({ 200: { ultima: '2026-12-09 09:00:00', cant: 3 }, 100: { ultima: '2026-12-09 10:00:00', cant: 8 },
+    300: { ultima: '2026-12-10 10:00:00', cant: 0 } }, new Map([[100, 'Arroz']]));
+  assert.strictEqual(d.hasta, '2026-12-09 10:00:00');
+  assert.deepStrictEqual(d.lineas.map(l => [l.plu, l.enviado, l.recibido, l.revisado]), [[100, 8, 8, false], [200, 3, 3, false]]);
+  assert.strictEqual(d.lineas[0].nombre, 'Arroz');
+  assert.strictEqual(rep.armarEncargo({}), null);
+});
+
+test('abrir: un solo abierto por sucursal (409); sin líneas → 400; no muta el store', () => {
+  const disp = { lineas: [linea(100, 8)], hasta: '2026-12-09 10:00:00' };
+  const s0 = { seq: 0, encargos: [] };
+  const { store, encargo } = rep.abrir(s0, { suc: 'riv', idSucursal: 5, desde: '2026-12-08 10:00:00', disponible: disp, usuario: 'ana' });
+  assert.deepStrictEqual(s0, { seq: 0, encargos: [] });
+  assert.strictEqual(encargo.id, 1); assert.strictEqual(store.seq, 1); assert.strictEqual(encargo.estado, 'abierto');
+  assert.throws(() => rep.abrir(store, { suc: 'riv', desde: 'x', disponible: disp }), e => e.status === 409);
+  assert.throws(() => rep.abrir(s0, { suc: 'riv', desde: 'x', disponible: null }), e => e.status === 400);
+});
+
+test('tildar confirma; corregir fija recibido; plu ajeno 404; encargo cerrado 409', () => {
+  const e = enc([linea(100, 8), linea(200, 3)]);
+  const t = rep.tildar(e, 100);
+  assert.deepStrictEqual([t.linea.recibido, t.linea.revisado, t.linea.origen], [8, true, 'tilde']);
+  const c = rep.corregir(t.encargo, 200, 2);
+  assert.deepStrictEqual(rep.resumen(c.encargo), { total: 2, revisadas: 2, difs: 1 });
+  assert.strictEqual(e.lineas[0].revisado, false);   // no muta
+  assert.throws(() => rep.tildar(e, 999), x => x.status === 404);
+  assert.throws(() => rep.tildar({ ...e, estado: 'cerrado' }, 100), x => x.status === 409);
+});
+
+test('escanear: acumula, autotilda al completar, avisa sobra y noVenia', () => {
+  let e = enc([linea(100, 2)]);
+  let r = rep.escanear(e, { plu: 100, cant: 1 });
+  assert.deepStrictEqual([r.linea.recibido, r.linea.revisado, r.aviso], [1, false, null]);
+  r = rep.escanear(r.encargo, { plu: 100, cant: 1 });
+  assert.deepStrictEqual([r.linea.recibido, r.linea.revisado, r.aviso], [2, true, 'completo']);
+  r = rep.escanear(r.encargo, { plu: 100, cant: 1 });
+  assert.strictEqual(r.aviso, 'sobra');
+  r = rep.escanear(r.encargo, { plu: 555, nombre: 'Yerba', cant: 0.25 });
+  assert.deepStrictEqual([r.linea.enviado, r.linea.recibido, r.aviso, r.encargo.lineas.length], [0, 0.25, 'noVenia', 2]);
+});
+
+test('cerrar: bloqueado con pendientes (400 {pendientes}); guarda usuario/hora; cerrado 409', () => {
+  const e = enc([linea(100, 2, { revisado: true }), linea(200, 1)]);
+  assert.throws(() => rep.cerrar(e), x => x.status === 400 && x.extra.pendientes === 1);
+  const ok = rep.cerrar(rep.tildar(e, 200).encargo, { usuario: 'ana', ts: '2026-12-09T11:00:00' });
+  assert.deepStrictEqual([ok.estado, ok.cerradoPor, ok.cerradoAt], ['cerrado', 'ana', '2026-12-09T11:00:00']);
+  assert.throws(() => rep.cerrar(ok), x => x.status === 409);
+});
+
+test('compararCarga: los cinco estados y dif = cot − prep', () => {
+  const { filas, resumen } = rep.compararCarga(
+    { 1: { cant: 5 }, 2: { cant: 5 }, 3: { cant: 2 }, 4: { cant: 4 } },
+    { 1: { cant: 5 }, 2: { cant: 3 }, 3: { cant: 6 }, 5: { cant: 7 } });
+  assert.deepStrictEqual(filas.map(f => [f.plu, f.estado, f.dif]),
+    [[1, 'ok', 0], [2, 'falta_cargar', -2], [3, 'cargado_de_mas', 4], [4, 'prep_sin_cotizar', -4], [5, 'cot_sin_preparar', 7]]);
+  assert.strictEqual(resumen.ok, 1);
+});
+
+// ── Permisos (router con dobles; sin Siga ni servidor) ─────────────────────────
+function montar({ idSucursal = 5, esAdmin = false, central = false, cot = {}, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reparto-')),
+  resolver = async () => null, desdes = [] } = {}) {
+  const router = require('../routes/rutas_reparto')({
+    DATA_DIR: dir, DISTRIB_CONFIG_PATH: 'DIST',
+    leerJSON: () => ({ sucursales: { riv: { idSucursal: 5, idCliente: 979 }, urq: { idSucursal: 2, idCliente: 618 }, sucu11: { idSucursal: 11, idCliente: null } } }),
+    idSucursalDe: () => idSucursal,
+    tienePermiso: (u, ref) => !!u && ref === 'reparto-central' && (u.esAdmin || central),
+    siga: {
+      ultimoRecSuc: async () => ({ riv: '2026-12-08 10:00:00', urq: '2026-12-08 10:00:00' }),
+      cotizadoDesde: async d => { desdes.push(d); return Object.fromEntries(Object.keys(d).map(k => [k, typeof cot === 'function' ? cot(d[k]) : cot])); },
+      productosPorPlu: async plus => new Map(plus.map(p => [p, 'P' + p])),
+      resolverCodigo: resolver,
+    },
+  });
+  const llamar = async (metodo, ruta, { body = {}, query = {} } = {}) => {
+    const capa = router.stack.find(l => l.route && l.route.methods[metodo] && l.match(ruta));
+    const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; },
+      send(b) { this.body = b; return this; }, redirect(u) { this.redir = u; return this; } };
+    await capa.route.stack[0].handle({ method: metodo.toUpperCase(), originalUrl: ruta, body, query,
+      session: { user: { id: 1, usuario: 'ana', esAdmin } } }, res, () => {});
+    return res;
+  };
+  return { llamar, dir, limpiar: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+const COT = { 100: { primera: '2026-12-08 12:00:00', ultima: '2026-12-08 12:00:00', cant: 4 } };
+
+test('sucursal: suc ajeno → 403; usuario sin sucursal de reparto → 403; admin elige', async (t) => {
+  const m = montar({ cot: COT }); t.after(m.limpiar);
+  assert.strictEqual((await m.llamar('get', '/api/reparto/encargo', { query: { suc: 'urq' } })).code, 403);
+  const r = await m.llamar('get', '/api/reparto/encargo');
+  assert.strictEqual(r.code, 200);
+  assert.strictEqual(r.body.suc, 'riv');
+  assert.strictEqual(r.body.disponible.lineas.length, 1);
+  assert.strictEqual(r.body.sucursales, undefined);
+  const c = montar({ idSucursal: 1 }); t.after(c.limpiar);
+  assert.strictEqual((await c.llamar('get', '/api/reparto/encargo')).code, 403);
+  const a = montar({ idSucursal: 1, esAdmin: true, cot: COT }); t.after(a.limpiar);
+  const ra = await a.llamar('get', '/api/reparto/encargo', { query: { suc: 'urq' } });
+  assert.strictEqual(ra.body.suc, 'urq');
+  assert.ok(Array.isArray(ra.body.sucursales));
+});
+
+test('abrir + abrir → 409; cerrar con pendientes → 400; sin idCliente → 400', async (t) => {
+  const m = montar({ cot: COT }); t.after(m.limpiar);
+  const ab = await m.llamar('post', '/api/reparto/encargo/abrir', { body: {} });
+  assert.strictEqual(ab.code, 200);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/abrir', { body: {} })).code, 409);
+  const ce = await m.llamar('post', '/api/reparto/encargo/cerrar', { body: { id: ab.body.encargo.id } });
+  assert.deepStrictEqual([ce.code, ce.body.pendientes], [400, 1]);
+  await m.llamar('post', '/api/reparto/encargo/linea', { body: { id: 1, plu: 100, accion: 'tildar' } });
+  assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/cerrar', { body: { id: 1 } })).body.encargo.estado, 'cerrado');
+  const a = montar({ idSucursal: 1, esAdmin: true, cot: COT }); t.after(a.limpiar);
+  assert.strictEqual((await a.llamar('post', '/api/reparto/encargo/abrir', { body: { suc: 'sucu11' } })).code, 400);
+});
+
+test('control de carga sin reparto-central → 403; /reparto redirige según permiso', async (t) => {
+  const m = montar(); t.after(m.limpiar);
+  assert.strictEqual((await m.llamar('get', '/api/reparto/control-carga')).code, 403);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control-carga/marcar', { body: { suc: 'riv', plu: 1 } })).code, 403);
+  assert.strictEqual((await m.llamar('get', '/reparto/carga')).code, 403);
+  assert.strictEqual((await m.llamar('get', '/reparto')).redir, '/reparto/recepcion');
+  const c = montar({ central: true }); t.after(c.limpiar);
+  assert.strictEqual((await c.llamar('get', '/reparto')).redir, '/reparto/carga');
+});
+
+test('marcar Preparado: cot_sin_preparar → ok; repetir → 409', async (t) => {
+  const m = montar({ central: true, cot: COT }); t.after(m.limpiar);
+  const g = await m.llamar('get', '/api/reparto/control-carga', { query: { suc: 'riv' } });
+  assert.strictEqual(g.body.sucursales[0].filas[0].estado, 'cot_sin_preparar');
+  const r = await m.llamar('post', '/api/reparto/control-carga/marcar', { body: { suc: 'riv', plu: 100 } });
+  assert.deepStrictEqual([r.code, r.body.fila.estado, r.body.fila.prep], [200, 'ok', 4]);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control-carga/marcar', { body: { suc: 'riv', plu: 100 } })).code, 409);
+});
+
+// ── Rutas: escaneo, encargo ajeno, hayNuevas, segundo encargo ─────────────────
+const PROD = { plu: 100, nombre: 'P100', cant: 4 };
+
+test('escanear por ruta: desconocido → 404 {desconocido}; completo; cerrado → 409; código inválido → 400', async (t) => {
+  let prod = null;
+  const m = montar({ cot: COT, resolver: async () => prod }); t.after(m.limpiar);
+  const id = (await m.llamar('post', '/api/reparto/encargo/abrir', { body: {} })).body.encargo.id;
+  const d = await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790001' } });
+  assert.deepStrictEqual([d.code, d.body.desconocido], [404, true]);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: 'a b' } })).code, 400);
+  prod = PROD;
+  const ok = await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790001' } });
+  assert.deepStrictEqual([ok.code, ok.body.aviso, ok.body.linea.revisado, ok.body.resumen.revisadas], [200, 'completo', true, 1]);
+  prod = { plu: 555, nombre: 'Yerba', cant: 1 };
+  const nv = await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790002' } });
+  assert.deepStrictEqual([nv.body.aviso, nv.body.linea.enviado, nv.body.resumen.total], ['noVenia', 0, 2]);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/cerrar', { body: { id } })).code, 200);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790001' } })).code, 409);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/linea', { body: { id, plu: 100, accion: 'tildar' } })).code, 409);
+});
+
+test('encargo de otra sucursal: linea/escanear/cerrar → 403; id inexistente → 404', async (t) => {
+  const riv = montar({ cot: COT, resolver: async () => PROD }); t.after(riv.limpiar);
+  const id = (await riv.llamar('post', '/api/reparto/encargo/abrir', { body: {} })).body.encargo.id;
+  const urq = montar({ idSucursal: 2, dir: riv.dir, resolver: async () => PROD });
+  assert.strictEqual((await urq.llamar('post', '/api/reparto/encargo/linea', { body: { id, plu: 100, accion: 'tildar' } })).code, 403);
+  assert.strictEqual((await urq.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790001' } })).code, 403);
+  assert.strictEqual((await urq.llamar('post', '/api/reparto/encargo/cerrar', { body: { id } })).code, 403);
+  assert.strictEqual((await urq.llamar('post', '/api/reparto/encargo/linea', { body: { id: 99, plu: 100, accion: 'tildar' } })).code, 404);
+});
+
+test('GET encargo con abierto: hayNuevas según cotizado posterior a hasta; disponible null', async (t) => {
+  let nuevas = {};
+  const m = montar({ cot: desde => (desde === COT[100].ultima ? nuevas : COT) }); t.after(m.limpiar);
+  await m.llamar('post', '/api/reparto/encargo/abrir', { body: {} });
+  let g = await m.llamar('get', '/api/reparto/encargo');
+  assert.deepStrictEqual([g.body.hayNuevas, g.body.disponible, g.body.encargo.estado], [false, null, 'abierto']);
+  nuevas = { 200: { primera: '2026-12-09 08:00:00', ultima: '2026-12-09 08:00:00', cant: 2 } };
+  g = await m.llamar('get', '/api/reparto/encargo');
+  assert.strictEqual(g.body.hayNuevas, true);
+});
+
+test('segundo encargo arranca desde hasta del primero (no repite líneas)', async (t) => {
+  const desdes = [];
+  const segunda = { 200: { primera: '2026-12-09 08:00:00', ultima: '2026-12-09 08:30:00', cant: 2 } };
+  const m = montar({ desdes, cot: desde => (desde === '2026-12-08 10:00:00' ? COT : segunda) }); t.after(m.limpiar);
+  const e1 = (await m.llamar('post', '/api/reparto/encargo/abrir', { body: {} })).body.encargo;
+  await m.llamar('post', '/api/reparto/encargo/linea', { body: { id: e1.id, plu: 100, accion: 'tildar' } });
+  await m.llamar('post', '/api/reparto/encargo/cerrar', { body: { id: e1.id } });
+  desdes.length = 0;
+  const e2 = (await m.llamar('post', '/api/reparto/encargo/abrir', { body: {} })).body.encargo;
+  assert.deepStrictEqual(desdes, [{ riv: '2026-12-08 12:00:00' }]);
+  assert.deepStrictEqual([e2.id, e2.desde, e2.hasta, e2.lineas.map(l => l.plu)], [2, '2026-12-08 12:00:00', '2026-12-09 08:30:00', [200]]);
+});
+
+test('admin sin sucursal propia ni suc: GET encargo debería devolver la lista de sucursales', async (t) => {
+  const a = montar({ idSucursal: 1, esAdmin: true, cot: COT }); t.after(a.limpiar);
+  const r = await a.llamar('get', '/api/reparto/encargo');
+  assert.strictEqual(r.code, 200);
+  assert.ok(Array.isArray(r.body.sucursales));
+});

@@ -52,6 +52,9 @@ function montar({ ventas = [], recRows = [], alm = [], pes = [] } = {}) {
     router: { get: reg('GET'), post: reg('POST') },
     console: { error() {} },
   };
+  // Helpers de Siga extraídos a lib/reparto_siga.js (E2): se inyectan con las mismas dobles.
+  Object.assign(deps, require('../lib/reparto_siga')({ query: deps.query, getPool, leerJSON: deps.leerJSON,
+    DISTRIB_CONFIG_PATH: 'DIST', PRESENTACIONES_COMPRA_PATH: 'PRES' }));
   const int = new Function(...Object.keys(deps), BLOQUE)(...Object.values(deps));
   const llamar = async (ruta, { body = {}, query: q = {}, usuario = 'ana' } = {}) => {
     const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };

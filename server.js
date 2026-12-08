@@ -2599,6 +2599,12 @@ app.use(require('./routes/rutas_distribucion')({
   TOP20_PRIORITARIOS_PATH, generarTop20Prioritarios, PRESENTACIONES_COMPRA_PATH,
 }));
 
+// Control de repartos E2 (recepción por encargo + control de carga): data/recepciones.json; Siga solo lectura.
+app.use(require('./routes/rutas_reparto')({
+  leerJSON, DISTRIB_CONFIG_PATH, DATA_DIR, idSucursalDe: auth.idSucursalDe, tienePermiso: auth.tienePermiso, sucursalesSiga,
+  siga: require('./lib/reparto_siga')({ query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH }),
+}));
+
 // Mismo criterio para el cruce de terminales: sus deps (leerJSON, guardarJSON,
 // DATA_DIR) son const declarados después del punto donde estaban las rutas.
 app.use(require('./routes/rutas_cruce_terminales')({ apiRoute, leerJSON, guardarJSON, DATA_DIR }));

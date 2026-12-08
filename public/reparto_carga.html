@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de carga · Apidelta</title>
+<link rel="icon" href="/favicon.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/css/apidelta-theme.js"></script>
+<link rel="stylesheet" href="/css/apidelta-theme.css">
+<script src="/js/apd-dialogo.js"></script>
+</head>
+<body class="font-body text-ink">
+<header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
+  <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
+    <h1 class="font-disp text-2xl font-bold">CONTROL DE CARGA</h1>
+    <span class="text-sm">Casa Central · preparado vs cotizado</span>
+    <div class="ml-auto flex items-center gap-2">
+      <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
+      <a href="/" class="text-sm">← Inicio</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-4 py-4 space-y-4">
+  <section aria-label="Filtro por estado" class="flex flex-wrap items-center gap-2">
+    <label for="f-suc" class="text-sm text-gris">Sucursal</label>
+    <select id="f-suc" class="px-3 py-1.5 rounded-lg border border-borde bg-card text-sm"><option value="">Todas</option></select>
+    <span class="w-px h-6 bg-borde mx-1" aria-hidden="true"></span>
+    <div id="chips" class="flex flex-wrap gap-2" role="group" aria-label="Estados"></div>
+    <label class="ml-auto flex items-center gap-2 text-sm"><input id="f-dif" type="checkbox" class="w-4 h-4 accent-verde" checked> Ocultar filas OK</label>
+  </section>
+
+  <div id="estado" role="status" aria-live="polite"></div>
+  <div id="lista" class="space-y-3"></div>
+</main>
+
+<script>
+'use strict';
+const ESTADOS = {
+  ok:               { txt: 'OK',                    cls: 'bg-[#e8f3df] text-ok' },
+  falta_cargar:     { txt: 'Falta cargar',          cls: 'bg-[#fff4ce] text-warn' },
+  cargado_de_mas:   { txt: 'Cargado de más',        cls: 'bg-[#fde7e9] text-crit' },
+  prep_sin_cotizar: { txt: 'Preparado sin cotizar', cls: 'bg-[#e6f4ff] text-[#0958d9]' },
+  cot_sin_preparar: { txt: 'Cotizado sin preparar', cls: 'bg-[#fde7e9] text-crit' },
+};
+const $ = id => document.getElementById(id);
+let datos = [];            // [{suc,nombre,filas,resumen}]
+let filtroEstado = '';     // '' = todos
+
+const fmt = n => (n == null ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 }));
+const signo = n => (n > 0 ? '+' : '') + fmt(n);
+
+function el(tag, cls, texto) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (texto != null) n.textContent = texto;
+  return n;
+}
+
+function mostrarEstado(tipo, msg) {
+  const box = $('estado');
+  box.replaceChildren();
+  if (!msg) return;
+  const cls = tipo === 'error' ? 'border-crit text-crit' : 'border-borde text-gris';
+  const d = el('div', 'rounded-xl border bg-card p-6 text-center text-sm ' + cls, msg);
+  if (tipo === 'error') {
+    const b = el('button', 'ml-3 px-3 py-1 rounded-lg border border-borde text-ink', 'Reintentar');
+    b.type = 'button'; b.addEventListener('click', cargar);
+    d.appendChild(b);
+  }
+  box.appendChild(d);
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || ('Error ' + r.status)), { status: r.status });
+  return j;
+}
+
+async function cargar() {
+  mostrarEstado('carga', 'Cargando…');
+  $('lista').replaceChildren();
+  try {
+    const j = await api('/api/reparto/control-carga');
+    datos = j.sucursales || [];
+    mostrarEstado();
+    armarFiltros();
+    render();
+  } catch (e) {
+    mostrarEstado('error', e.status === 403 ? 'No tenés permiso para el Control de carga.' : 'No se pudo cargar: ' + e.message);
+  }
+}
+
+function armarFiltros() {
+  const sel = $('f-suc'), previo = sel.value;
+  sel.replaceChildren(new Option('Todas', ''));
+  datos.forEach(s => sel.appendChild(new Option(s.nombre || s.suc, s.suc)));
+  sel.value = datos.some(s => s.suc === previo) ? previo : '';
+}
+
+function contarEstados(filas) {
+  const c = {};
+  filas.forEach(f => { c[f.estado] = (c[f.estado] || 0) + 1; });
+  return c;
+}
+
+function renderChips() {
+  const filas = datos.flatMap(s => s.filas || []);
+  const c = contarEstados(filas);
+  const box = $('chips');
+  box.replaceChildren();
+  [['', 'Todos', filas.length], ...Object.entries(ESTADOS).map(([k, v]) => [k, v.txt, c[k] || 0])].forEach(([k, txt, n]) => {
+    const b = el('button', 'px-3 py-1 rounded-full border text-sm ' + (filtroEstado === k ? 'bg-verde text-white border-verde' : 'bg-card border-borde'), `${txt} · ${n}`);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', filtroEstado === k);
+    b.addEventListener('click', () => { filtroEstado = k; render(); });
+    box.appendChild(b);
+  });
+}
+
+function celda(txt, cls) { return el('td', 'px-3 py-2 ' + (cls || ''), txt); }
+
+function filaTabla(s, f) {
+  const tr = el('tr', 'border-t border-borde');
+  tr.dataset.plu = f.plu;
+  tr.appendChild(celda(f.plu, 'tabular-nums text-gris'));
+  tr.appendChild(celda(f.nombre));
+  tr.appendChild(celda(fmt(f.prep), 'text-right tabular-nums'));
+  tr.appendChild(celda(fmt(f.cot), 'text-right tabular-nums'));
+  tr.appendChild(celda(f.dif ? signo(f.dif) : '0', 'text-right tabular-nums font-semibold'));
+  const e = ESTADOS[f.estado] || { txt: f.estado, cls: 'bg-bg text-gris' };
+  const td = el('td', 'px-3 py-2');
+  td.appendChild(el('span', 'inline-block px-2 py-0.5 rounded-full text-xs font-semibold ' + e.cls, e.txt));
+  tr.appendChild(td);
+  const acc = el('td', 'px-3 py-2 text-right');
+  if (f.estado === 'cot_sin_preparar') {
+    const b = el('button', 'px-3 py-1 rounded-lg bg-verde text-white text-xs', 'Marcar Preparado');
+    b.type = 'button';
+    b.setAttribute('aria-label', `Marcar Preparado ${f.nombre}`);
+    b.addEventListener('click', () => marcar(s, f, b));
+    acc.appendChild(b);
+  }
+  tr.appendChild(acc);
+  return tr;
+}
+
+function tablaSucursal(s, filas) {
+  const wrap = el('div', 'overflow-x-auto');
+  const t = el('table', 'w-full text-sm');
+  const th = el('thead', 'bg-bg text-gris text-xs uppercase');
+  const hr = el('tr');
+  [['PLU', ''], ['Producto', ''], ['Preparado', 'text-right'], ['Cotizado', 'text-right'], ['Dif.', 'text-right'], ['Estado', ''], ['', '']]
+    .forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
+  th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  filas.forEach(f => tb.appendChild(filaTabla(s, f)));
+  t.appendChild(tb); wrap.appendChild(t);
+  return wrap;
+}
+
+function render() {
+  renderChips();
+  const sucSel = $('f-suc').value, ocultarOk = $('f-dif').checked;
+  const cont = $('lista');
+  cont.replaceChildren();
+  const vistas = datos.filter(s => !sucSel || s.suc === sucSel);
+  let hayAlgo = false;
+  vistas.forEach(s => {
+    const todas = s.filas || [];
+    const filas = todas.filter(f => (!filtroEstado || f.estado === filtroEstado) && !(ocultarOk && !filtroEstado && f.estado === 'ok'));
+    const c = contarEstados(todas);
+    const problemas = todas.length - (c.ok || 0);
+    const det = el('details', 'acordeon');
+    det.open = filas.length > 0 && (problemas > 0 || !!filtroEstado);
+    const sum = el('summary', 'flex items-center gap-3 flex-wrap');
+    sum.appendChild(el('span', 'font-semibold', s.nombre || s.suc));
+    sum.appendChild(el('span', 'text-xs text-gris', `${todas.length} renglones`));
+    sum.appendChild(el('span', 'text-xs px-2 py-0.5 rounded-full font-semibold ' + (problemas ? 'bg-[#fff4ce] text-warn' : 'bg-[#e8f3df] text-ok'),
+      problemas ? `${problemas} para revisar` : 'Todo OK'));
+    det.appendChild(sum);
+    const cuerpo = el('div', 'cuerpo');
+    if (filas.length) { cuerpo.appendChild(tablaSucursal(s, filas)); hayAlgo = true; }
+    else cuerpo.appendChild(el('p', 'text-sm text-gris py-3', todas.length ? 'Sin filas para este filtro.' : 'Sin movimientos para controlar.'));
+    det.appendChild(cuerpo);
+    cont.appendChild(det);
+  });
+  if (!vistas.length) mostrarEstado('vacio', 'No hay sucursales con datos.');
+  else if (!hayAlgo && !datos.some(s => (s.filas || []).length)) mostrarEstado('vacio', 'No hay preparados ni cotizaciones para controlar.');
+  else mostrarEstado();
+}
+
+async function marcar(s, f, btn) {
+  const ok = await apdConfirmar(
+    `¿Marcar como Preparado "${f.nombre}" en ${s.nombre || s.suc}?\n\nSe registra como preparado la cantidad ya cotizada (${fmt(f.cot)}). No toca Siga.`,
+    { titulo: 'Marcar Preparado', aceptar: 'Marcar Preparado' });
+  if (!ok) return;
+  btn.disabled = true;
+  try {
+    const j = await api('/api/reparto/control-carga/marcar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ suc: s.suc, plu: f.plu }),
+    });
+    Object.assign(f, j.fila || {});
+    render();
+  } catch (e) {
+    btn.disabled = false;
+    await apdAvisar(e.status === 409 ? 'Esa fila ya tiene un preparado vigente. Se recarga la lista.' : 'No se pudo marcar: ' + e.message, { titulo: 'Marcar Preparado' });
+    if (e.status === 409) cargar();
+  }
+}
+
+$('btn-recargar').addEventListener('click', cargar);
+$('f-suc').addEventListener('change', render);
+$('f-dif').addEventListener('change', render);
+cargar();
+</script>
+</body>
+</html>
