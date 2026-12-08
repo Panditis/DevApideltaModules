@@ -134,15 +134,14 @@ test('abrir + abrir → 409; cerrar con pendientes → 400; sin idCliente → 40
   assert.strictEqual((await a.llamar('post', '/api/reparto/encargo/abrir', { body: { suc: 'sucu11' } })).code, 400);
 });
 
-test('control de carga sin reparto-central → 403; /reparto: sucursal → redirige a recepción, central → sub-hub', async (t) => {
+test('control de carga sin reparto-central → 403; /reparto: sucursal → redirige a recepción, central → carga', async (t) => {
   const m = montar(); t.after(m.limpiar);
   assert.strictEqual((await m.llamar('get', '/api/reparto/control-carga')).code, 403);
   assert.strictEqual((await m.llamar('post', '/api/reparto/control-carga/marcar', { body: { suc: 'riv', plu: 1 } })).code, 403);
   assert.strictEqual((await m.llamar('get', '/reparto/carga')).code, 403);
   assert.strictEqual((await m.llamar('get', '/reparto')).redir, '/reparto/recepcion');
   const c = montar({ central: true }); t.after(c.limpiar);
-  // central: el primer handler pasa (next) al sendFile del sub-hub; no hay redirect
-  assert.strictEqual((await c.llamar('get', '/reparto')).redir, undefined);
+  assert.strictEqual((await c.llamar('get', '/reparto')).redir, '/reparto/carga');
 });
 
 test('marcar Preparado: cot_sin_preparar → ok; repetir → 409', async (t) => {
