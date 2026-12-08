@@ -23,6 +23,7 @@
       <div class="flex flex-wrap items-end gap-x-6 gap-y-3 mb-3">
         <div><h2 class="font-disp text-lg font-bold text-ink">Vista general</h2>
           <p data-gen="cuenta" class="text-sm text-gris tabular-nums" aria-live="polite"></p></div>
+        <button type="button" data-gen-exportar class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm font-semibold hover:bg-verdeHover focus-visible:outline focus-visible:outline-2 focus-visible:outline-verde">Exportar cambios</button>
         <form data-gen="tol" class="ml-auto max-w-xl text-xs text-gris" novalidate>
           <label for="p2g-tol" class="font-semibold text-ink text-sm">Tolerancia de cambio de costo</label>
           <span class="inline-flex items-center gap-1 ml-2"><input id="p2g-tol" type="text" inputmode="decimal" value="${esc(est.tolerancia == null ? '' : est.tolerancia)}" class="w-16 text-right ${U.INPUT}" aria-describedby="p2g-tol-ayuda p2g-tol-msg"> %

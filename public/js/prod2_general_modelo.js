@@ -192,8 +192,18 @@
     return { total: lista.length, baja: n('baja'), sube: n('sube'), sinValidar: n('sin-validar'), sinMargen: n('sin-margen'), sinBase: n('sin-base'), sinDescuento: n('sin-descuento'), sinCosto: n('sin-costo'), validado: n('validado') };
   };
 
+  // ── export de cambios (mismo formato que "Exportar decididos" de Reventa: Codigo, Nombre, Costo, Venta) ──────────────────────
+  const ENCABEZADO_EXPORT = ['Codigo', 'Nombre', 'Costo', 'Venta'];
+  const hayCambio = c => c.precioProduccion != null && (c.precioSiga == null || Math.abs(c.precioProduccion - c.precioSiga) >= TOLERANCIA_SIGA);
+  const filaExport = c => [/^\d+$/.test(c.plu) ? Number(c.plu) : c.plu, c.nombre || '', c.costoVenta == null ? null : r2(c.costoVenta), c.precioProduccion];
+  function listasExportCambios(lista) {
+    const filas = lista.filter(hayCambio);
+    const de = tipo => [ENCABEZADO_EXPORT, ...filas.filter(c => tipoClave(c) === tipo).map(filaExport)];
+    return { minorista: de('minorista'), mayorista: de('mayorista'), pack: de('pack'), bulto: de('bulto'), todo: [ENCABEZADO_EXPORT, ...filas.map(filaExport)] };
+  }
+
   P.genModelo = {
-    ESTADOS, esVariante, esMayorista, esExclusivo, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
+    listasExportCambios, hayCambio, ESTADOS, esVariante, esMayorista, esExclusivo, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
     parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, factorUnidad, precioEquivalenteMinorista, ventaDe, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

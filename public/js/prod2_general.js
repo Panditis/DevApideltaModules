@@ -12,6 +12,16 @@
   };
   const setEst = parche => { est = { ...est, ...parche }; };
   const visibles = () => M.ordenar(M.filtrar(est.codigos, est.filtro), est.orden);
+  const cambios = () => visibles().filter(M.hayCambio);
+
+  // Export de cambios: reusa dialogoExport / descargarListaSiga de precios_listados.js (mismo formato que Reventa).
+  const LISTAS_EXPORT = [['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo'], ['pack', 'Pack'], ['bulto', 'Bulto'], ['todo', 'Todo junto']];
+  function exportarCambios() {
+    if (!cambios().length) { avisar('No hay cambios de precio para exportar con estos filtros.'); return; }
+    const listas = M.listasExportCambios(visibles());
+    dialogoExport(LISTAS_EXPORT.map(([lista, etiqueta]) => ({ lista, etiqueta, filas: listas[lista].length - 1 })),
+      lista => descargarListaSiga(listas[lista], `produccion_${lista === 'todo' ? 'todo' : lista}`));
+  }
 
   // ── pintado ────────────────────────────────────────────────────────────────────────────────────
   function pintarCuenta() {
@@ -26,6 +36,7 @@
     q('[data-gen=tabla]').innerHTML = V.tabla(est, visibles());
     q('#p2g-dueno').innerHTML = V.opcionesDueno(est.codigos, est.filtro.dueno);
     pintarCuenta();
+    q('[data-gen-exportar]').textContent = `Exportar cambios (${cambios().length})`;
     if (foco) { const b = q(`[data-gen-orden="${foco}"]`); if (b) b.focus(); }
   }
   // ── carga ──────────────────────────────────────────────────────────────────────────────────────
@@ -72,9 +83,10 @@
     pintarTabla();
   }
   function alClick(ev) {
-    const b = ev.target.closest('[data-gen-orden],[data-gen-reintentar]');
+    const b = ev.target.closest('[data-gen-orden],[data-gen-reintentar],[data-gen-exportar]');
     if (!b) return;
-    if (b.dataset.genOrden) alOrdenar(b.dataset.genOrden); else cargar(true);
+    if ('genExportar' in b.dataset) exportarCambios();
+    else if (b.dataset.genOrden) alOrdenar(b.dataset.genOrden); else cargar(true);
   }
   function alEscribir(ev) {
     const f = ev.target.dataset.genFiltro;
