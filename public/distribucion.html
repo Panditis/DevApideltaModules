@@ -1413,6 +1413,7 @@ async function cargar() {
     document.getElementById('tipoFiltro').style.display = 'flex';
     document.getElementById('soloMicroWrap').style.display = '';
     document.getElementById('pdfA').style.display = '';
+    ['btn-prep', 'soloPrepWrap', 'soloCotWrap'].forEach(id => { document.getElementById(id).style.display = ''; });
     st.style.display = 'none'; tb.style.display = '';
   } catch (e) {
     st.className = 'state err';
