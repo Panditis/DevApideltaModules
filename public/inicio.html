@@ -236,7 +236,6 @@ const ESTILO_DEFAULT = { desc:'', accent:'#65684C', soft:'#e7e8db', ink:'#2f3122
 const SUBMODULOS = {
   'rrhh': [{ titulo:'Relevamiento de Ropa', icon:'shirt' }, { titulo:'Analizador de CV', icon:'file-search' }],
   'sucursales': [{ titulo:'Mantenimiento', icon:'wrench' }, { titulo:'Carteles Pesables', icon:'tag' }],
-  'reparto': [{ titulo:'Control de carga', icon:'package-check' }, { titulo:'Control de envíos', icon:'clipboard-list' }, { titulo:'Recepción', icon:'scan-barcode' }],
 };
 
 function tileHTML(m, logueado){
@@ -291,6 +290,16 @@ const GRUPOS = [
     accent:'#a0492a', soft:'#f6dfd5', ink:'#4a1d0d',
     miembros:['precios', 'cotizador-mayorista', 'tn-precios', 'ml-precios'] },
 ];
+// Pantallas: un módulo del catálogo mostrado como grupo, con un acceso por pantalla.
+// 'permiso' = permiso fino extra (el servidor igual lo exige al abrir la pantalla).
+const PANTALLAS = {
+  'reparto': [
+    { titulo:'Control de carga', icon:'package-check', href:'/reparto/carga', permiso:'reparto-central' },
+    { titulo:'Control de envíos', icon:'clipboard-list', href:'/reparto/envios', permiso:'reparto-central' },
+    { titulo:'Recepción', icon:'scan-barcode', href:'/reparto/recepcion' },
+  ],
+};
+const tienePermisoFino = (user, p) => !p || !user || user.esAdmin || (Array.isArray(user.modulos) && user.modulos.includes(p));
 const esAccesible = m => !(m.requiereAuth && !m.permitido);
 
 function groupHTML(g, items, logueado){
@@ -319,10 +328,16 @@ function groupHTML(g, items, logueado){
   </li>`;
 }
 
-function tilesHTML(tiles, logueado){
+function tilesHTML(tiles, user){
+  const logueado = !!user;
   const grupoDe = new Map(GRUPOS.flatMap(g => g.miembros.map(r => [r, g])));
   const emitidos = new Set();
   return tiles.map(m => {
+    if (PANTALLAS[m.ref]){
+      const items = PANTALLAS[m.ref].filter(p => tienePermisoFino(user, p.permiso))
+        .map(p => ({ ...p, requiereAuth:m.requiereAuth, permitido:m.permitido }));
+      return groupHTML(m, items, logueado);
+    }
     const g = grupoDe.get(m.ref);
     if (!g) return tileHTML(m, logueado);
     if (emitidos.has(g.ref)) return '';
@@ -429,7 +444,7 @@ async function initHub(){
   let mods = [];
   try { const r = await fetch('/api/modulos'); if (r.ok) mods = await r.json(); } catch(e){ mods = []; }
   const tiles = (Array.isArray(mods) ? mods : []).map(m => ({ ...(ESTILOS[m.ref] || ESTILO_DEFAULT), ...m }));
-  grid.innerHTML = tilesHTML(tiles, !!user) + soonHTML;
+  grid.innerHTML = tilesHTML(tiles, user) + soonHTML;
   [...grid.querySelectorAll('.fade-up')].forEach((el,i)=>{ el.style.animationDelay = (i*55)+'ms'; });
   if (window.lucide) lucide.createIcons();
 }
