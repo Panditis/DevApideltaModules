@@ -37,7 +37,10 @@ module.exports = function crearRutasReparto(deps) {
     try { res.json({ ok: true, ...(await fn(req, req.body || {})) }); } catch (err) { fallo(req, res, err); }
   };
 
-  const sucursales = () => leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {};
+  // Solo sucursales que se reparten: T (días de cobertura) = 0 es como distribución marca las desactivadas
+  // (Logia, Villa Constitución). Fuera de la lista quedan inválidas para carga, recepción y envíos.
+  const sucursales = () => Object.fromEntries(Object.entries(leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {})
+    .filter(([, c]) => c.T == null || Number(c.T) > 0));
   const esSuc = suc => typeof suc === 'string' && Object.prototype.hasOwnProperty.call(sucursales(), suc);
   const usuarioDe = req => (req.session && req.session.user) || null;
   const esCentral = req => tienePermiso(usuarioDe(req), PERMISO_CENTRAL);
