@@ -77,7 +77,7 @@ function cerradoCon(store, factura, cambios = c => c) {
   return rep.conControl(r.store, c);
 }
 
-test('Central: ajustar solo cerrado, borra export; total por producto; exportar → procesar', () => {
+test('Central: ajustar solo cerrado sin REC-SUC; total por producto; descargar → pendiente Siga → cerrado', () => {
   const f2 = { comprobante: 'X-0001-00000011', fecha: 'F2', lineas: [{ plu: 100, nombre: 'Yerba', cant: 3 }] };
   let store = cerradoCon(vacio(), FACT, c => rep.corregir(c, 100, 1.5).control);
   store = cerradoCon(store, f2);
@@ -85,19 +85,18 @@ test('Central: ajustar solo cerrado, borra export; total por producto; exportar 
   assert.throws(() => rep.ajustar(store.controles[0], 999, 1), e => e.status === 404);
   const cerr = rep.paraRecSuc(store.controles, 'riv');
   assert.deepStrictEqual(rep.totalPorProducto(cerr), [{ plu: 100, nombre: 'Yerba', cant: 4.5 }, { plu: 200, nombre: 'B', cant: 1 }]);
-  assert.throws(() => rep.procesar(store.controles, 'riv'), e => e.status === 409);       // sin exportar
-  assert.throws(() => rep.procesar(store.controles, 'urq'), e => e.status === 409);       // nada
-  let controles = rep.marcarExportados(store.controles, cerr.map(c => c.id), { usuario: 'luis', ts: 'T2' });
-  const aj = rep.ajustar(controles[0], 100, 2, { usuario: 'luis', ts: 'T3' });
-  assert.deepStrictEqual([aj.linea.final, aj.control.exportadoAt, rep.conDif(aj.linea).dif, rep.conDif(aj.linea).difSuc], [2, null, 0, -0.5]);
+  assert.throws(() => rep.procesar(store.controles, 'riv'), e => e.status === 409);       // sin REC-SUC descargado
+  const aj = rep.ajustar(store.controles[0], 100, 2, { usuario: 'luis', ts: 'T3' });
+  assert.deepStrictEqual([aj.linea.final, rep.conDif(aj.linea).dif, rep.conDif(aj.linea).difSuc], [2, 0, -0.5]);
   assert.strictEqual(rep.ajustar(aj.control, 100, 1.5).linea.final, undefined);         // vuelve a lo recibido
-  controles = controles.map(c => (c.id === aj.control.id ? aj.control : c));
-  assert.throws(() => rep.procesar(controles, 'riv'), e => e.status === 409);             // ajuste anuló el export
-  controles = rep.marcarExportados(controles, [aj.control.id]);
+  let controles = rep.marcarExportados(store.controles, cerr.map(c => c.id), { usuario: 'luis', ts: 'T2' });
+  assert.deepStrictEqual([rep.paraRecSuc(controles, 'riv'), rep.pendientesSiga(controles, 'riv').length], [[], 2]);
+  assert.throws(() => rep.ajustar(controles[0], 100, 1), e => e.status === 409);           // ya descargado
   const p = rep.procesar(controles, 'riv', { usuario: 'luis', ts: 'T4' });
   assert.deepStrictEqual(p.ids, [1, 2]);
   assert.ok(p.controles.every(c => c.estado === 'procesado' && c.procesadoPor === 'luis'));
-  assert.deepStrictEqual(rep.paraRecSuc(p.controles, 'riv'), []);
+  assert.deepStrictEqual([rep.paraRecSuc(p.controles, 'riv'), rep.pendientesSiga(p.controles, 'riv')], [[], []]);
+  assert.throws(() => rep.procesar(p.controles, 'riv'), e => e.status === 409);
 });
 
 test('leer: inexistente vacío; store viejo de encargos → controles vacíos; corrupto tira', (t) => {

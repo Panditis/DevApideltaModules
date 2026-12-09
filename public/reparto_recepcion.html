@@ -20,8 +20,6 @@
         <label for="sel-suc" class="text-sm">Sucursal</label>
         <select id="sel-suc" class="px-2 py-1.5 rounded-lg text-sm text-ink bg-white"></select>
       </div>
-      <label for="f-desde" class="text-sm">Desde</label>
-      <input id="f-desde" type="date" class="px-2 py-1.5 rounded-lg border border-borde text-sm text-ink bg-white">
       <a id="lnk-envios" href="/reparto/envios" class="hidden text-sm">Control de envíos</a>
       <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
       <a href="/sucursales" class="text-sm">← Sucursales</a>
@@ -39,6 +37,7 @@
 const $ = id => document.getElementById(id);
 let suc = '';              // sucursal activa (la define el server o el admin)
 let esAdmin = false;
+let desdeRec = null;       // último REC-SUC de la sucursal (inicio del rango)
 let facturaciones = [];    // [{comprobante, fecha, productos, estado, controlId, resumen?}]
 let encargo = null;        // control abierto en pantalla: {id, comprobante, estado, lineas, ...}
 let soloPend = false;
@@ -112,10 +111,9 @@ async function cargar() {
   try {
     const q = new URLSearchParams();
     if (suc) q.set('suc', suc);
-    if ($('f-desde').value) q.set('desde', $('f-desde').value);
     const j = await api('/api/reparto/control?' + q);
     suc = j.suc || suc;
-    if (j.desde) $('f-desde').value = j.desde;
+    desdeRec = j.desde || null;
     facturaciones = j.facturaciones || [];
     ultimoScan = null;
     armarAdmin(j.sucursales);
@@ -167,9 +165,10 @@ const ESTADO_FACT = { sin_controlar: ['Sin controlar', 'bg-[#fff4ce] text-warn']
 
 function vistaLista() {
   const c = tarjeta();
-  c.appendChild(el('h2', 'text-lg font-semibold', 'Facturaciones de Casa Central'));
+  c.appendChild(el('h2', 'text-lg font-semibold', 'Facturaciones de Casa Central sin recepcionar'));
+  c.appendChild(el('p', 'text-xs text-gris', desdeRec ? `Desde el último REC-SUC (${String(desdeRec).replace('T', ' ').slice(0, 16)}) hasta hoy.` : 'La sucursal no tiene REC-SUC en Siga: no hay desde dónde buscar.'));
   if (!facturaciones.length) {
-    c.appendChild(el('p', 'text-gris text-sm text-center py-6', 'No hay facturaciones pendientes desde la fecha elegida. Cuando Casa Central le facture a la sucursal, aparece acá para controlarla.'));
+    c.appendChild(el('p', 'text-gris text-sm text-center py-6', 'No hay facturaciones pendientes. Cuando Casa Central le facture a la sucursal, aparece acá para controlarla.'));
     return c;
   }
   c.appendChild(el('p', 'text-sm text-gris mt-1', 'Elegí la facturación que llegó y controlala con el lector o tildando cada producto.'));
@@ -345,7 +344,7 @@ async function accion(fn) {
 
 async function abrir(comprobante) {
   try {
-    const j = await post('/api/reparto/control/abrir', { comprobante, desde: $('f-desde').value, ...(esAdmin ? { suc } : {}) });
+    const j = await post('/api/reparto/control/abrir', { comprobante, ...(esAdmin ? { suc } : {}) });
     encargo = j.control; ultimoScan = null; soloPend = false;
     render();
   } catch (e) {
@@ -414,7 +413,6 @@ async function cerrarEncargo() {
 }
 
 $('btn-recargar').addEventListener('click', cargar);
-$('f-desde').addEventListener('change', cargar);
 $('sel-suc').addEventListener('change', e => { suc = e.target.value; cargar(); });
 document.addEventListener('click', e => { if (abierto() && !e.target.closest('button,input,select,dialog')) enfocarScan(); });
 cargar();

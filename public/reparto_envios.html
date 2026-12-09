@@ -14,10 +14,8 @@
 <header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
   <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
     <h1 class="font-disp text-2xl font-bold">CONTROL DE ENVÍOS</h1>
-    <span class="text-sm">Casa Central · controles cerrados por sucursal → REC-SUC</span>
+    <span class="text-sm">Casa Central · controles cerrados por las sucursales → REC-SUC</span>
     <div class="ml-auto flex items-center gap-3">
-      <label for="f-desde" class="text-sm">Desde</label>
-      <input id="f-desde" type="date" class="px-2 py-1.5 rounded-lg border border-borde text-sm text-ink bg-white">
       <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
       <a href="/" class="text-sm">← Inicio</a>
     </div>
@@ -26,16 +24,13 @@
 
 <main class="max-w-[1500px] mx-auto px-4 py-4 space-y-4">
   <div id="estado" role="status" aria-live="polite"></div>
-  <div id="lista"></div>
-  <div id="detalle" aria-live="polite"></div>
+  <div id="lista" class="space-y-4" aria-live="polite"></div>
 </main>
 
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-let sucursales = [];       // [{suc, nombre, cerrados, abiertos, sinControlar, difs, exportado}]
-let seleccionada = null;   // suc en detalle
-let det = null;            // {suc, nombre, controles, productos, pendientes}
+let sucursales = [];       // [{suc, nombre, listos, productos, pendientes}] solo con controles cerrados
 
 const fmt = n => (n == null ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 }));
 const signo = n => (n > 0 ? '+' : '') + fmt(n);
@@ -83,91 +78,59 @@ function descargar(nombre, mime, contenido, base64) {
 }
 
 
-/* ── Lista por sucursal ── */
-const qDesde = () => ($('f-desde').value ? '?desde=' + encodeURIComponent($('f-desde').value) : '');
+/* ── Controles cerrados por sucursal ── */
 async function cargar() {
   mostrarEstado('carga', 'Cargando…');
   try {
-    const j = await api('/api/reparto/envios' + qDesde());
-    sucursales = j.sucursales || [];
-    if (j.desde) $('f-desde').value = j.desde;
-    mostrarEstado();
-    renderLista();
-    if (seleccionada) await abrirDetalle(seleccionada);
+    sucursales = (await api('/api/reparto/envios')).sucursales || [];
+    mostrarEstado(sucursales.length ? null : 'vacio', sucursales.length ? '' : 'No hay controles cerrados por las sucursales.');
+    render();
   } catch (e) {
     $('lista').replaceChildren();
     mostrarEstado('error', 'No se pudo cargar: ' + e.message);
   }
 }
 
-function renderLista() {
-  const w = el('section', 'rounded-xl border border-borde bg-card shadow-fluent overflow-x-auto');
-  const t = el('table', 'w-full text-sm');
-  const hr = el('tr');
-  [['Sucursal', ''], ['Controladas', 'text-right'], ['Con diferencias', 'text-right'], ['En control', 'text-right'], ['Sin controlar', 'text-right'], ['REC-SUC', ''], ['', '']]
-    .forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
-  const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
-  const tb = el('tbody');
-  sucursales.forEach(s => {
-    const tr = el('tr', 'border-t border-borde ' + (s.suc === seleccionada ? 'bg-[#deecf9]/50' : ''));
-    tr.appendChild(el('td', 'px-3 py-2 font-semibold', s.nombre));
-    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums ' + (s.cerrados ? 'font-semibold' : 'text-gris'), fmt(s.cerrados)));
-    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums ' + (s.difs ? 'text-crit font-semibold' : 'text-gris'), fmt(s.difs)));
-    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums text-gris', fmt(s.abiertos)));
-    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums ' + (s.sinControlar ? 'text-warn font-semibold' : 'text-gris'), fmt(s.sinControlar)));
-    tr.appendChild(el('td', 'px-3 py-2 text-sm', !s.cerrados ? '—' : s.exportado ? 'Descargado, falta procesar' : 'Pendiente'));
-    const ta = el('td', 'px-3 py-2 text-right');
-    ta.appendChild(boton('Ver', BTN, () => abrirDetalle(s.suc)));
-    tr.appendChild(ta);
-    tb.appendChild(tr);
-  });
-  t.appendChild(tb); w.appendChild(t);
-  $('lista').replaceChildren(w);
+function render() {
+  $('lista').replaceChildren(...sucursales.map(seccion));
 }
 
-async function abrirDetalle(suc) {
-  seleccionada = suc;
-  try {
-    det = await api('/api/reparto/envios/suc/' + encodeURIComponent(suc) + qDesde());
-    renderLista();
-    renderDetalle();
-  } catch (e) { await apdAvisar(e.message, { titulo: 'No se pudo cargar la sucursal' }); }
-}
-
-function renderDetalle() {
-  const box = $('detalle');
-  box.replaceChildren();
-  if (!det) return;
-  const w = el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5 space-y-4');
+function seccion(s) {
+  const w = el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5 space-y-3');
   const cab = el('div', 'flex items-center gap-3 flex-wrap');
-  cab.appendChild(el('h2', 'text-lg font-semibold', det.nombre));
-  const n = det.controles.length;
-  cab.appendChild(el('span', 'text-sm text-gris', `${n} facturación(es) controlada(s) · ${det.productos.length} productos en el REC-SUC`));
+  cab.appendChild(el('h2', 'text-lg font-semibold', s.nombre));
   const g = el('div', 'ml-auto flex gap-2 flex-wrap');
-  const exp = n > 0 && det.controles.every(c => c.exportadoAt);
-  const bRec = boton('Descargar REC-SUC', BTN_PRIM, descargarRecSuc); bRec.disabled = !n;
-  const bDif = boton('Diferencias (CSV)', BTN, descargarDiferencias); bDif.disabled = !n;
-  const bPro = boton('Marcar procesado', BTN, procesar); bPro.disabled = !exp;
-  if (!exp && n) bPro.title = 'Descargá el REC-SUC (de nuevo si ajustaste algo) antes de procesar';
-  g.append(bRec, bDif, bPro);
+  if (s.listos.length) g.appendChild(boton(`Descargar REC-SUC (${s.listos.length} comprobante${s.listos.length > 1 ? 's' : ''})`, BTN_PRIM, () => descargarRecSuc(s)));
+  g.appendChild(boton('Diferencias (CSV)', BTN, () => descargarDiferencias(s)));
   cab.appendChild(g);
   w.appendChild(cab);
-  if (det.pendientes.length) w.appendChild(el('p', 'text-sm rounded-lg border border-warn bg-[#fff4ce] text-warn px-3 py-2',
-    `Todavía no controladas por la sucursal: ${det.pendientes.map(f => f.comprobante + (f.estado === 'abierto' ? ' (en control)' : '')).join(', ')}. No entran en este REC-SUC.`));
-  if (!n) w.appendChild(el('p', 'text-sm text-gris text-center py-6', 'No hay controles cerrados para esta sucursal.'));
-  det.controles.forEach(c => {
-    const d = el('details', 'rounded-lg border border-borde');
-    d.open = c.resumen.difs > 0;
-    const sm = el('summary', 'px-3 py-2 cursor-pointer text-sm flex gap-3 flex-wrap');
-    sm.append(el('b', '', c.comprobante), el('span', 'text-gris', fechaHora(c.fecha)),
-      el('span', '', `${c.resumen.total} productos`), el('span', c.resumen.difs ? 'text-crit font-semibold' : 'text-gris', `${c.resumen.difs} diferencias`),
-      el('span', 'text-gris', `cerrado por ${c.cerradoPor || '—'} el ${fechaHora(c.cerradoAt)}`));
-    d.appendChild(sm);
-    const cuerpo = el('div', 'p-3'); cuerpo.appendChild(tablaLineas(c, true));
-    d.appendChild(cuerpo);
-    w.appendChild(d);
-  });
-  box.appendChild(w);
+  if (s.listos.length) {
+    w.appendChild(el('h3', 'text-sm font-semibold', `Listos para el REC-SUC · ${s.productos.length} productos`));
+    s.listos.forEach(c => w.appendChild(comprobante(c, true)));
+  }
+  if (s.pendientes.length) {
+    const p = el('div', 'rounded-lg border border-warn bg-[#fff4ce] px-3 py-2 flex items-center gap-3 flex-wrap');
+    const ult = s.pendientes.map(c => c.exportadoAt).sort().at(-1);
+    p.appendChild(el('span', 'text-sm text-warn font-semibold',
+      `Pendiente de cargar en Siga: REC-SUC descargado el ${fechaHora(ult)} (${s.pendientes.map(c => c.comprobante).join(', ')})`));
+    p.appendChild(boton('Marcar cerrado', 'ml-auto ' + BTN, () => cerrarPendientes(s)));
+    w.appendChild(p);
+    s.pendientes.forEach(c => w.appendChild(comprobante(c, false)));
+  }
+  return w;
+}
+
+function comprobante(c, editable) {
+  const d = el('details', 'rounded-lg border border-borde');
+  d.open = editable && c.resumen.difs > 0;
+  const sm = el('summary', 'px-3 py-2 cursor-pointer text-sm flex gap-3 flex-wrap');
+  sm.append(el('b', '', c.comprobante), el('span', 'text-gris', fechaHora(c.fecha)),
+    el('span', '', `${c.resumen.total} productos`), el('span', c.resumen.difs ? 'text-crit font-semibold' : 'text-gris', `${c.resumen.difs} diferencias`),
+    el('span', 'text-gris', `controlado por ${c.cerradoPor || '—'} el ${fechaHora(c.cerradoAt)}`));
+  d.appendChild(sm);
+  const cuerpo = el('div', 'p-3'); cuerpo.appendChild(tablaLineas(c, editable));
+  d.appendChild(cuerpo);
+  return d;
 }
 
 function tablaLineas(control, editable) {
@@ -213,19 +176,20 @@ async function accion(fn) {
   }
 }
 
-const descargarRecSuc = () => accion(async () => {
-  const j = await post('/api/reparto/envios/exportar-recsuc', { suc: det.suc });
+// Descarga el REC-SUC de la sucursal; sus comprobantes quedan pendientes de cargar en Siga.
+const descargarRecSuc = s => accion(async () => {
+  const j = await post('/api/reparto/envios/exportar-recsuc', { suc: s.suc });
   descargar(j.archivo.nombre, j.archivo.mime, j.archivo.contenido, j.archivo.base64);
   await cargar();
 });
 
-const descargarDiferencias = () => accion(async () => {
-  const r = await fetch(`/api/reparto/envios/suc/${encodeURIComponent(det.suc)}/diferencias.csv`);
+const descargarDiferencias = s => accion(async () => {
+  const r = await fetch(`/api/reparto/envios/suc/${encodeURIComponent(s.suc)}/diferencias.csv`);
   if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || ('Error ' + r.status)), { status: r.status });
-  descargar(`diferencias_${det.suc}.csv`, 'text/csv;charset=utf-8', await r.blob());
+  descargar(`diferencias_${s.suc}.csv`, 'text/csv;charset=utf-8', await r.blob());
 });
 
-// Central fija la cantidad final del renglón (la que va al REC-SUC). Anula un REC-SUC ya descargado.
+// Central fija la cantidad final del renglón (la que va al REC-SUC). Solo antes de descargarlo.
 async function ajustar(control, l) {
   const fin = l.final != null ? l.final : l.recibido;
   const v = await apdPedir(`${l.nombre} (PLU ${l.plu}) · ${control.comprobante}\nFacturado: ${fmt(l.enviado)} · Recibido por la sucursal: ${fmt(l.recibido)}\nCantidad final para el REC-SUC:`, String(fin), { titulo: 'Ajustar diferencia', tipo: 'number' });
@@ -238,19 +202,18 @@ async function ajustar(control, l) {
   });
 }
 
-async function procesar() {
+async function cerrarPendientes(s) {
   const ok = await apdConfirmar(
-    `Confirmá que el REC-SUC de ${det.nombre} ya se importó en Siga.\n${det.controles.length} facturación(es) pasan a procesadas y dejan de aparecer.`,
-    { titulo: 'Marcar procesado', aceptar: 'Marcar procesado' });
+    `Confirmá que el REC-SUC de ${s.nombre} ya se cargó en Siga.\n${s.pendientes.length} comprobante(s) pasan a cerrados y dejan de aparecer.`,
+    { titulo: 'Marcar cerrado', aceptar: 'Marcar cerrado' });
   if (!ok) return;
   await accion(async () => {
-    await post('/api/reparto/envios/procesar', { suc: det.suc });
+    await post('/api/reparto/envios/procesar', { suc: s.suc });
     await cargar();
   });
 }
 
 $('btn-recargar').addEventListener('click', cargar);
-$('f-desde').addEventListener('change', cargar);
 cargar();
 </script>
 </body>

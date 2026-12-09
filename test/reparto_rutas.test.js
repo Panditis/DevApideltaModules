@@ -39,14 +39,12 @@ function montar({ idSucursal = 5, esAdmin = false, central = false, facturas = {
   return { llamar, desdes, leer: () => rep.leer(path.join(dir, 'recepciones.json')), limpiar: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('sucursal: lista sus facturaciones (15 días por defecto); ajena 403; sin sucursal 403; admin elige', async (t) => {
+test('sucursal: lista sus facturaciones desde el último REC-SUC; ajena 403; sin sucursal 403; admin elige', async (t) => {
   const m = montar(); t.after(m.limpiar);
   const r = await m.llamar('get', '/api/reparto/control');
   assert.strictEqual(r.code, 200);
   assert.deepStrictEqual([r.body.suc, r.body.facturaciones.map(f => f.estado), r.body.sucursales], ['riv', ['sin_controlar', 'sin_controlar'], undefined]);
-  const hace15 = new Date(Date.now() - 15 * 86400000);
-  const d15 = `${hace15.getFullYear()}-${String(hace15.getMonth() + 1).padStart(2, '0')}-${String(hace15.getDate()).padStart(2, '0')}`;
-  assert.deepStrictEqual([r.body.desde, m.desdes], [d15, [{ riv: d15 + ' 00:00:00' }]]);
+  assert.deepStrictEqual([r.body.desde, m.desdes], ['2026-12-08 10:00:00', [{ riv: '2026-12-08 10:00:00' }]]);
   assert.strictEqual((await m.llamar('get', '/api/reparto/control', { query: { suc: 'urq' } })).code, 403);
   assert.strictEqual((await m.llamar('get', '/api/reparto/control', { query: { suc: 'logia' } })).code, 400);   // T = 0
   const s = montar({ idSucursal: 1 }); t.after(s.limpiar);
@@ -56,13 +54,10 @@ test('sucursal: lista sus facturaciones (15 días por defecto); ajena 403; sin s
   assert.deepStrictEqual([ra.body.suc, ra.body.sucursales.map(x => x.suc)], ['urq', ['riv', 'urq']]);
 });
 
-test('selector desde: se usa la fecha elegida (sin límite de días); inválida 400', async (t) => {
-  const m = montar({ central: true }); t.after(m.limpiar);
-  const r = await m.llamar('get', '/api/reparto/control', { query: { desde: '2026-01-01' } });
-  assert.deepStrictEqual([r.body.desde, m.desdes], ['2026-01-01', [{ riv: '2026-01-01 00:00:00' }]]);
-  assert.strictEqual((await m.llamar('get', '/api/reparto/control', { query: { desde: "2026-01-01' --" } })).code, 400);
-  assert.strictEqual((await m.llamar('get', '/api/reparto/envios', { query: { desde: '2026-02-01' } })).body.desde, '2026-02-01');
-  assert.deepStrictEqual(m.desdes.at(-1), { riv: '2026-02-01 00:00:00', urq: '2026-02-01 00:00:00' });
+test('sucursal sin REC-SUC en Siga: no hay desde dónde buscar → lista vacía, sin consultar cotizaciones', async (t) => {
+  const m = montar({ idSucursal: 1, esAdmin: true, cfg: { sucursales: { ...CFG.sucursales, ram: { idSucursal: 9, idCliente: 1671, T: 9 } } } }); t.after(m.limpiar);
+  const r = await m.llamar('get', '/api/reparto/control', { query: { suc: 'ram' } });
+  assert.deepStrictEqual([r.code, r.body.desde, r.body.facturaciones, m.desdes], [200, null, [], []]);
 });
 
 test('sucursal: abrir → escanear (balanza directo, PLU pide cantidad) → tildar → cerrar', async (t) => {
@@ -94,7 +89,7 @@ test('sucursal: abrir → escanear (balanza directo, PLU pide cantidad) → tild
 
 test('Central: sin permiso 403; lista por sucursal; ajustar; REC-SUC sumado; procesar', async (t) => {
   const n = montar({ central: false }); t.after(n.limpiar);
-  for (const [met, url, body] of [['get', '/api/reparto/envios'], ['get', '/api/reparto/envios/suc/riv'], ['get', '/api/reparto/envios/suc/riv/diferencias.csv'],
+  for (const [met, url, body] of [['get', '/api/reparto/envios'], ['get', '/api/reparto/envios/suc/riv/diferencias.csv'],
     ['post', '/api/reparto/envios/ajustar', { id: 1, plu: 1, final: 1 }], ['post', '/api/reparto/envios/exportar-recsuc', { suc: 'riv' }],
     ['post', '/api/reparto/envios/procesar', { suc: 'riv' }], ['get', '/reparto/envios']])
     assert.strictEqual((await n.llamar(met, url, { body })).code, 403, `${met} ${url}`);
@@ -105,26 +100,24 @@ test('Central: sin permiso 403; lista por sucursal; ajustar; REC-SUC sumado; pro
     for (const l of f.lineas) await m.llamar('post', '/api/reparto/control/linea', { body: { id, plu: l.plu, accion: 'tildar' } });
     await m.llamar('post', '/api/reparto/control/cerrar', { body: { id } });
   }
-  const lista = await m.llamar('get', '/api/reparto/envios');
-  assert.deepStrictEqual(lista.body.sucursales.map(s => [s.suc, s.nombre, s.cerrados, s.sinControlar, s.exportado]),
-    [['riv', 'Rivadavia', 2, 0, false], ['urq', 'Urquiza', 0, 0, false]]);
-  const det = await m.llamar('get', '/api/reparto/envios/suc/riv');
-  assert.deepStrictEqual(det.body.productos, [{ plu: 100, nombre: 'Yerba', cant: 5 }, { plu: 200, nombre: 'B', cant: 1 }]);
-  assert.strictEqual((await m.llamar('get', '/api/reparto/envios/suc/nada')).code, 400);
+  let lista = await m.llamar('get', '/api/reparto/envios');   // solo sucursales con controles cerrados
+  assert.deepStrictEqual(lista.body.sucursales.map(s => [s.suc, s.nombre, s.listos.length, s.pendientes.length]), [['riv', 'Rivadavia', 2, 0]]);
+  assert.deepStrictEqual(lista.body.sucursales[0].productos, [{ plu: 100, nombre: 'Yerba', cant: 5 }, { plu: 200, nombre: 'B', cant: 1 }]);
   assert.strictEqual((await m.llamar('post', '/api/reparto/envios/procesar', { body: { suc: 'riv' } })).code, 409);   // sin REC-SUC
-  let r = await m.llamar('post', '/api/reparto/envios/exportar-recsuc', { body: { suc: 'riv' } });
-  assert.strictEqual(r.body.archivo.contenido, '5;100;Yerba;5;1;100\r\n5;200;B;1;1;200\r\n');
-  r = await m.llamar('post', '/api/reparto/envios/ajustar', { body: { id: 1, plu: 100, final: 1 } });
+  let r = await m.llamar('post', '/api/reparto/envios/ajustar', { body: { id: 1, plu: 100, final: 1 } });
   assert.deepStrictEqual([r.code, r.body.linea.dif], [200, -1]);
-  assert.strictEqual((await m.llamar('post', '/api/reparto/envios/procesar', { body: { suc: 'riv' } })).code, 409);   // ajuste anuló export
   r = await m.llamar('post', '/api/reparto/envios/exportar-recsuc', { body: { suc: 'riv' } });
   assert.strictEqual(r.body.archivo.contenido, '5;100;Yerba;4;1;100\r\n5;200;B;1;1;200\r\n');
+  lista = await m.llamar('get', '/api/reparto/envios');   // pendientes de cargar en Siga
+  assert.deepStrictEqual([lista.body.sucursales[0].listos.length, lista.body.sucursales[0].pendientes.length], [0, 2]);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/envios/ajustar', { body: { id: 1, plu: 100, final: 2 } })).code, 409);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/envios/exportar-recsuc', { body: { suc: 'riv' } })).code, 409);   // nada nuevo
   const csv = await m.llamar('get', '/api/reparto/envios/suc/riv/diferencias.csv');
   assert.ok(csv.body.includes('X-0001-00000010;100;Yerba;2;2;1;-1'));
   r = await m.llamar('post', '/api/reparto/envios/procesar', { body: { suc: 'riv' } });
   assert.deepStrictEqual([r.code, r.body.procesados], [200, 2]);
   assert.deepStrictEqual((await m.llamar('get', '/api/reparto/control')).body.facturaciones, []);   // procesadas no se listan
-  assert.strictEqual((await m.llamar('post', '/api/reparto/envios/exportar-recsuc', { body: { suc: 'riv' } })).code, 409);
+  assert.deepStrictEqual((await m.llamar('get', '/api/reparto/envios')).body.sucursales, []);
 });
 
 test('páginas: /reparto redirige según permiso; /reparto/recepcion → /sucursales/recepcion', async (t) => {

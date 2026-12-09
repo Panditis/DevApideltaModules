@@ -2,20 +2,18 @@
 const express = require('express');
 const path = require('path');
 const rep = require('../lib/reparto');
-const { ahoraLocal } = require('../lib/preparados');
 const { generarRecSuc, csvDiferencias } = require('../lib/reparto_recsuc');
 
 // ── Control de repartos por facturación (2026-12-09) ──────────────────────────
-// Sucursal (/sucursales/recepcion): lista las COTIZACION de Central a su sucursal no procesadas
-// (desde hace 15 días o la fecha elegida),
+// Sucursal (/sucursales/recepcion): lista las COTIZACION de Central a su sucursal entre su último
+// REC-SUC y hoy (lo que falta recepcionar),
 // elige una, la controla (escaneo o tilde) y la cierra. Central (/reparto/envios, permiso
-// 'reparto-central'): ve los controles cerrados por sucursal, ajusta la cantidad final y baja un
-// REC-SUC por sucursal; al importarlo en Siga los marca procesados. Siga solo lectura.
+// 'reparto-central'): ve solo los controles cerrados, por sucursal; ajusta la cantidad final y baja
+// un REC-SUC por sucursal → quedan "pendientes de cargar en Siga" → a mano pasan a cerrados.
+// Siga solo lectura.
 const PERMISO_CENTRAL = 'reparto-central';
 const CODIGO_RE = /^[0-9A-Za-z._-]{1,40}$/;
 const COMPROBANTE_RE = /^[A-Za-z0-9]{0,3}-\d{4}-\d{8}$/;
-const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const DIAS_DEF = 15;   // el listado arranca 15 días atrás; el selector de fecha permite ir más atrás
 const CANT_MAX = 100000;
 
 function httpError(status, msg, extra) { return Object.assign(new Error(msg), { status, extra }); }
@@ -83,13 +81,11 @@ module.exports = function crearRutasReparto(deps) {
     return ctx;
   }
 
-  // Desde qué día se listan facturaciones (YYYY-MM-DD): el pedido, o hoy − 15 días.
-  function desdeDe(v) {
-    if (v === undefined || v === null || v === '') return ahoraLocal(Date.now() - DIAS_DEF * 86400000).slice(0, 10);
-    if (!FECHA_RE.test(String(v))) throw httpError(400, 'desde debe ser una fecha AAAA-MM-DD');
-    return String(v);
+  // Pendientes de recepcionar = COTIZACION entre el último REC-SUC de la sucursal y hoy.
+  async function facturasDe(suc) {
+    const desde = (await siga.ultimoRecSuc())[suc] || null;
+    return { desde, facturas: desde ? ((await siga.facturasDesde({ [suc]: desde }))[suc] || []) : [] };
   }
-  const facturasDe = (keys, desde) => siga.facturasDesde(Object.fromEntries(keys.map(k => [k, desde + ' 00:00:00'])));
 
   async function nombresSucursales() {
     if (!sucursalesSiga) return {};
@@ -115,8 +111,7 @@ module.exports = function crearRutasReparto(deps) {
     const ctx = contexto(req);
     const suc = sucObjetivo(ctx, req.query.suc);
     if (!suc) throw httpError(400, 'No hay sucursales de reparto configuradas.');
-    const desde = desdeDe(req.query.desde);
-    const facturas = (await facturasDe([suc], desde))[suc] || [];
+    const { desde, facturas } = await facturasDe(suc);
     return { suc, desde, facturaciones: rep.facturacionesPendientes(facturas, rep.leer(RECEPCIONES_PATH).controles, suc),
       ...(ctx.esAdmin ? { sucursales: await listaSucursales() } : {}) };
   }));
@@ -131,7 +126,7 @@ module.exports = function crearRutasReparto(deps) {
     const suc = sucObjetivo(ctx, b.suc);
     const comprobante = String(b.comprobante || '');
     if (!COMPROBANTE_RE.test(comprobante)) throw httpError(400, 'comprobante inválido');
-    const factura = ((await facturasDe([suc], desdeDe(b.desde)))[suc] || []).find(f => f.comprobante === comprobante);
+    const factura = (await facturasDe(suc)).facturas.find(f => f.comprobante === comprobante);
     if (!factura) throw httpError(404, `La facturación ${comprobante} no está pendiente para ${suc}.`);
     const r = rep.abrir(rep.leer(RECEPCIONES_PATH), { suc, idSucursal: sucursales()[suc].idSucursal, factura, usuario: quien(ctx) });   // sin await
     rep.escribir(RECEPCIONES_PATH, r.store);
@@ -178,42 +173,27 @@ module.exports = function crearRutasReparto(deps) {
   }));
 
   // ── Central: control de envíos ──────────────────────────────────────────────
-  // Por sucursal: controles cerrados (van al REC-SUC), abiertos y facturaciones sin controlar.
+  // Solo controles cerrados, por sucursal: listos para el REC-SUC y pendientes de cargar en Siga.
+  const conDetalle = c => ({ ...c, lineas: c.lineas.map(rep.conDif), resumen: rep.resumen(c) });
   router.get('/api/reparto/envios', api(async req => {
     exigirCentral(req);
-    const desde = desdeDe(req.query.desde);
-    const lista = await listaSucursales();
-    const facturas = await facturasDe(lista.map(s => s.suc), desde);
     const controles = rep.leer(RECEPCIONES_PATH).controles;
-    return { desde, sucursales: lista.map(s => {
-      const pend = rep.facturacionesPendientes(facturas[s.suc] || [], controles, s.suc);
-      const cerr = rep.paraRecSuc(controles, s.suc);
-      return { ...s, cerrados: cerr.length, abiertos: pend.filter(f => f.estado === 'abierto').length,
-        sinControlar: pend.filter(f => f.estado === 'sin_controlar').length,
-        difs: cerr.reduce((n, c) => n + rep.resumen(c).difs, 0), exportado: cerr.length > 0 && cerr.every(c => c.exportadoAt) };
-    }) };
-  }));
-
-  const sucCentral = (req, suc) => { const ctx = exigirCentral(req); if (!esSuc(suc)) throw httpError(400, 'sucursal inválida'); return ctx; };
-
-  router.get('/api/reparto/envios/suc/:suc', api(async req => {
-    const suc = req.params.suc;
-    sucCentral(req, suc);
-    const facturas = (await facturasDe([suc], desdeDe(req.query.desde)))[suc] || [];
-    const controles = rep.leer(RECEPCIONES_PATH).controles;
-    const cerr = rep.paraRecSuc(controles, suc);
-    return { suc, nombre: ((await listaSucursales()).find(s => s.suc === suc) || {}).nombre || suc,
-      controles: cerr.map(c => ({ ...c, lineas: c.lineas.map(rep.conDif), resumen: rep.resumen(c) })),
-      productos: rep.totalPorProducto(cerr),
-      pendientes: rep.facturacionesPendientes(facturas, controles, suc).filter(f => f.estado !== 'cerrado') };
+    const lista = (await listaSucursales()).map(s => {
+      const listos = rep.paraRecSuc(controles, s.suc);
+      const pendientes = rep.pendientesSiga(controles, s.suc);
+      return { ...s, listos: listos.map(conDetalle), productos: rep.totalPorProducto(listos), pendientes: pendientes.map(conDetalle) };
+    }).filter(s => s.listos.length || s.pendientes.length);
+    return { sucursales: lista };
   }));
 
   router.get('/api/reparto/envios/suc/:suc/diferencias.csv', (req, res) => {
     try {
       const suc = req.params.suc;
-      sucCentral(req, suc);
+      exigirCentral(req);
+      if (!esSuc(suc)) throw httpError(400, 'sucursal inválida');
+      const c = rep.leer(RECEPCIONES_PATH).controles;
       res.attachment(`diferencias_${suc}.csv`).type('text/csv; charset=utf-8')
-        .send(csvDiferencias(rep.paraRecSuc(rep.leer(RECEPCIONES_PATH).controles, suc)));
+        .send(csvDiferencias([...rep.paraRecSuc(c, suc), ...rep.pendientesSiga(c, suc)]));
     } catch (err) { fallo(req, res, err); }
   });
 
@@ -229,18 +209,19 @@ module.exports = function crearRutasReparto(deps) {
     return { linea: rep.conDif(r.linea), resumen: rep.resumen(r.control) };
   }));
 
-  // REC-SUC de la sucursal: todos sus cerrados sumados por producto. Marca exportados esos controles.
+  // REC-SUC de la sucursal: sus cerrados listos sumados por producto. Pasan a pendientes de cargar en Siga.
   router.post('/api/reparto/envios/exportar-recsuc', api(async (req, b) => {
     const ctx = exigirCentral(req);
     if (!esSuc(b.suc)) throw httpError(400, 'sucursal inválida');
     const store = rep.leer(RECEPCIONES_PATH);
     const cerr = rep.paraRecSuc(store.controles, b.suc);
-    if (!cerr.length) throw httpError(409, 'No hay controles cerrados en esta sucursal.');
+    if (!cerr.length) throw httpError(409, 'No hay controles cerrados nuevos para el REC-SUC en esta sucursal.');
     const archivo = generarRecSuc(sucursales()[b.suc].idSucursal, rep.totalPorProducto(cerr));
     rep.escribir(RECEPCIONES_PATH, { ...store, controles: rep.marcarExportados(store.controles, cerr.map(c => c.id), { usuario: quien(ctx) }) });
     return { archivo, controles: cerr.length };
   }));
 
+  // Ya cargado en Siga: los pendientes de la sucursal pasan a cerrados (salen de la lista).
   router.post('/api/reparto/envios/procesar', api(async (req, b) => {
     const ctx = exigirCentral(req);
     if (!esSuc(b.suc)) throw httpError(400, 'sucursal inválida');
