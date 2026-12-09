@@ -186,6 +186,16 @@ module.exports = function crearRutasReparto(deps) {
     return { sucursales: lista };
   }));
 
+  // Historial de lo recepcionado (cerrados y cargados en Siga), por sucursal o todas; q busca un
+  // producto por PLU o nombre en todo el historial.
+  router.get('/api/reparto/envios/historial', api(async req => {
+    exigirCentral(req);
+    const suc = req.query.suc || null;
+    if (suc && !esSuc(suc)) throw httpError(400, 'sucursal inválida');
+    const q = String(req.query.q || '').slice(0, 60);
+    return { ...rep.historial(rep.leer(RECEPCIONES_PATH).controles, { suc, q }), sucursales: await listaSucursales() };
+  }));
+
   router.get('/api/reparto/envios/suc/:suc/diferencias.csv', (req, res) => {
     try {
       const suc = req.params.suc;

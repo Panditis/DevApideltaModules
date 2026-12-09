@@ -164,3 +164,18 @@ test('reparto_siga.cotizadoDesde: COTIZACION + DEV-COTIZACION netean por plu', a
   assert.deepStrictEqual((await s.cotizadoDesde({ riv: '2026-12-02 08:00:00' })).riv,
     { 9: { primera: '2026-12-03 10:00:00', ultima: '2026-12-03 11:00:00', cant: 5 } });
 });
+
+test('historial: solo reparto-central; sucursal inválida 400; lista y búsqueda', async (t) => {
+  const n = montar(); t.after(n.limpiar);
+  assert.strictEqual((await n.llamar('get', '/api/reparto/envios/historial')).code, 403);
+  const m = montar({ central: true }); t.after(m.limpiar);
+  const id = (await m.llamar('post', '/api/reparto/control/abrir', { body: { comprobante: F1.comprobante } })).body.control.id;
+  for (const l of F1.lineas) await m.llamar('post', '/api/reparto/control/linea', { body: { id, plu: l.plu, accion: 'tildar' } });
+  await m.llamar('post', '/api/reparto/control/cerrar', { body: { id } });
+  assert.strictEqual((await m.llamar('get', '/api/reparto/envios/historial', { query: { suc: 'nada' } })).code, 400);
+  const h = await m.llamar('get', '/api/reparto/envios/historial', { query: { suc: 'riv' } });
+  assert.deepStrictEqual([h.body.total, h.body.comprobantes[0].comprobante, h.body.sucursales.length], [1, F1.comprobante, 2]);
+  const b = await m.llamar('get', '/api/reparto/envios/historial', { query: { q: 'yerba' } });
+  assert.deepStrictEqual(b.body.lineas.map(l => [l.plu, l.suc, l.comprobante]), [[100, 'riv', F1.comprobante]]);
+  assert.deepStrictEqual((await m.llamar('get', '/api/reparto/envios/historial', { query: { suc: 'urq' } })).body.comprobantes, []);
+});

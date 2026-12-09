@@ -127,3 +127,19 @@ test('csvDiferencias: renglones con diferencia de todos los controles, con compr
   assert.strictEqual(csvDiferencias([c]),
     '﻿Comprobante;PLU;Producto;Facturado;Recibido;Final;Diferencia\r\nX-0001-00000010;1;"Yerba; ""x""";2;1.5;1.5;-0.5\r\nX-0001-00000010;3;C;1;0;1;0\r\n');
 });
+
+test('historial: solo cerrados/procesados, más recientes primero, filtro sucursal; búsqueda por PLU o nombre sin acentos', () => {
+  const c = (id, suc, estado, fecha, lineas) => ({ id, suc, estado, fecha, comprobante: 'C' + id, cerradoAt: 'T', lineas });
+  const L = (plu, nombre, enviado, recibido) => ({ plu, nombre, enviado, recibido });
+  const cs = [c(1, 'riv', 'procesado', '2026-12-01', [L(100, 'Azúcar', 2, 2), L(7, 'Yerba', 1, 0)]), c(2, 'riv', 'cerrado', '2026-12-05', [L(100, 'Azúcar', 3, 3)]),
+    c(3, 'riv', 'abierto', '2026-12-06', [L(100, 'Azúcar', 1, 1)]), c(4, 'urq', 'procesado', '2026-12-03', [L(100, 'Azúcar', 5, 4)])];
+  const h = rep.historial(cs);
+  assert.deepStrictEqual([h.total, h.comprobantes.map(x => x.id)], [3, [2, 4, 1]]);
+  assert.deepStrictEqual([h.comprobantes[2].resumen.difs, h.comprobantes[2].lineas[1].dif], [1, -1]);
+  assert.deepStrictEqual(rep.historial(cs, { suc: 'riv' }).comprobantes.map(x => x.id), [2, 1]);
+  const b = rep.historial(cs, { q: 'AZUCAR' });
+  assert.deepStrictEqual(b.lineas.map(l => [l.suc, l.comprobante, l.recibido, l.dif, l.estado]),
+    [['riv', 'C2', 3, 0, 'cerrado'], ['urq', 'C4', 4, -1, 'procesado'], ['riv', 'C1', 2, 0, 'procesado']]);
+  assert.deepStrictEqual(rep.historial(cs, { q: '7' }).lineas.map(l => l.nombre), ['Yerba']);   // número = PLU exacto
+  assert.deepStrictEqual(rep.historial(cs, { q: 'azu', limite: 1 }), { total: 3, lineas: [b.lineas[0]] });
+});

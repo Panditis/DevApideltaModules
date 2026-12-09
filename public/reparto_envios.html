@@ -23,6 +23,16 @@
 </header>
 
 <main class="max-w-[1500px] mx-auto px-4 py-4 space-y-4">
+  <div class="flex gap-2" role="tablist" aria-label="Vistas">
+    <button id="tab-pend" type="button" role="tab" class="px-4 py-2 rounded-lg text-sm font-semibold min-h-11">Para REC-SUC</button>
+    <button id="tab-hist" type="button" role="tab" class="px-4 py-2 rounded-lg text-sm font-semibold min-h-11">Historial</button>
+  </div>
+  <section id="filtros-hist" class="hidden flex-wrap items-center gap-2" aria-label="Filtros del historial">
+    <label for="h-suc" class="text-sm text-gris">Sucursal</label>
+    <select id="h-suc" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm"><option value="">Todas</option></select>
+    <label for="h-q" class="text-sm text-gris ml-2">Producto</label>
+    <input id="h-q" type="search" autocomplete="off" placeholder="PLU o nombre, en todo el historial" class="flex-1 min-w-[240px] max-w-md px-3 py-2 rounded-lg border border-borde bg-card text-sm">
+  </section>
   <div id="estado" role="status" aria-live="polite"></div>
   <div id="lista" class="space-y-4" aria-live="polite"></div>
 </main>
@@ -31,6 +41,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let sucursales = [];       // [{suc, nombre, listos, productos, pendientes}] solo con controles cerrados
+let vista = 'pend';        // 'pend' (para REC-SUC) | 'hist' (historial)
 
 const fmt = n => (n == null ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 }));
 const signo = n => (n > 0 ? '+' : '') + fmt(n);
@@ -78,8 +89,92 @@ function descargar(nombre, mime, contenido, base64) {
 }
 
 
+/* ── Pestañas ── */
+function cambiarVista(v) {
+  vista = v;
+  [['pend', 'tab-pend'], ['hist', 'tab-hist']].forEach(([k, id]) => {
+    $(id).className = 'px-4 py-2 rounded-lg text-sm font-semibold min-h-11 ' + (k === v ? 'bg-verde text-white' : 'border border-borde bg-card');
+    $(id).setAttribute('aria-selected', k === v);
+  });
+  $('filtros-hist').classList.toggle('hidden', v !== 'hist');
+  $('filtros-hist').classList.toggle('flex', v === 'hist');
+  cargar();
+}
+const cargar = () => (vista === 'hist' ? cargarHistorial() : cargarPendientes());
+
+/* ── Historial: lo recepcionado por sucursal + buscador de productos ── */
+const ESTADO_HIST = c => (c.estado === 'procesado' ? ['Cargado en Siga', 'bg-[#e8f3df] text-ok']
+  : c.exportadoAt ? ['Pendiente de cargar en Siga', 'bg-[#fff4ce] text-warn'] : ['Listo para REC-SUC', 'bg-[#deecf9] text-[#0063b1]']);
+const chip = c => { const [t, cls] = ESTADO_HIST(c); return el('span', 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls, t); };
+let nombresSuc = {};
+
+async function cargarHistorial() {
+  mostrarEstado('carga', 'Cargando…');
+  const q = new URLSearchParams();
+  if ($('h-suc').value) q.set('suc', $('h-suc').value);
+  if ($('h-q').value.trim()) q.set('q', $('h-q').value.trim());
+  try {
+    const j = await api('/api/reparto/envios/historial?' + q);
+    nombresSuc = Object.fromEntries((j.sucursales || []).map(s => [s.suc, s.nombre]));
+    const sel = $('h-suc');
+    if (sel.options.length === 1) (j.sucursales || []).forEach(s => sel.appendChild(new Option(s.nombre, s.suc)));
+    mostrarEstado();
+    $('lista').replaceChildren(j.lineas ? tablaBusqueda(j) : listaHistorial(j));
+  } catch (e) {
+    $('lista').replaceChildren();
+    mostrarEstado('error', 'No se pudo cargar el historial: ' + e.message);
+  }
+}
+
+function aviso(total, n, que) {
+  return el('p', 'text-xs text-gris', total > n ? `Mostrando ${n} de ${total} ${que} (los más recientes).` : `${total} ${que}.`);
+}
+
+function listaHistorial(j) {
+  const w = el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5 space-y-2');
+  if (!j.comprobantes.length) { w.appendChild(el('p', 'text-sm text-gris text-center py-6', 'Todavía no hay comprobantes recepcionados.')); return w; }
+  w.appendChild(aviso(j.total, j.comprobantes.length, 'comprobantes recepcionados'));
+  j.comprobantes.forEach(c => {
+    const d = el('details', 'rounded-lg border border-borde');
+    const sm = el('summary', 'px-3 py-2 cursor-pointer text-sm flex gap-3 flex-wrap items-center');
+    sm.append(el('span', 'text-gris tabular-nums', fechaHora(c.fecha)), el('b', '', nombresSuc[c.suc] || c.suc), el('span', 'tabular-nums', c.comprobante),
+      el('span', '', `${c.resumen.total} productos`), el('span', c.resumen.difs ? 'text-crit font-semibold' : 'text-gris', `${c.resumen.difs} diferencias`),
+      el('span', 'text-gris', `controlado por ${c.cerradoPor || '—'} el ${fechaHora(c.cerradoAt)}`), chip(c));
+    d.appendChild(sm);
+    const cuerpo = el('div', 'p-3'); cuerpo.appendChild(tablaLineas(c, false));
+    d.appendChild(cuerpo);
+    w.appendChild(d);
+  });
+  return w;
+}
+
+function tablaBusqueda(j) {
+  const w = el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5 space-y-2');
+  if (!j.lineas.length) { w.appendChild(el('p', 'text-sm text-gris text-center py-6', 'Ningún producto recepcionado coincide con la búsqueda.')); return w; }
+  w.appendChild(aviso(j.total, j.lineas.length, 'renglones'));
+  const wrap = el('div', 'overflow-x-auto');
+  const t = el('table', 'w-full text-sm');
+  const hr = el('tr');
+  [['Fecha', ''], ['Sucursal', ''], ['Comprobante', ''], ['PLU', ''], ['Producto', ''], ['Facturado', 'text-right'], ['Recibido suc.', 'text-right'], ['Final', 'text-right'], ['Dif.', 'text-right'], ['Estado', '']]
+    .forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
+  const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  j.lineas.forEach(l => {
+    const tr = el('tr', 'border-t border-borde ' + (l.dif !== 0 ? 'bg-[#fff4ce]/50' : ''));
+    tr.append(el('td', 'px-3 py-2 tabular-nums text-gris', fechaHora(l.fecha)), el('td', 'px-3 py-2', nombresSuc[l.suc] || l.suc),
+      el('td', 'px-3 py-2 tabular-nums', l.comprobante), el('td', 'px-3 py-2 tabular-nums text-gris', l.plu), el('td', 'px-3 py-2', l.nombre),
+      el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.enviado)), el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.recibido)),
+      el('td', 'px-3 py-2 text-right tabular-nums font-semibold', fmt(l.final != null ? l.final : l.recibido)),
+      el('td', 'px-3 py-2 text-right tabular-nums ' + (l.dif !== 0 ? 'font-semibold text-crit' : ''), l.dif !== 0 ? signo(l.dif) : '0'));
+    const te = el('td', 'px-3 py-2'); te.appendChild(chip(l)); tr.appendChild(te);
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); wrap.appendChild(t); w.appendChild(wrap);
+  return w;
+}
+
 /* ── Controles cerrados por sucursal ── */
-async function cargar() {
+async function cargarPendientes() {
   mostrarEstado('carga', 'Cargando…');
   try {
     sucursales = (await api('/api/reparto/envios')).sucursales || [];
@@ -214,7 +309,12 @@ async function cerrarPendientes(s) {
 }
 
 $('btn-recargar').addEventListener('click', cargar);
-cargar();
+$('tab-pend').addEventListener('click', () => cambiarVista('pend'));
+$('tab-hist').addEventListener('click', () => cambiarVista('hist'));
+$('h-suc').addEventListener('change', cargarHistorial);
+let tBusca = null;
+$('h-q').addEventListener('input', () => { clearTimeout(tBusca); tBusca = setTimeout(cargarHistorial, 300); });
+cambiarVista('pend');
 </script>
 </body>
 </html>
