@@ -13,9 +13,9 @@
 <body class="font-body text-ink">
 <header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
   <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
-    <h1 class="font-disp text-2xl font-bold">RECEPCIÓN DE MERCADERÍA</h1>
+    <h1 class="font-disp text-lg md:text-2xl font-bold">RECEPCIÓN DE MERCADERÍA</h1>
     <span id="h-suc" class="text-sm"></span>
-    <div class="ml-auto flex items-center gap-2">
+    <div class="ml-auto flex items-center gap-2 flex-wrap">
       <div id="admin-suc" class="hidden items-center gap-2">
         <label for="sel-suc" class="text-sm">Sucursal</label>
         <select id="sel-suc" class="px-2 py-1.5 rounded-lg text-sm text-ink bg-white"></select>
@@ -49,6 +49,8 @@ const signo = n => (n > 0 ? '+' : '') + fmt(n);
 const dif = l => Math.round((l.recibido - l.enviado) * 1000) / 1000;
 const conDif = l => l.revisado && dif(l) !== 0;
 const abierto = () => encargo && encargo.estado === 'abierto';
+// Celular/tablet: enfocar el input abre el teclado en pantalla → solo se re-enfoca si ya tenía el foco (lector BT).
+const MOVIL = window.matchMedia('(pointer: coarse)').matches;
 
 function el(tag, cls, texto) {
   const n = document.createElement(tag);
@@ -153,10 +155,11 @@ function armarAdmin(lista) {
 /* ── Vistas ── */
 function render() {
   const v = $('vista');
+  const teniaFoco = document.activeElement && document.activeElement.id === 'scan';
   v.replaceChildren();
   if (!encargo) return v.appendChild(vistaLista());
   v.appendChild(abierto() ? vistaAbierto() : vistaCerrado());
-  if (abierto()) enfocarScan();
+  if (abierto() && (!MOVIL || teniaFoco)) enfocarScan();
 }
 
 function tarjeta() { return el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5'); }
@@ -180,8 +183,8 @@ function vistaLista() {
       el('span', 'text-sm', `${fmt(f.productos)} productos`), el('span', 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls, txt));
     if (f.resumen && f.estado !== 'sin_controlar') li.appendChild(el('span', 'text-xs ' + (f.resumen.difs ? 'text-crit' : 'text-gris'),
       f.estado === 'cerrado' ? `${f.resumen.difs} diferencias` : `${f.resumen.revisadas}/${f.resumen.total} revisados`));
-    const btn = f.estado === 'sin_controlar' ? boton('Controlar', 'ml-auto px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11', () => abrir(f.comprobante))
-      : boton(f.estado === 'abierto' ? 'Seguir control' : 'Ver', 'ml-auto px-4 py-2 rounded-lg border border-borde text-sm min-h-11', () => verControl(f.controlId));
+    const btn = f.estado === 'sin_controlar' ? boton('Controlar', 'ml-auto px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full', () => abrir(f.comprobante))
+      : boton(f.estado === 'abierto' ? 'Seguir control' : 'Ver', 'ml-auto px-4 py-2 rounded-lg border border-borde text-sm min-h-11 max-md:w-full', () => verControl(f.controlId));
     li.appendChild(btn);
     ul.appendChild(li);
   });
@@ -204,7 +207,7 @@ function volver() {
 
 function barra() {
   const r = resumen();
-  const b = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3 flex items-center gap-4 flex-wrap');
+  const b = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap max-md:sticky max-md:bottom-2 max-md:z-10');
   b.appendChild(el('span', 'font-semibold', `Facturación ${encargo.comprobante}`));
   const cont = el('span', 'text-sm');
   cont.setAttribute('aria-live', 'polite');
@@ -218,7 +221,7 @@ function barra() {
   chk.addEventListener('change', () => { soloPend = chk.checked; render(); });
   lbl.append(chk, document.createTextNode('Solo pendientes'));
   b.appendChild(lbl);
-  const cerrar = boton('Cerrar control', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
+  const cerrar = boton('Cerrar control', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
   cerrar.id = 'btn-cerrar';
   cerrar.disabled = r.faltan > 0;
   if (r.faltan > 0) cerrar.title = 'Revisá todos los productos para poder cerrar';
@@ -231,7 +234,7 @@ function escaneo() {
   const f = el('form', 'flex items-center gap-3 flex-wrap');
   const lab = el('label', 'text-sm font-semibold', 'Código de barras, PLU o balanza');
   lab.htmlFor = 'scan';
-  const inp = el('input', 'flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-borde text-base min-h-11');
+  const inp = el('input', 'flex-1 min-w-0 md:min-w-[220px] px-3 py-2 rounded-lg border border-borde text-base min-h-11');
   Object.assign(inp, { id: 'scan', type: 'text', autocomplete: 'off', placeholder: 'Escaneá o tipeá el PLU y Enter' });
   inp.setAttribute('inputmode', 'numeric'); // lector = teclado; PLU tipeado con teclado numérico
   f.append(lab, inp);
@@ -262,11 +265,16 @@ function enfocarScan() { const i = $('scan'); if (i) i.focus({ preventScroll: tr
 
 function tabla(editable) {
   const ls = (encargo.lineas || []).filter(l => !(editable && soloPend && l.revisado));
-  const wrap = el('div', 'rounded-xl border border-borde bg-card shadow-fluent overflow-x-auto');
   if (!ls.length) {
-    wrap.appendChild(el('p', 'text-sm text-gris text-center py-8', editable && soloPend ? 'No quedan renglones pendientes.' : 'La facturación no tiene productos.'));
-    return wrap;
+    const vacio = el('div', 'rounded-xl border border-borde bg-card shadow-fluent');
+    vacio.appendChild(el('p', 'text-sm text-gris text-center py-8', editable && soloPend ? 'No quedan renglones pendientes.' : 'La facturación no tiene productos.'));
+    return vacio;
   }
+  const todo = el('div');
+  const cards = el('ul', 'md:hidden space-y-2');
+  ls.forEach(l => cards.appendChild(tarjetaLinea(l, editable)));
+  const wrap = el('div', 'hidden md:block rounded-xl border border-borde bg-card shadow-fluent overflow-x-auto');
+  todo.append(cards, wrap);
   const t = el('table', 'w-full text-sm');
   const hr = el('tr');
   const cols = [['PLU', ''], ['Producto', ''], ['Facturado', 'text-right'], ['Recibido', 'text-right'], ['Dif.', 'text-right'], ['', '']];
@@ -276,13 +284,58 @@ function tabla(editable) {
   const tb = el('tbody');
   ls.forEach(l => tb.appendChild(fila(l, editable)));
   t.appendChild(tb); wrap.appendChild(t);
-  return wrap;
+  return todo;
+}
+
+function acciones(l) {
+  const g = [];
+  if (l.enviado > 0 && l.origen !== 'faltante') g.push(boton('Faltante', 'px-3 py-2 rounded-lg border border-crit text-crit text-sm min-h-11', () => faltante(l), `Marcar faltante lo no controlado: ${l.nombre}`));
+  g.push(boton('Corregir', 'px-3 py-2 rounded-lg border border-borde text-sm min-h-11', () => corregir(l), `Corregir cantidad de ${l.nombre}`));
+  const ok = boton(l.revisado ? '✓ Revisado' : 'Tildar',
+    'px-3 py-2 rounded-lg text-sm font-semibold min-h-11 md:min-w-[104px] ' + (l.revisado ? 'bg-[#e8f3df] text-ok border border-ok' : 'bg-verde text-white'),
+    () => tildar(l), `${l.revisado ? 'Revisado' : 'Tildar'}: ${l.nombre}`);
+  ok.setAttribute('aria-pressed', l.revisado);
+  g.push(ok);
+  return g;
+}
+
+function difNodo(l) {
+  if (!conDif(l)) return document.createTextNode(l.revisado ? '0' : '');
+  const s = el('span', 'font-semibold text-crit', '⚠ ' + signo(dif(l)));
+  s.setAttribute('aria-label', 'Diferencia ' + signo(dif(l)));
+  return s;
+}
+
+// Celular: un renglón = una tarjeta con las cantidades arriba y los botones a lo ancho.
+function tarjetaLinea(l, editable) {
+  const li = el('li', 'rounded-xl border border-borde shadow-fluent p-3 ' + (conDif(l) ? 'bg-[#fff4ce]' : l.revisado ? 'bg-[#e8f3df]' : 'bg-card'));
+  const top = el('div', 'flex items-start gap-2');
+  const nom = el('p', 'font-semibold leading-snug flex-1', l.nombre);
+  if (l.enviado === 0) nom.appendChild(el('span', 'ml-2 text-xs font-semibold text-crit', 'NO VENÍA'));
+  top.append(nom, el('span', 'text-xs text-gris tabular-nums', 'PLU ' + l.plu));
+  li.appendChild(top);
+  const dato = (t, v, cls = '') => {
+    const d = el('div');
+    const dd = el('dd', 'tabular-nums text-base ' + cls);
+    dd.append(v);
+    d.append(el('dt', 'text-xs text-gris', t), dd);
+    return d;
+  };
+  const nums = el('dl', 'grid grid-cols-3 gap-2 mt-2 text-center');
+  nums.append(dato('Facturado', fmt(l.enviado)), dato('Recibido', fmt(l.recibido), 'font-semibold'), dato('Dif.', difNodo(l)));
+  li.appendChild(nums);
+  if (!l.revisado && l.escaneado > 0) li.appendChild(el('p', 'text-xs text-gris text-center mt-1', `escaneado ${fmt(l.escaneado)}/${fmt(l.enviado)}`));
+  if (editable) {
+    const g = el('div', 'grid grid-flow-col auto-cols-fr gap-2 mt-3');
+    g.append(...acciones(l));
+    li.appendChild(g);
+  } else li.appendChild(el('p', 'text-xs text-gris mt-2', (l.revisado ? '✓ ' : '') + (ORIGEN[l.origen] || '')));
+  return li;
 }
 
 const ORIGEN = { tilde: 'Tilde', corregir: 'Corregido', escaneo: 'Escaneo', faltante: 'Faltante' };
 
 function fila(l, editable) {
-  const d = dif(l);
   const tr = el('tr', 'border-t border-borde ' + (conDif(l) ? 'bg-[#fff4ce]/50' : l.revisado ? 'bg-[#e8f3df]/40' : ''));
   tr.appendChild(el('td', 'px-3 py-2 tabular-nums text-gris', l.plu));
   const nom = el('td', 'px-3 py-2', l.nombre);
@@ -293,22 +346,13 @@ function fila(l, editable) {
   if (!l.revisado && l.escaneado > 0) rec.appendChild(el('span', 'block text-xs font-normal text-gris', `escaneado ${fmt(l.escaneado)}/${fmt(l.enviado)}`));
   tr.appendChild(rec);
   const dtd = el('td', 'px-3 py-2 text-right tabular-nums');
-  if (conDif(l)) {
-    const s = el('span', 'font-semibold text-crit', '⚠ ' + signo(d));
-    s.setAttribute('aria-label', 'Diferencia ' + signo(d));
-    dtd.appendChild(s);
-  } else dtd.textContent = l.revisado ? '0' : '';
+  dtd.appendChild(difNodo(l));
   tr.appendChild(dtd);
   const acc = el('td', 'px-3 py-2');
   if (editable) {
     const g = el('div', 'flex items-center justify-end gap-2');
-    if (l.enviado > 0 && l.origen !== 'faltante') g.appendChild(boton('Faltante', 'px-3 py-2 rounded-lg border border-crit text-crit text-sm min-h-11', () => faltante(l), `Marcar faltante lo no controlado: ${l.nombre}`));
-    g.appendChild(boton('Corregir', 'px-3 py-2 rounded-lg border border-borde text-sm min-h-11', () => corregir(l), `Corregir cantidad de ${l.nombre}`));
-    const ok = boton(l.revisado ? '✓ Revisado' : 'Tildar',
-      'px-3 py-2 rounded-lg text-sm font-semibold min-h-11 min-w-[104px] ' + (l.revisado ? 'bg-[#e8f3df] text-ok border border-ok' : 'bg-verde text-white'),
-      () => tildar(l), `${l.revisado ? 'Revisado' : 'Tildar'}: ${l.nombre}`);
-    ok.setAttribute('aria-pressed', l.revisado);
-    g.appendChild(ok); acc.appendChild(g);
+    g.append(...acciones(l));
+    acc.appendChild(g);
   } else acc.textContent = l.revisado ? '✓' : '';
   tr.appendChild(acc);
   if (!editable) tr.appendChild(el('td', 'px-3 py-2 text-gris', ORIGEN[l.origen] || ''));
@@ -416,7 +460,7 @@ async function cerrarEncargo() {
 
 $('btn-recargar').addEventListener('click', cargar);
 $('sel-suc').addEventListener('change', e => { suc = e.target.value; cargar(); });
-document.addEventListener('click', e => { if (abierto() && !e.target.closest('button,input,select,dialog')) enfocarScan(); });
+document.addEventListener('click', e => { if (!MOVIL && abierto() && !e.target.closest('button,input,select,dialog')) enfocarScan(); });
 cargar();
 </script>
 </body>
