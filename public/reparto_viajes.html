@@ -10,10 +10,6 @@
 <link rel="stylesheet" href="/css/apidelta-theme.css">
 <script src="/js/apd-dialogo.js"></script>
 <style>
-  .ruta { display: flex; align-items: stretch; overflow-x: auto; padding-bottom: 6px; }
-  .tramo { flex: 0 0 auto; min-width: 76px; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 12px; color: #6b6b66; }
-  .tramo::before { content: ''; display: block; width: 100%; border-top: 2px dashed #b9b9b0; margin-bottom: 4px; }
-  .nodo { flex: 0 0 auto; width: 200px; }
   input[type=time] { min-height: 36px; }
 </style>
 </head>
@@ -120,17 +116,14 @@ async function guardar(v, marca) {
 }
 
 /* ── Campo de hora con botón "Ahora" ── */
-let nId = 0;
 function campoHora(etiqueta, valor, alCambiar) {
   const box = el('div', 'flex items-center gap-1');
-  const lab = el('label', 'text-xs text-gris w-14', etiqueta);
-  const inp = el('input', INPUT + ' flex-1 min-w-0');
+  const inp = el('input', INPUT + ' w-28');
   inp.type = 'time';
   inp.value = valor || '';
-  inp.id = 'hora-' + (++nId);
-  lab.htmlFor = inp.id;
+  inp.setAttribute('aria-label', etiqueta);
   inp.addEventListener('change', () => alCambiar(inp.value || null));
-  box.append(lab, inp, boton('Ahora', BTN_MINI, () => { inp.value = ahora(); alCambiar(inp.value); }, etiqueta + ': hora actual'));
+  box.append(inp, boton('Ahora', BTN_MINI, () => { inp.value = ahora(); alCambiar(inp.value); }, etiqueta + ': hora actual'));
   return box;
 }
 
@@ -188,47 +181,87 @@ function tarjeta(v, nro) {
   pers.appendChild(nuevoAc);
   card.appendChild(pers);
 
-  // Ruta: Central → paradas → Central
-  const ruta = el('div', 'ruta');
-  const nodoCentral = campo => {
-    const n = el('div', 'nodo rounded-lg border-2 border-verde p-2 space-y-1 bg-[#f3f7ef]');
-    n.appendChild(el('div', 'font-semibold text-sm', campo === 'salidaCentral' ? 'Central · sale' : 'Central · vuelve'));
-    n.appendChild(campoHora(campo === 'salidaCentral' ? 'Salida' : 'Llegada', v[campo], h => { v[campo] = h; cambio(); }));
-    return n;
+  // Ruta en tabla: Central sale → paradas → Central vuelve. "Viaje" = desde la salida del punto anterior.
+  const tabla = el('table', 'w-full text-sm border-collapse');
+  const thead = el('thead');
+  const hr = el('tr', 'text-left text-xs text-gris border-b border-borde');
+  ['#', 'Punto', 'Tipo', 'Llegada', 'Salida', 'Viaje', 'En el punto', ''].forEach(t => hr.appendChild(el('th', 'py-1.5 px-2 font-semibold', t)));
+  thead.appendChild(hr);
+  const tbody = el('tbody');
+  const td = (hijo, cls = '') => { const c = el('td', 'py-1.5 px-2 align-middle ' + cls); if (hijo) c.append(hijo); return c; };
+  const calc = f => { const s = el('span', 'tabular-nums'); refrescos.push(() => { s.textContent = dur(f()); }); return s; };
+  const fila = ({ nro, nombre, tipo, llegada, salida, viaje, enPunto, acciones, cls = '' }) => {
+    const tr = el('tr', 'border-b border-borde ' + cls);
+    tr.append(td(nro, 'text-gris'), td(nombre, 'font-semibold'), td(tipo), td(llegada), td(salida),
+      td(viaje && calc(viaje)), td(enPunto && calc(enPunto)), td(acciones, 'whitespace-nowrap text-right'));
+    tbody.appendChild(tr);
+    return tr;
   };
-  const tramo = (desde, hasta) => {
-    const t = el('div', 'tramo');
-    const s = el('span');
-    refrescos.push(() => { s.textContent = '🚚 ' + dur(entre(desde(), hasta())); });
-    t.appendChild(s);
-    return t;
+  // Arrastrar paradas: solo desde la manija ⠿ (así los campos de hora siguen editables). Línea verde = dónde cae.
+  let arrastrando = null;
+  const marcarDestino = (tr, sombra) => { tr.style.boxShadow = sombra || ''; };
+  const arrastrable = (tr, i, manija) => {
+    manija.addEventListener('mousedown', () => { tr.draggable = true; });
+    manija.addEventListener('mouseup', () => { tr.draggable = false; });
+    tr.addEventListener('dragstart', e => {
+      arrastrando = i;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(i));
+      tr.classList.add('opacity-40');
+    });
+    tr.addEventListener('dragend', () => { arrastrando = null; tr.draggable = false; tr.classList.remove('opacity-40'); });
+    const antes = e => { const r = tr.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; };
+    tr.addEventListener('dragover', e => {
+      if (arrastrando == null) return;
+      e.preventDefault();
+      marcarDestino(tr, antes(e) ? 'inset 0 3px 0 #405936' : 'inset 0 -3px 0 #405936');
+    });
+    tr.addEventListener('dragleave', () => marcarDestino(tr));
+    tr.addEventListener('drop', e => {
+      e.preventDefault();
+      marcarDestino(tr);
+      if (arrastrando == null) return;
+      const desde = arrastrando;
+      let hasta = antes(e) ? i : i + 1;
+      if (desde < hasta) hasta -= 1;
+      if (hasta !== desde) moverA(v, desde, hasta, reconstruir);
+    });
   };
-  ruta.appendChild(nodoCentral('salidaCentral'));
+  const tipoChip = (t, cls) => el('span', 'text-xs px-2 py-0.5 rounded-full ' + cls, t);
+  const CENTRAL = 'bg-[#f3f7ef]';
+
+  fila({ nombre: 'Central · sale', tipo: tipoChip('Central', 'bg-[#e8f3df] text-ok'), cls: CENTRAL,
+    salida: campoHora('Salida de Central', v.salidaCentral, h => { v.salidaCentral = h; cambio(); }) });
   let previa = () => v.salidaCentral;
   v.paradas.forEach((p, i) => {
-    ruta.appendChild(tramo(previa, () => p.llegada));
+    const desde = previa;
     const fija = p.tipo === 'fija';
-    const n = el('div', 'nodo rounded-lg border p-2 space-y-1 ' + (fija ? 'border-borde bg-white' : 'border-[#d9a400] bg-[#fffbea]'));
-    const top = el('div', 'flex items-start gap-1');
-    const nom = el('div', 'flex-1 min-w-0');
-    nom.appendChild(el('div', 'font-semibold text-sm truncate', (i + 1) + '. ' + p.nombre));
-    nom.appendChild(el('div', 'text-[11px] text-gris', fija ? 'Sucursal' : 'Eventual'));
-    top.append(nom,
-      boton('←', BTN_MINI, () => mover(v, i, -1, reconstruir), 'Mover ' + p.nombre + ' antes'),
-      boton('→', BTN_MINI, () => mover(v, i, 1, reconstruir), 'Mover ' + p.nombre + ' después'),
+    const acciones = el('span', 'inline-flex gap-1');
+    acciones.append(
+      boton('↑', BTN_MINI, () => mover(v, i, -1, reconstruir), 'Subir ' + p.nombre),
+      boton('↓', BTN_MINI, () => mover(v, i, 1, reconstruir), 'Bajar ' + p.nombre),
       boton('×', BTN_MINI + ' text-crit', () => { v.paradas = v.paradas.filter((_, j) => j !== i); reconstruir(); }, 'Quitar ' + p.nombre));
-    n.appendChild(top);
-    n.appendChild(campoHora('Llegada', p.llegada, h => { p.llegada = h; cambio(); }));
-    n.appendChild(campoHora('Salida', p.salida, h => { p.salida = h; cambio(); }));
-    const enPunto = el('div', 'text-xs text-gris');
-    refrescos.push(() => { enPunto.textContent = 'En el punto: ' + dur(entre(p.llegada, p.salida)); });
-    n.appendChild(enPunto);
-    ruta.appendChild(n);
+    const nro = el('span', 'inline-flex items-center gap-1');
+    const manija = el('span', 'cursor-grab select-none text-gris text-base px-1', '⠿');
+    manija.title = 'Arrastrar para ordenar';
+    manija.setAttribute('aria-hidden', 'true');   // teclado/lector: ↑ ↓
+    nro.append(manija, String(i + 1));
+    const tr = fila({ nro, nombre: p.nombre, acciones, cls: fija ? '' : 'bg-[#fffbea]',
+      tipo: fija ? tipoChip('Sucursal', 'bg-[#efefea]') : tipoChip('Eventual', 'bg-[#fff4ce] text-warn'),
+      llegada: campoHora('Llegada a ' + p.nombre, p.llegada, h => { p.llegada = h; cambio(); }),
+      salida: campoHora('Salida de ' + p.nombre, p.salida, h => { p.salida = h; cambio(); }),
+      viaje: () => entre(desde(), p.llegada), enPunto: () => entre(p.llegada, p.salida) });
+    arrastrable(tr, i, manija);
     previa = () => p.salida;
   });
-  ruta.appendChild(tramo(previa, () => v.llegadaCentral));
-  ruta.appendChild(nodoCentral('llegadaCentral'));
-  card.appendChild(ruta);
+  const ultima = previa;
+  fila({ nombre: 'Central · vuelve', tipo: tipoChip('Central', 'bg-[#e8f3df] text-ok'), cls: CENTRAL,
+    llegada: campoHora('Llegada a Central', v.llegadaCentral, h => { v.llegadaCentral = h; cambio(); }),
+    viaje: () => entre(ultima(), v.llegadaCentral) });
+  tabla.append(thead, tbody);
+  const scroll = el('div', 'overflow-x-auto');
+  scroll.appendChild(tabla);
+  card.appendChild(scroll);
 
   // Agregar paradas
   const add = el('div', 'flex items-center gap-2 flex-wrap border-t border-borde pt-3');
@@ -265,14 +298,16 @@ function tarjeta(v, nro) {
   return card;
 }
 
-function mover(v, i, d, reconstruir) {
-  const j = i + d;
-  if (j < 0 || j >= v.paradas.length) return;
+// Lleva la parada `desde` a la posición `hasta` (↑/↓ y arrastre).
+function moverA(v, desde, hasta, reconstruir) {
+  if (hasta < 0 || hasta >= v.paradas.length || hasta === desde) return;
   const p = [...v.paradas];
-  [p[i], p[j]] = [p[j], p[i]];
+  const [x] = p.splice(desde, 1);
+  p.splice(hasta, 0, x);
   v.paradas = p;
   reconstruir();
 }
+const mover = (v, i, d, reconstruir) => moverA(v, i, i + d, reconstruir);
 
 /* ── Acciones ── */
 async function nuevoViaje() {
