@@ -25,7 +25,6 @@ function enteroPositivo(v, campo) {
 module.exports = function crearRutasReparto(deps) {
   const { leerJSON, DISTRIB_CONFIG_PATH, DATA_DIR, idSucursalDe, tienePermiso, siga, sucursalesSiga } = deps;
   const RECEPCIONES_PATH = path.join(DATA_DIR, 'recepciones.json');
-  const PREPARADOS_PATH = path.join(DATA_DIR, 'preparados.json');
   const router = express.Router();
 
   const fallo = (req, res, err) => {
@@ -90,12 +89,10 @@ module.exports = function crearRutasReparto(deps) {
   // ── Páginas ─────────────────────────────────────────────────────────────────
   const enviar = archivo => (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', archivo),
     err => { if (err && !res.headersSent) res.status(404).send('No encontrado'); });
-  // Sub-hub: central/admin ven las 3 opciones; sucursal solo tiene Recepción, va directo.
+  // Central/admin → Control de envíos; sucursal → Recepción.
   // Links viejos / href del catálogo: el hub ya enlaza cada pantalla directo.
-  router.get('/reparto', (req, res) => res.redirect(esCentral(req) ? '/reparto/carga' : '/reparto/recepcion'));
+  router.get('/reparto', (req, res) => res.redirect(esCentral(req) ? '/reparto/envios' : '/reparto/recepcion'));
   router.get('/reparto/recepcion', enviar('reparto_recepcion.html'));
-  router.get('/reparto/carga', (req, res, next) => (esCentral(req) ? next()
-    : res.status(403).send('Sin permiso para el control de carga.')), enviar('reparto_carga.html'));
   router.get('/reparto/envios', (req, res, next) => (esCentral(req) ? next()
     : res.status(403).send('Sin permiso para el control de envíos.')), enviar('reparto_envios.html'));
 
@@ -170,10 +167,17 @@ module.exports = function crearRutasReparto(deps) {
     if (!CODIGO_RE.test(codigo)) throw httpError(400, 'código inválido');
     const e0 = encargoDe(rep.leer(RECEPCIONES_PATH), ctx, id);
     if (e0.estado !== 'abierto') throw httpError(409, `El encargo ${id} no está abierto.`);
+    // Cantidad tipeada (2.º paso de PLU/barras); sin ella solo la etiqueta de balanza se registra directo.
+    let cant = null;
+    if (b.cant != null) {
+      cant = Number(b.cant);
+      if (b.cant === '' || !Number.isFinite(cant) || cant <= 0 || cant > CANT_MAX) throw httpError(400, 'cant debe ser un número > 0');
+    }
     const prod = await siga.resolverCodigo(codigo);
     if (!prod) throw httpError(404, `Código ${codigo} desconocido.`, { desconocido: true });
+    if (cant == null && !prod.balanza) return { pedirCantidad: true, plu: prod.plu, nombre: prod.nombre, sugerida: prod.cant };
     const store = rep.leer(RECEPCIONES_PATH);   // desde acá sin await
-    const r = rep.escanear(encargoDe(store, ctx, id), prod);
+    const r = rep.escanear(encargoDe(store, ctx, id), { plu: prod.plu, nombre: prod.nombre, cant: cant ?? prod.cant });
     rep.escribir(RECEPCIONES_PATH, rep.conEncargo(store, r.encargo));
     return { linea: r.linea, aviso: r.aviso, resumen: rep.resumen(r.encargo) };
   }));
@@ -187,54 +191,11 @@ module.exports = function crearRutasReparto(deps) {
     return { encargo, resumen: rep.resumen(encargo) };
   }));
 
-  // ── Control de carga (central) ──────────────────────────────────────────────
-  // Preparados vigentes como los ve distribución (cotizado/vencido aplicado en memoria).
-  // ponytail: no persiste el ajuste; eso lo hace estadoPreparados de distribución al abrir la lista.
-  async function ajustePreparados() {
-    const desde = prep.desdePendientes(prep.leer(PREPARADOS_PATH).eventos);
-    const [cotPend, factAntesRec] = await Promise.all([siga.cotizadoDesde(desde),
-      siga.ultimoRecSuc().then(rec => siga.ultimaCotizacionEntre(desde, rec))]);
-    return eventos => prep.marcarVencidos(prep.aplicarCotizado(eventos, cotPend), factAntesRec);
-  }
   async function nombresSucursales() {
     if (!sucursalesSiga) return {};
     try { return Object.fromEntries((await sucursalesSiga()).map(s => [Number(s.id), String(s.nombre || '').trim()])); }
     catch (err) { console.error('[reparto] nombres de sucursal', err); return {}; }
   }
-
-  router.get('/api/reparto/control-carga', api(async req => {
-    exigirCentral(req);
-    const pedida = req.query.suc;
-    if (pedida != null && pedida !== '' && !esSuc(pedida)) throw httpError(400, 'sucursal inválida');
-    const cfg = sucursales();
-    const keys = pedida ? [pedida] : Object.keys(cfg);
-    const rec = await cortePorSuc();
-    const desde = Object.fromEntries(keys.filter(k => rec[k]).map(k => [k, rec[k]]));
-    const [cot, ajustar, nomSuc] = await Promise.all([siga.cotizadoDesde(desde), ajustePreparados(), nombresSucursales()]);
-    const tot = prep.totales(ajustar(prep.leer(PREPARADOS_PATH).eventos), rec);
-    const plus = new Set(keys.flatMap(k => [...Object.keys(tot[k] || {}), ...Object.keys(cot[k] || {})].map(Number)));
-    const nombres = await siga.productosPorPlu([...plus]);
-    return {
-      sucursales: keys.map(k => ({ suc: k, nombre: nomSuc[Number(cfg[k].idSucursal)] || k, ...rep.compararCarga(tot[k], cot[k], nombres) })),
-    };
-  }));
-
-  router.post('/api/reparto/control-carga/marcar', api(async (req, b) => {
-    exigirCentral(req);
-    if (!esSuc(b.suc)) throw httpError(400, 'sucursal inválida');
-    const plu = enteroPositivo(b.plu, 'plu');
-    const rec = await cortePorSuc();
-    const c = rec[b.suc] ? ((await siga.cotizadoDesde({ [b.suc]: rec[b.suc] }))[b.suc] || {})[plu] : null;
-    if (!c || !(c.cant > 0)) throw httpError(400, 'Ese producto no está cotizado a la sucursal desde el último corte (encargo procesado o REC-SUC).');
-    const [ajustar, nombres] = await Promise.all([ajustePreparados(), siga.productosPorPlu([plu])]);
-    const store = prep.leer(PREPARADOS_PATH);   // desde acá sin await
-    if ((prep.totales(ajustar(store.eventos), rec)[b.suc] || {})[plu]) throw httpError(409, 'Ese producto ya tiene preparado vigente.');
-    const eventos = prep.agregarEvento(store.eventos, { suc: b.suc, plu, cant: c.cant, meta: c.cant, tipo: 'manual',
-      usuario: usuarioDe(req).usuario || null, cotizadoAt: c.primera });
-    prep.escribir(PREPARADOS_PATH, { ...store, eventos });
-    const prepSuc = prep.totales(ajustar(eventos), rec)[b.suc] || {};
-    return { fila: rep.compararCarga({ [plu]: prepSuc[plu] }, { [plu]: c }, nombres).filas[0] };
-  }));
 
   // ── Control de envíos (E3, central) ─────────────────────────────────────────
   // Siga solo lectura: el REC-SUC se descarga y se importa a mano; "procesar" solo lo registra.
@@ -260,8 +221,32 @@ module.exports = function crearRutasReparto(deps) {
       .map(e => ({ id: e.id, suc: e.suc, nombre: nombreSuc(nomSuc, e), estado: e.estado, desde: e.desde, hasta: e.hasta,
         creadoPor: e.creadoPor, cerradoPor: e.cerradoPor, cerradoAt: e.cerradoAt, antiguedadHs: rep.antiguedadHs(e, ahora),
         resumen: rep.resumen(e), devoluciones: e.devoluciones || [], exportadoAt: e.exportadoAt || null, procesadoAt: e.procesadoAt || null }));
-    return { encargos, conteos };
+    return { encargos, conteos, pendientes: await pendientesRecepcion(suc) };
   }));
+
+  // Facturado sin recepcionar: por sucursal con cliente, lo cotizado desde el último corte (hasta del
+  // último encargo, o REC-SUC si no tuvo) que todavía no entró en ningún encargo. Con encargo abierto
+  // son cotizaciones posteriores a ese encargo (entran en el próximo).
+  async function pendientesRecepcion(soloSuc) {
+    const cfg = sucursales();
+    const keys = Object.keys(cfg).filter(k => cfg[k].idCliente && (!soloSuc || k === soloSuc));
+    if (!keys.length) return [];
+    const encargosAll = rep.leer(RECEPCIONES_PATH).encargos;
+    const rec = await siga.ultimoRecSuc();
+    const desde = {};
+    for (const k of keys) { const d = rep.desdeEncargo(encargosAll, k, rec[k]); if (d) desde[k] = d; }
+    const cot = await siga.cotizadoDesde(desde);
+    const plus = [...new Set(Object.values(cot).flatMap(c => Object.keys(c).map(Number)))];
+    const [nombres, nomSuc] = await Promise.all([siga.productosPorPlu(plus), nombresSucursales()]);
+    return Object.keys(desde).map(k => {
+      const d = rep.armarEncargo(cot[k], nombres);
+      if (!d) return null;
+      const vivas = Object.values(cot[k]).filter(c => c.cant > 0);
+      const primera = vivas.map(c => c.primera).filter(Boolean).sort((a, b) => prep.claveFecha(a).localeCompare(prep.claveFecha(b)))[0] || null;
+      return { suc: k, nombre: nomSuc[Number(cfg[k].idSucursal)] || k, desde: desde[k], primera, ultima: d.hasta,
+        encargoAbierto: !!rep.abiertoDe(encargosAll, k), lineas: d.lineas.map(l => ({ plu: l.plu, nombre: l.nombre, cant: l.enviado })) };
+    }).filter(Boolean);
+  }
 
   router.get('/api/reparto/envios/:id', api(async req => {
     exigirCentral(req);
@@ -290,6 +275,16 @@ module.exports = function crearRutasReparto(deps) {
   router.post('/api/reparto/envios/devolver', api(async (req, b) => ({
     encargo: cambiar(req, b, (store, e, usuario) => rep.devolver(store.encargos, e, { motivo: b.motivo, usuario })),
   })));
+  // Central fija la cantidad final de un renglón (la que va al REC-SUC).
+  router.post('/api/reparto/envios/ajustar', api(async (req, b) => {
+    const plu = enteroPositivo(b.plu, 'plu');
+    const final = Number(b.final);
+    if (b.final === '' || b.final == null || !Number.isFinite(final) || final < 0 || final > CANT_MAX)
+      throw httpError(400, 'final debe ser un número >= 0');
+    let linea;
+    const encargo = cambiar(req, b, (_s, e, usuario) => { const r = rep.ajustar(e, plu, final, { usuario }); linea = r.linea; return r.encargo; });
+    return { linea: rep.conDif(linea), resumen: rep.resumen(encargo), encargo };
+  }));
   router.post('/api/reparto/envios/exportar-recsuc', api(async (req, b) => {
     const encargo = cambiar(req, b, (_s, e, usuario) => rep.marcarExportado(e, { usuario }));
     return { archivo: generarRecSuc(encargo), encargo };

@@ -209,11 +209,11 @@ function barra() {
 function escaneo() {
   const w = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3');
   const f = el('form', 'flex items-center gap-3 flex-wrap');
-  const lab = el('label', 'text-sm font-semibold', 'Escanear (opcional)');
+  const lab = el('label', 'text-sm font-semibold', 'Código de barras, PLU o balanza');
   lab.htmlFor = 'scan';
   const inp = el('input', 'flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-borde text-base min-h-11');
-  Object.assign(inp, { id: 'scan', type: 'text', autocomplete: 'off', placeholder: 'Pasá el lector por la etiqueta o caja' });
-  inp.setAttribute('inputmode', 'none'); // el lector escribe como teclado; no abre el teclado virtual en tablet
+  Object.assign(inp, { id: 'scan', type: 'text', autocomplete: 'off', placeholder: 'Escaneá o tipeá el PLU y Enter' });
+  inp.setAttribute('inputmode', 'numeric'); // lector = teclado; PLU tipeado con teclado numérico
   f.append(lab, inp);
   f.addEventListener('submit', e => {
     e.preventDefault();
@@ -354,7 +354,17 @@ async function corregir(l) {
 async function escanear(codigo) {
   if (!abierto()) return;
   try {
-    const j = await post('/api/reparto/encargo/escanear', { id: encargo.id, codigo });
+    let j = await post('/api/reparto/encargo/escanear', { id: encargo.id, codigo });
+    if (j.pedirCantidad) {
+      // PLU o código de barras: se pide la cantidad (la etiqueta de balanza ya trae el peso).
+      const v = await apdPedir(`${j.nombre || ''} (PLU ${j.plu})\n¿Cuántos recibiste?`, String(j.sugerida || 1), { titulo: 'Cantidad', tipo: 'number' });
+      const n = v === null ? NaN : parseFloat(String(v).replace(',', '.'));
+      if (!(n > 0)) {
+        ultimoScan = { tipo: 'warn', msg: v === null ? 'Cancelado, no se registró' : 'Cantidad inválida, no se registró' };
+        render(); return;
+      }
+      j = await post('/api/reparto/encargo/escanear', { id: encargo.id, codigo, cant: n });
+    }
     reemplazar(j.linea);
     const l = j.linea, base = `${l.nombre}: ${fmt(l.recibido)}/${fmt(l.enviado)}`;
     if (j.aviso === 'sobra') ultimoScan = { tipo: 'crit', msg: `Sobra: ${base}` };

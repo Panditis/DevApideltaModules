@@ -1606,17 +1606,12 @@ router.post('/api/distribucion/preparado/escanear', prepRuta(async (b, req) => {
   validarSuc(b.suc);
   const codigo = String(b.codigo == null ? '' : b.codigo).trim();
   if (!/^[0-9A-Za-z._-]{1,40}$/.test(codigo)) throw err400('código inválido');
-  // PLU tipeado (hasta 6 dígitos; los códigos de barras tienen 8 o más).
-  const pluNum = /^\d{1,6}$/.test(codigo) ? Number(codigo) : null;
-  const nombrePlu = pluNum ? (await productosPorPlu([pluNum])).get(pluNum) : null;
-  const prod = nombrePlu != null ? { plu: pluNum, nombre: nombrePlu, cant: 1 } : await resolverCodigo(codigo);
+  const prod = await resolverCodigo(codigo);
   if (!prod) throw Object.assign(err400(`Código ${codigo} desconocido: buscalo por nombre.`), { status: 404, extra: { desconocido: true } });
   // Etiqueta de balanza: trae el peso, se registra directo. PLU o barras: el front pide la cantidad
   // (sugerida = 1, o unidades de la caja) y la registra con /agregar.
-  const p = prep.parsearCodigo(codigo);
-  if (!(nombrePlu == null && p.tipo === 'balanza' && p.plu === prod.plu))
-    return { pedirCantidad: true, plu: prod.plu, nombre: prod.nombre, sugerida: prod.cant };
-  return registrarPreparado(req, { suc: b.suc, ...prod, extra: false, tipo: 'scan' });
+  if (!prod.balanza) return { pedirCantidad: true, plu: prod.plu, nombre: prod.nombre, sugerida: prod.cant };
+  return registrarPreparado(req, { suc: b.suc, plu: prod.plu, nombre: prod.nombre, cant: prod.cant, extra: false, tipo: 'scan' });
 }));
 router.post('/api/distribucion/preparado/agregar', prepRuta(async (b, req) => {
   validarSuc(b.suc);

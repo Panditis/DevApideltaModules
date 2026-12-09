@@ -16,7 +16,6 @@
     <h1 class="font-disp text-2xl font-bold">CONTROL DE ENVÍOS</h1>
     <span class="text-sm">Casa Central · encargos de sucursales</span>
     <div class="ml-auto flex items-center gap-3">
-      <a href="/reparto/carga" class="text-sm">Control de carga</a>
       <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
       <a href="/" class="text-sm">← Inicio</a>
     </div>
@@ -31,6 +30,7 @@
     <div id="chips" class="flex flex-wrap gap-2" role="group" aria-label="Estados"></div>
   </section>
 
+  <div id="pendientes"></div>
   <div id="estado" role="status" aria-live="polite"></div>
   <div id="lista"></div>
   <div id="detalle" aria-live="polite"></div>
@@ -46,6 +46,8 @@ const ESTADOS = {
 const HS_AVISO = 24, HS_CRITICO = 48;   // antigüedad del cierre que se destaca
 const $ = id => document.getElementById(id);
 let encargos = [];
+let pendientes = [];                    // facturado sin recepcionar, por sucursal
+const pendAbiertos = new Set();         // sucursales con la lista de productos desplegada
 let conteos = {};
 let filtroEstado = 'cerrado';           // lo pendiente de revisar es lo que más importa
 let seleccionado = null;                // id del encargo en detalle
@@ -107,7 +109,10 @@ async function cargar() {
     const j = await api('/api/reparto/envios' + (q.toString() ? '?' + q : ''));
     encargos = j.encargos || [];
     conteos = j.conteos || {};
+    pendientes = j.pendientes || [];
     encargos.forEach(e => sucs.set(e.suc, e.nombre || e.suc));
+    pendientes.forEach(p => sucs.set(p.suc, p.nombre || p.suc));
+    renderPendientes();
     armarFiltros();
     mostrarEstado(encargos.length ? '' : 'carga', encargos.length ? '' : 'No hay encargos con este filtro.');
     renderLista();
@@ -147,6 +152,47 @@ function celdaAntiguedad(e) {
   const cls = hs >= HS_CRITICO ? 'text-crit font-semibold' : hs >= HS_AVISO ? 'text-warn font-semibold' : 'text-gris';
   td.appendChild(el('span', cls, (hs >= HS_AVISO ? '⚠ ' : '') + txt));
   return td;
+}
+
+// Facturado sin recepcionar: cotizaciones a la sucursal que todavía no entraron en ningún encargo.
+function renderPendientes() {
+  const box = $('pendientes');
+  box.replaceChildren();
+  if (!pendientes.length) return;
+  const s = el('section', 'rounded-xl border border-[#f2c94c] bg-[#fffbeb] shadow-fluent p-4 space-y-3');
+  s.appendChild(el('h2', 'text-base font-semibold', `Facturado sin recepcionar (${pendientes.length})`));
+  s.appendChild(el('p', 'text-sm text-gris', 'Cotizaciones a la sucursal que todavía no recepcionó. Aparecen como encargo cuando la sucursal lo abre en Recepción.'));
+  const t = el('table', 'w-full text-sm bg-card rounded-lg');
+  const hr = el('tr');
+  ['Sucursal', 'Primera factura', 'Última factura', 'Productos', 'Situación', ''].forEach(h => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left', h)));
+  const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  pendientes.forEach(p => {
+    const tr = el('tr', 'border-t border-borde');
+    tr.appendChild(el('td', 'px-3 py-2 font-semibold', p.nombre || p.suc));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums', fechaHora(p.primera)));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums', fechaHora(p.ultima)));
+    tr.appendChild(el('td', 'px-3 py-2 tabular-nums', fmt(p.lineas.length)));
+    tr.appendChild(el('td', 'px-3 py-2 text-gris', p.encargoAbierto ? 'Facturado después del encargo abierto: entra en el próximo' : 'Sin abrir en Recepción'));
+    const ta = el('td', 'px-3 py-2 text-right');
+    const abierto = pendAbiertos.has(p.suc);
+    const b = boton(abierto ? 'Ocultar productos' : 'Ver productos', 'px-3 py-1.5 rounded-lg border border-borde text-sm min-h-9',
+      () => { abierto ? pendAbiertos.delete(p.suc) : pendAbiertos.add(p.suc); renderPendientes(); });
+    b.setAttribute('aria-expanded', String(abierto));
+    ta.appendChild(b); tr.appendChild(ta); tb.appendChild(tr);
+    if (abierto) {
+      const sub = el('tr', 'border-t border-borde bg-bg');
+      const td = el('td', 'px-3 py-2'); td.colSpan = 6;
+      const ul = el('ul', 'grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-0.5');
+      p.lineas.forEach(l => {
+        const li = el('li', 'flex gap-2');
+        li.append(el('span', 'tabular-nums text-gris w-14', l.plu), el('span', 'flex-1', l.nombre), el('span', 'tabular-nums font-semibold', fmt(l.cant)));
+        ul.appendChild(li);
+      });
+      td.appendChild(ul); sub.appendChild(td); tb.appendChild(sub);
+    }
+  });
+  t.appendChild(tb); s.appendChild(t); box.appendChild(s);
 }
 
 function renderLista() {
@@ -218,7 +264,7 @@ function renderDetalle() {
   s.appendChild(ul);
 
   s.appendChild(acciones(enc));
-  s.appendChild(tablaLineas(lineas));
+  s.appendChild(tablaLineas(lineas, enc.estado === 'cerrado'));
   const dv = devoluciones(det.devoluciones || enc.devoluciones || []);
   if (dv) s.appendChild(dv);
   box.appendChild(s);
@@ -241,27 +287,34 @@ function acciones(enc) {
   return g;
 }
 
-function tablaLineas(lineas) {
+function tablaLineas(lineas, editable) {
   const wrap = el('div', 'rounded-lg border border-borde overflow-x-auto');
   if (!lineas.length) { wrap.appendChild(el('p', 'text-sm text-gris text-center py-6', 'El encargo no tiene renglones.')); return wrap; }
   const t = el('table', 'w-full text-sm');
   const hr = el('tr');
-  [['PLU', ''], ['Producto', ''], ['Enviado', 'text-right'], ['Recibido', 'text-right'], ['Dif.', 'text-right']].forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
+  [['PLU', ''], ['Producto', ''], ['Facturado', 'text-right'], ['Recibido suc.', 'text-right'], ['Final', 'text-right'], ['Dif.', 'text-right'], ['', '']].forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
   const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
   const tb = el('tbody');
   // diferencias primero: es lo que se revisa
   [...lineas].sort((a, b) => (b.dif !== 0) - (a.dif !== 0)).forEach(l => {
-    const d = l.dif != null ? l.dif : Math.round((l.recibido - l.enviado) * 1000) / 1000;
+    const fin = l.final != null ? l.final : l.recibido;
+    const d = l.dif != null ? l.dif : Math.round((fin - l.enviado) * 1000) / 1000;
     const tr = el('tr', 'border-t border-borde ' + (d !== 0 ? 'bg-[#fff4ce]/50' : ''));
     tr.appendChild(el('td', 'px-3 py-2 tabular-nums text-gris', l.plu));
     const nom = el('td', 'px-3 py-2', l.nombre);
     if (l.enviado === 0) nom.appendChild(el('span', 'ml-2 text-xs font-semibold text-crit', 'NO VENÍA'));
     tr.appendChild(nom);
     tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.enviado)));
-    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums font-semibold', fmt(l.recibido)));
+    tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.recibido)));
+    const tf = el('td', 'px-3 py-2 text-right tabular-nums font-semibold', fmt(fin));
+    if (l.final != null) { tf.appendChild(el('span', 'ml-1 text-xs text-warn', 'ajust.')); tf.title = `Ajustado por ${l.ajustadoPor || '—'} el ${fechaHora(l.ajustadoAt)}`; }
+    tr.appendChild(tf);
     const td = el('td', 'px-3 py-2 text-right tabular-nums', d !== 0 ? '⚠ ' + signo(d) : '0');
     if (d !== 0) td.className += ' font-semibold text-crit';
     tr.appendChild(td);
+    const ta = el('td', 'px-3 py-2 text-right');
+    if (editable) ta.appendChild(boton('Ajustar', BTN, () => ajustar(l), `Ajustar cantidad final de ${l.nombre}`));
+    tr.appendChild(ta);
     tb.appendChild(tr);
   });
   t.appendChild(tb); wrap.appendChild(t);
@@ -322,6 +375,20 @@ const descargarDiferencias = () => accion(async () => {
   const cd = /filename="?([^";]+)"?/i.exec(r.headers.get('Content-Disposition') || '');   // nombre del back
   descargar(cd ? cd[1] : `diferencias_encargo_${id}.csv`, 'text/csv;charset=utf-8', await r.blob());
 });
+
+// Central fija la cantidad final del renglón (la que va al REC-SUC). Anula un REC-SUC ya descargado.
+async function ajustar(l) {
+  const fin = l.final != null ? l.final : l.recibido;
+  const v = await apdPedir(`${l.nombre} (PLU ${l.plu})\nFacturado: ${fmt(l.enviado)} · Recibido por la sucursal: ${fmt(l.recibido)}\nCantidad final para el REC-SUC:`, String(fin), { titulo: 'Ajustar diferencia', tipo: 'number' });
+  if (v === null) return;
+  const n = parseFloat(String(v).replace(',', '.'));
+  if (!isFinite(n) || n < 0) return apdAvisar('Ingresá una cantidad válida (0 o mayor).', { titulo: 'Cantidad inválida' });
+  await accion(async () => {
+    const j = await post('/api/reparto/envios/ajustar', { id: det.encargo.id, plu: l.plu, final: n });
+    det = { ...det, resumen: j.resumen, encargo: { ...det.encargo, ...j.encargo, lineas: det.encargo.lineas.map(x => (x.plu === l.plu ? j.linea : x)) } };
+    renderDetalle();
+  });
+}
 
 async function procesar() {
   const enc = det.encargo;

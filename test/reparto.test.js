@@ -69,15 +69,6 @@ test('cerrar: bloqueado con pendientes (400 {pendientes}); guarda usuario/hora; 
   assert.throws(() => rep.cerrar(ok), x => x.status === 409);
 });
 
-test('compararCarga: los cinco estados y dif = cot − prep', () => {
-  const { filas, resumen } = rep.compararCarga(
-    { 1: { cant: 5 }, 2: { cant: 5 }, 3: { cant: 2 }, 4: { cant: 4 } },
-    { 1: { cant: 5 }, 2: { cant: 3 }, 3: { cant: 6 }, 5: { cant: 7 } });
-  assert.deepStrictEqual(filas.map(f => [f.plu, f.estado, f.dif]),
-    [[1, 'ok', 0], [2, 'falta_cargar', -2], [3, 'cargado_de_mas', 4], [4, 'prep_sin_cotizar', -4], [5, 'cot_sin_preparar', 7]]);
-  assert.strictEqual(resumen.ok, 1);
-});
-
 // ── Permisos (router con dobles; sin Siga ni servidor) ─────────────────────────
 function montar({ idSucursal = 5, esAdmin = false, central = false, cot = {}, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reparto-')),
   resolver = async () => null, desdes = [] } = {}) {
@@ -88,7 +79,6 @@ function montar({ idSucursal = 5, esAdmin = false, central = false, cot = {}, di
     tienePermiso: (u, ref) => !!u && ref === 'reparto-central' && (u.esAdmin || central),
     siga: {
       ultimoRecSuc: async () => ({ riv: '2026-12-08 10:00:00', urq: '2026-12-08 10:00:00' }),
-      ultimaCotizacionEntre: async () => ({}),   // sin facturación + recepción posterior: no libera preparados
       cotizadoDesde: async d => { desdes.push(d); return Object.fromEntries(Object.keys(d).map(k => [k, typeof cot === 'function' ? cot(d[k]) : cot])); },
       productosPorPlu: async plus => new Map(plus.map(p => [p, 'P' + p])),
       resolverCodigo: resolver,
@@ -135,27 +125,16 @@ test('abrir + abrir → 409; cerrar con pendientes → 400; sin idCliente → 40
   assert.strictEqual((await a.llamar('post', '/api/reparto/encargo/abrir', { body: { suc: 'sucu11' } })).code, 400);
 });
 
-test('control de carga sin reparto-central → 403; /reparto: sucursal → redirige a recepción, central → carga', async (t) => {
+test('control de envíos sin reparto-central → 403; /reparto: sucursal → recepción, central → envíos', async (t) => {
   const m = montar(); t.after(m.limpiar);
-  assert.strictEqual((await m.llamar('get', '/api/reparto/control-carga')).code, 403);
-  assert.strictEqual((await m.llamar('post', '/api/reparto/control-carga/marcar', { body: { suc: 'riv', plu: 1 } })).code, 403);
-  assert.strictEqual((await m.llamar('get', '/reparto/carga')).code, 403);
+  assert.strictEqual((await m.llamar('get', '/reparto/envios')).code, 403);
   assert.strictEqual((await m.llamar('get', '/reparto')).redir, '/reparto/recepcion');
   const c = montar({ central: true }); t.after(c.limpiar);
-  assert.strictEqual((await c.llamar('get', '/reparto')).redir, '/reparto/carga');
-});
-
-test('marcar Preparado: cot_sin_preparar → ok; repetir → 409', async (t) => {
-  const m = montar({ central: true, cot: COT }); t.after(m.limpiar);
-  const g = await m.llamar('get', '/api/reparto/control-carga', { query: { suc: 'riv' } });
-  assert.strictEqual(g.body.sucursales[0].filas[0].estado, 'cot_sin_preparar');
-  const r = await m.llamar('post', '/api/reparto/control-carga/marcar', { body: { suc: 'riv', plu: 100 } });
-  assert.deepStrictEqual([r.code, r.body.fila.estado, r.body.fila.prep], [200, 'ok', 4]);
-  assert.strictEqual((await m.llamar('post', '/api/reparto/control-carga/marcar', { body: { suc: 'riv', plu: 100 } })).code, 409);
+  assert.strictEqual((await c.llamar('get', '/reparto')).redir, '/reparto/envios');
 });
 
 // ── Rutas: escaneo, encargo ajeno, hayNuevas, segundo encargo ─────────────────
-const PROD = { plu: 100, nombre: 'P100', cant: 4 };
+const PROD = { plu: 100, nombre: 'P100', cant: 4, balanza: true };
 
 test('escanear por ruta: desconocido → 404 {desconocido}; completo; cerrado → 409; código inválido → 400', async (t) => {
   let prod = null;
@@ -167,9 +146,13 @@ test('escanear por ruta: desconocido → 404 {desconocido}; completo; cerrado �
   prod = PROD;
   const ok = await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790001' } });
   assert.deepStrictEqual([ok.code, ok.body.aviso, ok.body.linea.revisado, ok.body.resumen.revisadas], [200, 'completo', true, 1]);
-  prod = { plu: 555, nombre: 'Yerba', cant: 1 };
-  const nv = await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790002' } });
-  assert.deepStrictEqual([nv.body.aviso, nv.body.linea.enviado, nv.body.resumen.total], ['noVenia', 0, 2]);
+  // Barras o PLU: primero pide cantidad (no registra), después registra con la cantidad tipeada.
+  prod = { plu: 555, nombre: 'Yerba', cant: 1, balanza: false };
+  const pide = await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790002' } });
+  assert.deepStrictEqual([pide.body.pedirCantidad, pide.body.plu, pide.body.sugerida, pide.body.linea], [true, 555, 1, undefined]);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790002', cant: 0 } })).code, 400);
+  const nv = await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790002', cant: 3 } });
+  assert.deepStrictEqual([nv.body.aviso, nv.body.linea.enviado, nv.body.linea.recibido, nv.body.resumen.total], ['noVenia', 0, 3, 2]);
   assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/cerrar', { body: { id } })).code, 200);
   assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/escanear', { body: { id, codigo: '7790001' } })).code, 409);
   assert.strictEqual((await m.llamar('post', '/api/reparto/encargo/linea', { body: { id, plu: 100, accion: 'tildar' } })).code, 409);
@@ -260,7 +243,7 @@ test('devolver: motivo 3-300 (400), solo cerrado (409), otro abierto (409); hist
   const d = rep.devolver([], { ...cerradoE3, exportadoAt: 'X', exportadoPor: 'luis' }, { motivo: ' Falta yerba ', usuario: 'luis', ts: 'T1' });
   assert.deepStrictEqual([d.estado, d.cerradoPor, d.cerradoAt, d.exportadoAt, d.exportadoPor], ['abierto', null, null, null, null]);
   assert.deepStrictEqual(d.devoluciones, [{ por: 'luis', at: 'T1', motivo: 'Falta yerba', cerradoPor: 'ana', cerradoAt: '2026-12-07T18:00:00' }]);
-  assert.strictEqual(d.lineas, L3);   // conserva renglones
+  assert.deepStrictEqual(d.lineas, L3);   // conserva renglones (sin ajustes de Central)
   assert.strictEqual(cerradoE3.estado, 'cerrado');   // no muta
   const d2 = rep.devolver([], { ...d, estado: 'cerrado', cerradoPor: 'ana', cerradoAt: 'T2' }, { motivo: 'otra vez' });
   assert.deepStrictEqual(d2.devoluciones.map(x => x.motivo), ['Falta yerba', 'otra vez']);
@@ -299,10 +282,10 @@ test('REC-SUC = "Importar Stock.csv" de Siga: IdSucursal;PLU;Nombre;Cant;1;PLU, 
   assert.strictEqual(bytes.toString('latin1'), g.contenido);
   assert.ok(bytes.includes(0xF1));   // ñ en Latin-1, un solo byte
   assert.strictEqual(csvDiferencias(cerradoE3),
-    '﻿PLU;Producto;Enviado;Recibido;Diferencia\r\n1;"Yerba; ""x""";2;1.5;-0.5\r\n3;C;1;0;-1\r\n4;Nuevo;0;0.25;0.25\r\n');
+    '﻿PLU;Producto;Enviado;Recibido;Final;Diferencia\r\n1;"Yerba; ""x""";2;1.5;1.5;-0.5\r\n3;C;1;0;0;-1\r\n4;Nuevo;0;0.25;0.25;0.25\r\n');
   const vacio = { ...cerradoE3, lineas: [linea(1, 2, { recibido: 0 })] };
   assert.strictEqual(generarRecSuc(vacio).contenido, '');
-  assert.strictEqual(csvDiferencias({ ...cerradoE3, lineas: [linea(1, 2)] }), '﻿PLU;Producto;Enviado;Recibido;Diferencia\r\n');
+  assert.strictEqual(csvDiferencias({ ...cerradoE3, lineas: [linea(1, 2)] }), '﻿PLU;Producto;Enviado;Recibido;Final;Diferencia\r\n');
   assert.ok(csvDiferencias({ ...cerradoE3, lineas: [linea(1, 2, { nombre: 'a\nb', recibido: 1 })] }).includes('"a\nb"'));
 });
 
@@ -353,4 +336,21 @@ test('emparejarAjustes: no muta; estable al repetir (misma referencia, sin dupli
   const r3 = rep.emparejarAjustes(r.encargos, [dev('X-1-D', 7, -2, '2026-12-02 12:00:00')]);
   assert.strictEqual(r3.encargos, r.encargos);   // 2 cerró el 03: la DEV del 02 no le sirve
   assert.strictEqual(rep.emparejarAjustes(ENC_AJ, []).encargos, ENC_AJ);
+});
+
+test('ajustar (Central): fija final del renglón, solo cerrado, anula export; final = recibido borra; REC-SUC y diferencias usan final', () => {
+  const e = { ...cerradoE3, idSucursal: 5, exportadoAt: '2026-12-08T10:00:00', exportadoPor: 'luis' };
+  assert.throws(() => rep.ajustar({ ...e, estado: 'abierto' }, 1, 2), x => x.status === 409);
+  assert.throws(() => rep.ajustar(e, 99, 2), x => x.status === 404);
+  const { encargo, linea } = rep.ajustar(e, 1, 2, { usuario: 'luis', ts: '2026-12-09T10:00:00' });
+  assert.deepStrictEqual([linea.final, linea.recibido, linea.ajustadoPor, encargo.exportadoAt], [2, 1.5, 'luis', null]);
+  assert.strictEqual(e.lineas[0].final, undefined);   // no muta
+  assert.deepStrictEqual(rep.conDif(linea), { ...linea, dif: 0, difSuc: -0.5 });
+  assert.deepStrictEqual(rep.diferencias(encargo).map(l => [l.plu, l.dif, l.difSuc]), [[1, 0, -0.5], [3, -1, -1], [4, 0.25, 0.25]]);
+  assert.strictEqual(rep.resumen(encargo).difs, 2);
+  assert.ok(generarRecSuc(encargo).contenido.startsWith('5;1;Yerba  "x";2;1;1\r\n'));
+  assert.ok(csvDiferencias(encargo).includes('1;"Yerba; ""x""";2;1.5;2;0\r\n'));
+  assert.strictEqual(rep.ajustar(encargo, 1, 1.5).linea.final, undefined);   // vuelve a lo recibido
+  const dev = rep.devolver([], encargo, { motivo: 'recontar' });   // devolver descarta los ajustes
+  assert.strictEqual(dev.lineas[0].final, undefined);
 });

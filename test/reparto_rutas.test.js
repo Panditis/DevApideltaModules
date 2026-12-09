@@ -14,7 +14,7 @@ const enc = (id, suc, estado, extra = {}) => ({ id, suc, idSucursal: suc === 'ri
   hasta: `2026-12-0${id} 10:00:00`, creadoPor: 'ana', cerradoPor: estado === 'abierto' ? null : 'ana',
   cerradoAt: estado === 'abierto' ? null : `2026-12-0${id}T18:00:00`, lineas: [lin(1, 2, 1.5, 'Yerba; "x"'), lin(2, 1, 1)], ...extra });
 
-function montar({ central = true, encargos = [], recSuc = {}, desdes = [], idSucursal = 1 } = {}) {
+function montar({ central = true, encargos = [], recSuc = {}, desdes = [], idSucursal = 1, cot = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reparto-e3-'));
   const ruta = path.join(dir, 'recepciones.json');
   fs.writeFileSync(ruta, JSON.stringify({ seq: encargos.length, encargos }));
@@ -24,7 +24,7 @@ function montar({ central = true, encargos = [], recSuc = {}, desdes = [], idSuc
     sucursalesSiga: async () => [{ id: 5, nombre: 'Rivadavia' }, { id: 2, nombre: 'Urquiza' }],
     siga: {
       ultimoRecSuc: async () => recSuc,
-      cotizadoDesde: async d => { desdes.push(d); return {}; },
+      cotizadoDesde: async d => { desdes.push(d); return cot ? cot(d) : {}; },
       productosPorPlu: async plus => new Map(plus.map(p => [p, 'P' + p])),
     },
   });
@@ -96,7 +96,7 @@ test('diferencias.csv: attachment, text/csv, solo diferencias; sin efectos; 404'
   assert.strictEqual(r.code, 200);
   assert.strictEqual(r.h.attachment, 'diferencias_riv_1.csv');
   assert.match(r.h.type, /^text\/csv/);
-  assert.strictEqual(r.body, '﻿PLU;Producto;Enviado;Recibido;Diferencia\r\n1;"Yerba; ""x""";2;1.5;-0.5\r\n');
+  assert.strictEqual(r.body, '﻿PLU;Producto;Enviado;Recibido;Final;Diferencia\r\n1;"Yerba; ""x""";2;1.5;1.5;-0.5\r\n');
   assert.strictEqual(JSON.stringify(m.leer()), antes);
   assert.strictEqual((await m.llamar('get', '/api/reparto/envios/9/diferencias.csv')).code, 404);
 });
@@ -137,13 +137,8 @@ test('exportar → procesar: sin exportar 409; anterior pendiente 409; en orden 
   assert.strictEqual((await m.llamar('post', '/api/reparto/envios/procesar', { body: { id: 0 } })).code, 400);
 });
 
-test('apertura: con encargos ignora un REC-SUC posterior; control de carga usa corte del procesado', async (t) => {
+test('apertura: con encargos ignora un REC-SUC posterior', async (t) => {
   const desdes = [];
-  const m = montar({ central: true, desdes, recSuc: { riv: '2026-12-20 00:00:00' },
-    encargos: [enc(1, 'riv', 'procesado', { hasta: '2026-12-05 10:00:00' }), enc(2, 'riv', 'cerrado', { hasta: '2026-12-07 10:00:00' })] });
-  t.after(m.limpiar);
-  await m.llamar('get', '/api/reparto/control-carga', { query: { suc: 'riv' } });
-  assert.deepStrictEqual(desdes[0], { riv: '2026-12-05 10:00:00' });   // desdes[1] = ajustePreparados
   // usuario de Rivadavia: GET encargo (disponible) y abrir cuentan desde hasta del último encargo, no del REC-SUC
   const s = montar({ central: false, idSucursal: 5, desdes, recSuc: { riv: '2026-12-20 00:00:00' },
     encargos: [enc(2, 'riv', 'cerrado', { hasta: '2026-12-07 10:00:00' })] });
@@ -241,7 +236,6 @@ test('cotizadoDesde sin RECEPCIONES_PATH: todo netea (la NC resta) y no escribe 
   const cot = (await m.s.cotizadoDesde({ riv: '2026-12-02 08:00:00' })).riv;
   assert.strictEqual(cot[7].cant, -2);
   assert.strictEqual(m.ajustes(), undefined);
-  assert.strictEqual(rep.compararCarga({}, cot).filas.find(f => f.plu === 7), undefined);   // cot recortado a 0, sin prep → fuera
 });
 
 test('GET envios/:id expone ajustes (vacío si no hay)', async (t) => {
@@ -260,4 +254,36 @@ test('cotizadoDesde con recepciones.json corrupto: no tira, la NC netea y el arc
   assert.strictEqual(cot[7].cant, -2);
   assert.strictEqual(fs.readFileSync(m.RECEPCIONES_PATH, 'utf8'), '{corrupto');
   assert.ok(errores.mock.callCount() >= 1);
+});
+
+test('POST envios/ajustar: central, solo cerrado, valida final; el REC-SUC sale con la cantidad final', async (t) => {
+  const m = montar({ encargos: [enc(2, 'riv', 'cerrado'), enc(3, 'urq', 'abierto')] }); t.after(m.limpiar);
+  const s = montar({ central: false, encargos: [enc(2, 'riv', 'cerrado')] }); t.after(s.limpiar);
+  assert.strictEqual((await s.llamar('post', '/api/reparto/envios/ajustar', { body: { id: 2, plu: 1, final: 2 } })).code, 403);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/envios/ajustar', { body: { id: 2, plu: 1, final: -1 } })).code, 400);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/envios/ajustar', { body: { id: 3, plu: 1, final: 2 } })).code, 409);
+  const r = await m.llamar('post', '/api/reparto/envios/ajustar', { body: { id: 2, plu: 1, final: 2 } });
+  assert.deepStrictEqual([r.code, r.body.linea.final, r.body.linea.dif, r.body.linea.ajustadoPor], [200, 2, 0, 'luis']);
+  assert.strictEqual(m.leer().encargos[0].lineas[0].final, 2);
+  const ex = await m.llamar('post', '/api/reparto/envios/exportar-recsuc', { body: { id: 2 } });
+  assert.strictEqual(ex.body.archivo.contenido, '5;1;Yerba  "x";2;1;1\r\n5;2;P2;1;1;2\r\n');
+});
+
+test('GET envios: pendientes = facturado sin recepcionar desde el último corte (encargo o REC-SUC), con productos y fechas', async (t) => {
+  const desdes = [];
+  const cot = d => ({
+    ...(d.riv ? { riv: { 7: { primera: '2026-12-09 08:00:00.000', ultima: '2026-12-09 09:00:00.000', cant: 3 },
+      8: { primera: '2026-12-09 07:30:00.000', ultima: '2026-12-09 07:30:00.000', cant: -1 } } } : {}),
+    ...(d.urq ? { urq: {} } : {}),
+  });
+  const m = montar({ desdes, cot, recSuc: { riv: '2026-12-01 00:00:00', urq: '2026-12-01 00:00:00' },
+    encargos: [enc(2, 'riv', 'procesado', { hasta: '2026-12-08 10:00:00' })] });
+  t.after(m.limpiar);
+  const r = await m.llamar('get', '/api/reparto/envios');
+  assert.deepStrictEqual(desdes[0], { riv: '2026-12-08 10:00:00', urq: '2026-12-01 00:00:00' });   // riv: hasta del encargo; urq: REC-SUC
+  assert.deepStrictEqual(r.body.pendientes, [{ suc: 'riv', nombre: 'Rivadavia', desde: '2026-12-08 10:00:00',
+    primera: '2026-12-09 08:00:00.000', ultima: '2026-12-09 09:00:00.000', encargoAbierto: false,
+    lineas: [{ plu: 7, nombre: 'P7', cant: 3 }] }]);   // neto <= 0 fuera; urq sin cotizaciones no aparece
+  const f = await m.llamar('get', '/api/reparto/envios', { query: { suc: 'urq' } });
+  assert.deepStrictEqual(f.body.pendientes, []);
 });
