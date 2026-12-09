@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Viajes de reparto · Apidelta</title>
+<link rel="icon" href="/favicon.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/css/apidelta-theme.js"></script>
+<link rel="stylesheet" href="/css/apidelta-theme.css">
+<script src="/js/apd-dialogo.js"></script>
+<style>
+  .ruta { display: flex; align-items: stretch; overflow-x: auto; padding-bottom: 6px; }
+  .tramo { flex: 0 0 auto; min-width: 76px; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 12px; color: #6b6b66; }
+  .tramo::before { content: ''; display: block; width: 100%; border-top: 2px dashed #b9b9b0; margin-bottom: 4px; }
+  .nodo { flex: 0 0 auto; width: 200px; }
+  input[type=time] { min-height: 36px; }
+</style>
+</head>
+<body class="font-body text-ink">
+<header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
+  <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
+    <h1 class="font-disp text-2xl font-bold">VIAJES DE REPARTO</h1>
+    <span class="text-sm">Ruta, horarios y personal de cada viaje</span>
+    <div class="ml-auto flex items-center gap-3">
+      <a href="/reparto/envios" class="text-sm">Control de envíos</a>
+      <a href="/" class="text-sm">← Inicio</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-4 py-4 space-y-4">
+  <section class="flex flex-wrap items-center gap-2" aria-label="Día">
+    <button id="dia-ant" type="button" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11" aria-label="Día anterior">‹</button>
+    <input id="fecha" type="date" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11" aria-label="Fecha">
+    <button id="dia-sig" type="button" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11" aria-label="Día siguiente">›</button>
+    <button id="dia-hoy" type="button" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11">Hoy</button>
+    <button id="btn-nuevo" type="button" class="ml-auto px-4 py-2 rounded-lg bg-verde text-white text-sm font-semibold min-h-11">+ Nuevo viaje</button>
+  </section>
+  <div id="estado" role="status" aria-live="polite"></div>
+  <div id="lista" class="space-y-4"></div>
+</main>
+<datalist id="dl-personas"></datalist>
+<datalist id="dl-lugares"></datalist>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let viajes = [];          // los del día; se editan en memoria y cada cambio se autoguarda
+let sucursales = [];      // [{suc, nombre}] = puntos fijos
+
+const BTN = 'px-3 py-1.5 rounded-lg border border-borde bg-card text-sm disabled:opacity-40';
+const BTN_MINI = 'px-2 py-1 rounded-md border border-borde bg-card text-xs';
+const INPUT = 'px-2 py-1.5 rounded-lg border border-borde bg-card text-sm';
+
+function el(tag, cls, texto) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (texto != null) n.textContent = texto;
+  return n;
+}
+function boton(txt, cls, fn, aria) {
+  const b = el('button', cls, txt);
+  b.type = 'button';
+  if (aria) b.setAttribute('aria-label', aria);
+  b.addEventListener('click', fn);
+  return b;
+}
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+  return j;
+}
+const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/* ── Horas ── */
+const aMin = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+const ahora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+// Minutos de a → b, o null si falta alguna. ponytail: no cruza medianoche (viajes del mismo día).
+const entre = (a, b) => (a && b ? aMin(b) - aMin(a) : null);
+function dur(m) {
+  if (m == null) return '—';
+  if (m < 0) return '⚠ revisar horas';
+  return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min';
+}
+const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+function moverDia(n) {
+  const d = new Date($('fecha').value + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  $('fecha').value = d.toISOString().slice(0, 10);
+  cargar();
+}
+
+function estadoViaje(v) {
+  if (v.llegadaCentral) return ['Volvió a Central', 'bg-[#e8f3df] text-ok'];
+  if (!v.salidaCentral) return ['Sin salir', 'bg-[#efefea] text-gris'];
+  const enPunto = v.paradas.find(p => p.llegada && !p.salida);
+  return enPunto ? ['En ' + enPunto.nombre, 'bg-[#deecf9] text-[#0063b1]'] : ['En camino', 'bg-[#fff4ce] text-warn'];
+}
+
+/* ── Autoguardado por viaje ── */
+const timers = new Map();
+function programarGuardado(v, marca) {
+  clearTimeout(timers.get(v.id));
+  marca.textContent = 'Sin guardar…';
+  marca.className = 'text-xs text-gris';
+  timers.set(v.id, setTimeout(() => guardar(v, marca), 500));
+}
+async function guardar(v, marca) {
+  try {
+    const j = await post('/api/reparto/viajes/guardar', v);
+    v.actualizadoAt = j.viaje.actualizadoAt;
+    marca.textContent = 'Guardado ' + j.viaje.actualizadoAt.slice(11, 16);
+    marca.className = 'text-xs text-ok';
+  } catch (err) {
+    marca.textContent = 'No se guardó: ' + err.message;
+    marca.className = 'text-xs text-crit font-semibold';
+  }
+}
+
+/* ── Campo de hora con botón "Ahora" ── */
+let nId = 0;
+function campoHora(etiqueta, valor, alCambiar) {
+  const box = el('div', 'flex items-center gap-1');
+  const lab = el('label', 'text-xs text-gris w-14', etiqueta);
+  const inp = el('input', INPUT + ' flex-1 min-w-0');
+  inp.type = 'time';
+  inp.value = valor || '';
+  inp.id = 'hora-' + (++nId);
+  lab.htmlFor = inp.id;
+  inp.addEventListener('change', () => alCambiar(inp.value || null));
+  box.append(lab, inp, boton('Ahora', BTN_MINI, () => { inp.value = ahora(); alCambiar(inp.value); }, etiqueta + ': hora actual'));
+  return box;
+}
+
+/* ── Tarjeta de un viaje ── */
+// Cambios de hora/texto: actualizan solo los cálculos (no se pierde el foco). Agregar/quitar/mover
+// paradas o acompañantes: se rearma la tarjeta.
+function tarjeta(v, nro) {
+  const card = el('article', 'rounded-xl border border-borde bg-card p-4 space-y-3 shadow-fluent');
+  const refrescos = [];
+  const marca = el('span', 'text-xs text-gris', v.actualizadoAt ? 'Guardado ' + v.actualizadoAt.slice(11, 16) : '');
+  card.marca = marca;
+  const cambio = () => { refrescos.forEach(f => f()); programarGuardado(v, marca); };
+  const reconstruir = () => { const nueva = tarjeta(v, nro); card.replaceWith(nueva); programarGuardado(v, nueva.marca); };
+
+  // Encabezado
+  const cab = el('div', 'flex items-center gap-3 flex-wrap');
+  cab.appendChild(el('h2', 'font-disp text-xl font-bold', 'Viaje ' + nro));
+  const chip = el('span');
+  const total = el('span', 'text-sm');
+  refrescos.push(() => {
+    const [t, cls] = estadoViaje(v);
+    chip.textContent = t;
+    chip.className = 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls;
+    total.textContent = 'Total del viaje: ' + dur(entre(v.salidaCentral, v.llegadaCentral));
+  });
+  cab.append(chip, total, el('span', 'ml-auto'), marca, boton('Borrar viaje', BTN + ' text-crit', () => borrarViaje(v)));
+  card.appendChild(cab);
+
+  // Personal
+  const pers = el('div', 'flex items-center gap-2 flex-wrap');
+  const lc = el('label', 'text-sm text-gris', 'Conductor');
+  const conductor = el('input', INPUT + ' w-48');
+  conductor.id = 'cond-' + v.id;
+  lc.htmlFor = conductor.id;
+  conductor.setAttribute('list', 'dl-personas');
+  conductor.maxLength = 80;
+  conductor.value = v.conductor || '';
+  conductor.addEventListener('change', () => { v.conductor = conductor.value.trim(); cambio(); });
+  pers.append(lc, conductor, el('span', 'text-sm text-gris ml-3', 'Acompañantes'));
+  (v.acompanantes || []).forEach((a, i) => {
+    const c = el('span', 'inline-flex items-center gap-1 pl-3 pr-1 py-1 rounded-full bg-[#efefea] text-sm', a);
+    c.appendChild(boton('×', 'text-gris px-1', () => { v.acompanantes = v.acompanantes.filter((_, j) => j !== i); reconstruir(); }, 'Quitar ' + a));
+    pers.appendChild(c);
+  });
+  const nuevoAc = el('input', INPUT + ' w-44');
+  nuevoAc.placeholder = '+ agregar (Enter)';
+  nuevoAc.maxLength = 80;
+  nuevoAc.setAttribute('list', 'dl-personas');
+  nuevoAc.setAttribute('aria-label', 'Agregar acompañante');
+  nuevoAc.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !nuevoAc.value.trim()) return;
+    v.acompanantes = [...(v.acompanantes || []), nuevoAc.value.trim()];
+    reconstruir();
+  });
+  pers.appendChild(nuevoAc);
+  card.appendChild(pers);
+
+  // Ruta: Central → paradas → Central
+  const ruta = el('div', 'ruta');
+  const nodoCentral = campo => {
+    const n = el('div', 'nodo rounded-lg border-2 border-verde p-2 space-y-1 bg-[#f3f7ef]');
+    n.appendChild(el('div', 'font-semibold text-sm', campo === 'salidaCentral' ? 'Central · sale' : 'Central · vuelve'));
+    n.appendChild(campoHora(campo === 'salidaCentral' ? 'Salida' : 'Llegada', v[campo], h => { v[campo] = h; cambio(); }));
+    return n;
+  };
+  const tramo = (desde, hasta) => {
+    const t = el('div', 'tramo');
+    const s = el('span');
+    refrescos.push(() => { s.textContent = '🚚 ' + dur(entre(desde(), hasta())); });
+    t.appendChild(s);
+    return t;
+  };
+  ruta.appendChild(nodoCentral('salidaCentral'));
+  let previa = () => v.salidaCentral;
+  v.paradas.forEach((p, i) => {
+    ruta.appendChild(tramo(previa, () => p.llegada));
+    const fija = p.tipo === 'fija';
+    const n = el('div', 'nodo rounded-lg border p-2 space-y-1 ' + (fija ? 'border-borde bg-white' : 'border-[#d9a400] bg-[#fffbea]'));
+    const top = el('div', 'flex items-start gap-1');
+    const nom = el('div', 'flex-1 min-w-0');
+    nom.appendChild(el('div', 'font-semibold text-sm truncate', (i + 1) + '. ' + p.nombre));
+    nom.appendChild(el('div', 'text-[11px] text-gris', fija ? 'Sucursal' : 'Eventual'));
+    top.append(nom,
+      boton('←', BTN_MINI, () => mover(v, i, -1, reconstruir), 'Mover ' + p.nombre + ' antes'),
+      boton('→', BTN_MINI, () => mover(v, i, 1, reconstruir), 'Mover ' + p.nombre + ' después'),
+      boton('×', BTN_MINI + ' text-crit', () => { v.paradas = v.paradas.filter((_, j) => j !== i); reconstruir(); }, 'Quitar ' + p.nombre));
+    n.appendChild(top);
+    n.appendChild(campoHora('Llegada', p.llegada, h => { p.llegada = h; cambio(); }));
+    n.appendChild(campoHora('Salida', p.salida, h => { p.salida = h; cambio(); }));
+    const enPunto = el('div', 'text-xs text-gris');
+    refrescos.push(() => { enPunto.textContent = 'En el punto: ' + dur(entre(p.llegada, p.salida)); });
+    n.appendChild(enPunto);
+    ruta.appendChild(n);
+    previa = () => p.salida;
+  });
+  ruta.appendChild(tramo(previa, () => v.llegadaCentral));
+  ruta.appendChild(nodoCentral('llegadaCentral'));
+  card.appendChild(ruta);
+
+  // Agregar paradas
+  const add = el('div', 'flex items-center gap-2 flex-wrap border-t border-borde pt-3');
+  add.appendChild(el('span', 'text-sm text-gris', 'Agregar parada:'));
+  const enRuta = new Set(v.paradas.filter(p => p.tipo === 'fija').map(p => p.suc));
+  sucursales.forEach(s => add.appendChild(boton('+ ' + s.nombre,
+    'px-3 py-1.5 rounded-full border text-sm ' + (enRuta.has(s.suc) ? 'border-borde text-gris bg-card' : 'border-verde text-verde bg-white'),
+    () => { v.paradas = [...v.paradas, { tipo: 'fija', suc: s.suc, nombre: s.nombre, llegada: null, salida: null }]; reconstruir(); })));
+  const ev = el('input', INPUT + ' w-56');
+  ev.placeholder = 'Punto eventual (lugar)';
+  ev.maxLength = 80;
+  ev.setAttribute('list', 'dl-lugares');
+  ev.setAttribute('aria-label', 'Punto eventual');
+  const agregarEv = () => {
+    const nombre = ev.value.trim();
+    if (!nombre) return;
+    v.paradas = [...v.paradas, { tipo: 'eventual', suc: null, nombre, llegada: null, salida: null }];
+    reconstruir();
+  };
+  ev.addEventListener('keydown', e => { if (e.key === 'Enter') agregarEv(); });
+  add.append(ev, boton('+ Eventual', 'px-3 py-1.5 rounded-full border border-[#d9a400] bg-[#fffbea] text-sm', agregarEv));
+  card.appendChild(add);
+
+  // Nota
+  const nota = el('input', INPUT + ' w-full');
+  nota.placeholder = 'Nota del viaje (opcional)';
+  nota.setAttribute('aria-label', 'Nota del viaje');
+  nota.maxLength = 80;
+  nota.value = v.nota || '';
+  nota.addEventListener('change', () => { v.nota = nota.value; cambio(); });
+  card.appendChild(nota);
+
+  refrescos.forEach(f => f());
+  return card;
+}
+
+function mover(v, i, d, reconstruir) {
+  const j = i + d;
+  if (j < 0 || j >= v.paradas.length) return;
+  const p = [...v.paradas];
+  [p[i], p[j]] = [p[j], p[i]];
+  v.paradas = p;
+  reconstruir();
+}
+
+/* ── Acciones ── */
+async function nuevoViaje() {
+  $('btn-nuevo').disabled = true;
+  try {
+    const j = await post('/api/reparto/viajes/guardar', { fecha: $('fecha').value, conductor: '', acompanantes: [], paradas: [] });
+    viajes.push(j.viaje);
+    pintar();
+  } catch (err) { await apdAvisar(err.message, { titulo: 'No se pudo crear el viaje' }); }
+  finally { $('btn-nuevo').disabled = false; }
+}
+async function borrarViaje(v) {
+  const ok = await apdConfirmar('Se borra el viaje con su ruta y horarios.', { titulo: '¿Borrar viaje?', aceptar: 'Borrar', peligro: true });
+  if (!ok) return;
+  try {
+    clearTimeout(timers.get(v.id));
+    await post('/api/reparto/viajes/borrar', { id: v.id });
+    viajes = viajes.filter(x => x.id !== v.id);
+    pintar();
+  } catch (err) { await apdAvisar(err.message, { titulo: 'No se pudo borrar' }); }
+}
+
+function pintar() {
+  $('lista').replaceChildren(...viajes.map((v, i) => tarjeta(v, i + 1)));
+  $('estado').replaceChildren();
+  if (!viajes.length) $('estado').appendChild(el('div', 'rounded-xl border border-borde bg-card p-6 text-center text-sm text-gris',
+    'No hay viajes este día. Creá uno con “+ Nuevo viaje”.'));
+}
+const llenarDatalist = (id, valores) => $(id).replaceChildren(...valores.map(x => new Option(x)));
+
+async function cargar() {
+  $('estado').replaceChildren(el('div', 'text-sm text-gris', 'Cargando…'));
+  $('lista').replaceChildren();
+  try {
+    const j = await api('/api/reparto/viajes?fecha=' + encodeURIComponent($('fecha').value));
+    viajes = j.viajes || [];
+    sucursales = j.sucursales || [];
+    llenarDatalist('dl-personas', j.personas || []);
+    llenarDatalist('dl-lugares', j.lugares || []);
+    pintar();
+  } catch (err) {
+    const d = el('div', 'rounded-xl border border-crit bg-card p-6 text-center text-sm text-crit', err.message);
+    d.appendChild(boton('Reintentar', 'ml-3 px-3 py-1 rounded-lg border border-borde text-ink', cargar));
+    $('estado').replaceChildren(d);
+  }
+}
+
+$('fecha').value = hoyISO();
+$('fecha').addEventListener('change', cargar);
+$('dia-ant').addEventListener('click', () => moverDia(-1));
+$('dia-sig').addEventListener('click', () => moverDia(1));
+$('dia-hoy').addEventListener('click', () => { $('fecha').value = hoyISO(); cargar(); });
+$('btn-nuevo').addEventListener('click', nuevoViaje);
+cargar();
+</script>
+</body>
+</html>

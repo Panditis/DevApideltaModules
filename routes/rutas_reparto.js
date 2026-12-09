@@ -2,6 +2,7 @@
 const express = require('express');
 const path = require('path');
 const rep = require('../lib/reparto');
+const viajes = require('../lib/viajes');
 const { generarRecSuc, csvDiferencias } = require('../lib/reparto_recsuc');
 
 // ── Control de repartos por facturación (2026-12-09) ──────────────────────────
@@ -239,6 +240,37 @@ module.exports = function crearRutasReparto(deps) {
     const r = rep.procesar(store.controles, b.suc, { usuario: quien(ctx) });
     rep.escribir(RECEPCIONES_PATH, { ...store, controles: r.controles });
     return { procesados: r.ids.length };
+  }));
+
+  // ── Viajes: ruta y horarios de cada viaje (Central, permiso reparto-central) ──
+  const VIAJES_PATH = path.join(DATA_DIR, 'viajes.json');
+  const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  router.get('/reparto/viajes', (req, res, next) => (esCentral(req) ? next()
+    : res.status(403).send('Sin permiso para los viajes de reparto.')), enviar('reparto_viajes.html'));
+
+  router.get('/api/reparto/viajes', api(async req => {
+    exigirCentral(req);
+    const fecha = String(req.query.fecha || '');
+    if (!FECHA_RE.test(fecha)) throw httpError(400, 'fecha inválida (AAAA-MM-DD)');
+    const store = viajes.leer(VIAJES_PATH);
+    return { fecha, viajes: viajes.delDia(store, fecha), sucursales: await listaSucursales(), ...viajes.sugerencias(store) };
+  }));
+
+  router.post('/api/reparto/viajes/guardar', api(async (req, b) => {
+    const ctx = exigirCentral(req);
+    const id = b.id == null ? null : enteroPositivo(b.id, 'id');
+    const nombres = Object.fromEntries((await listaSucursales()).map(s => [s.suc, s.nombre]));
+    const datos = viajes.normalizar(b, { esSuc, nombreSuc: k => nombres[k] || k });
+    const r = viajes.guardar(viajes.leer(VIAJES_PATH), datos, { id, usuario: quien(ctx) });
+    viajes.escribir(VIAJES_PATH, r.store);
+    return { viaje: r.viaje };
+  }));
+
+  router.post('/api/reparto/viajes/borrar', api(async (req, b) => {
+    exigirCentral(req);
+    viajes.escribir(VIAJES_PATH, viajes.borrar(viajes.leer(VIAJES_PATH), enteroPositivo(b.id, 'id')));
+    return {};
   }));
 
   return router;
