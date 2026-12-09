@@ -23,10 +23,18 @@ router.get('/admin',         (_req, res) => res.sendFile(path.join(__dirname, '.
 // ── API de autenticación / sesión ───────────────────────────────────────────────
 // Throttle simple en memoria contra fuerza bruta (por IP).
 const loginIntentos = new Map(); // ip -> { count, hasta }
+// Detrás de `tailscale serve` (HTTPS de la tailnet) todo llega desde loopback: la IP real viene en
+// X-Forwarded-For. Solo se le cree a ese header si la conexión es local (el proxy corre en el servidor).
+function ipCliente(req) {
+  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const local = ip === '::1' || ip.startsWith('127.');
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return local && xff ? xff : ip;
+}
 const LOGIN_MAX = 8;
 const LOGIN_BLOQUEO_MS = 15 * 60 * 1000;
 router.post('/api/login', (req, res) => {
-  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const ip = ipCliente(req);
   const ahora = Date.now();
   const reg = loginIntentos.get(ip);
   if (reg && reg.hasta > ahora && reg.count >= LOGIN_MAX) {

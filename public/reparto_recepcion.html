@@ -238,6 +238,7 @@ function escaneo() {
   Object.assign(inp, { id: 'scan', type: 'text', autocomplete: 'off', placeholder: 'Escaneá o tipeá el PLU y Enter' });
   inp.setAttribute('inputmode', 'numeric'); // lector = teclado; PLU tipeado con teclado numérico
   f.append(lab, inp);
+  if (CAMARA) f.appendChild(boton('📷', 'px-4 py-2 rounded-lg bg-verde text-white text-lg min-h-11', abrirCamara, 'Escanear con la cámara'));
   f.addEventListener('submit', e => {
     e.preventDefault();
     const codigo = inp.value.trim();
@@ -439,6 +440,65 @@ async function escanear(codigo) {
     if (e.status === 409) { await apdAvisar('El control ya no está abierto. Se recarga.'); return cargar(); }
   }
   render();
+}
+
+/* ── Cámara como lector (solo celular con Chrome/Android) ──
+   El sistema va por HTTP: Chrome solo da la cámara si el origen está en el flag
+   chrome://flags/#unsafely-treat-insecure-origin-as-secure. Sin el flag, el botón explica cómo activarlo. */
+const CHROME_ANDROID = /Android/i.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent);
+const CAMARA_LISTA = window.isSecureContext && 'BarcodeDetector' in window && !!navigator.mediaDevices;
+const CAMARA = MOVIL && (CAMARA_LISTA || CHROME_ANDROID);
+
+function avisoFlagCamara() {
+  return apdAvisar(
+    'Para usar la cámara como lector, una sola vez en este celular:\n\n' +
+    '1. Abrí en Chrome: chrome://flags/#unsafely-treat-insecure-origin-as-secure\n' +
+    `2. En el cuadro escribí: ${location.origin}\n` +
+    '3. Cambiá "Disabled" por "Enabled".\n' +
+    '4. Tocá "Relaunch" (Chrome se reinicia) y volvé a esta pantalla.',
+    { titulo: 'Activar la cámara' });
+}
+const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+const PAUSA_MISMO_CODIGO_MS = 2500;   // el mismo código frente a la cámara no se registra dos veces seguidas
+
+async function abrirCamara() {
+  if (!CAMARA_LISTA) return avisoFlagCamara();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  } catch (e) {
+    return apdAvisar('No se pudo abrir la cámara: ' + (e.name === 'NotAllowedError' ? 'falta el permiso.' : e.message), { titulo: 'Cámara' });
+  }
+  const soportados = await BarcodeDetector.getSupportedFormats().catch(() => FORMATOS);
+  const detector = new BarcodeDetector({ formats: FORMATOS.filter(f => soportados.includes(f)) });
+  const dlg = el('dialog', 'p-0 rounded-xl w-[96vw] max-w-md bg-black');
+  const video = el('video', 'w-full aspect-[3/4] object-cover');
+  Object.assign(video, { autoplay: true, muted: true, playsInline: true, srcObject: stream });
+  const msg = el('p', 'text-sm font-semibold text-white text-center px-3 py-2 min-h-9', 'Apuntá al código de barras');
+  msg.setAttribute('aria-live', 'assertive');
+  let activo = true, ultimo = '', ultimoAt = 0;
+  const cerrar = () => { if (!activo) return; activo = false; stream.getTracks().forEach(t => t.stop()); dlg.close(); dlg.remove(); render(); };
+  dlg.append(video, msg, boton('Terminar', 'w-full py-3 bg-verde text-white font-semibold', cerrar));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); cerrar(); });
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  const ciclo = async () => {
+    if (!activo) return;
+    try {
+      const [c] = video.readyState >= 2 ? await detector.detect(video) : [];
+      const codigo = c && c.rawValue.trim();
+      if (codigo && (codigo !== ultimo || Date.now() - ultimoAt > PAUSA_MISMO_CODIGO_MS)) {
+        ultimo = codigo;
+        await (cola = cola.then(() => escanear(codigo)));   // pide cantidad si hace falta (diálogo encima de la cámara)
+        ultimoAt = Date.now();
+        if (!abierto()) return cerrar();
+        msg.className = 'text-sm font-semibold text-center px-3 py-2 min-h-9 ' + ({ ok: 'text-green-300', warn: 'text-yellow-300', crit: 'text-red-300' }[ultimoScan && ultimoScan.tipo] || 'text-white');
+        msg.textContent = ultimoScan ? ultimoScan.msg : codigo;
+      }
+    } catch (_) { /* cuadro sin decodificar: se reintenta */ }
+    setTimeout(ciclo, 200);
+  };
+  ciclo();
 }
 
 async function cerrarEncargo() {

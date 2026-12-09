@@ -16,3 +16,5 @@ pruebas_compras/
 .claude/
 test/fixtures/cruce_bancario_caso_*.json
 *.bat
+certs/
+*.pem
