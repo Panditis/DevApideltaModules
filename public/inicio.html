@@ -225,7 +225,6 @@ const ESTILOS = {
   'tickets':             { desc:'Pedidos de cambios al sistema: cualquier usuario carga y comenta tickets, y se les hace seguimiento por estado en tablero o lista.', accent:'#4b6cb7', soft:'#dde5f6', ink:'#1c2c52' },
   'fraccionado-externo': { desc:'Pedidos de fraccionado para tercerizar: costo de mano de obra por paquete según velocidad y dificultad, tareas específicas y pedido en PDF.', accent:'#8a7a1f', soft:'#f0ecc8', ink:'#3a3410' },
   'rrhh':                { desc:'Área de Recursos Humanos: relevamiento de ropa de trabajo y lo que vayamos sumando del equipo.', accent:'#4a4f7d', soft:'#e2e4f3', ink:'#22254a' },
-  'reparto':             { desc:'Control de lo preparado, cargado y recibido en los repartos a sucursales.', accent:'#3f7d4e', soft:'#dcefe0', ink:'#22432b' },
   'sucursales':          { desc:'Gestión de las sucursales: pedidos de mantenimiento, carteles de precio y lo que vayamos sumando.', accent:'#7d5a2f', soft:'#f1e5d3', ink:'#3d2b12' },
 };
 const ESTILO_DEFAULT = { desc:'', accent:'#65684C', soft:'#e7e8db', ink:'#2f3122' };
@@ -290,16 +289,6 @@ const GRUPOS = [
     accent:'#a0492a', soft:'#f6dfd5', ink:'#4a1d0d',
     miembros:['precios', 'cotizador-mayorista', 'tn-precios', 'ml-precios'] },
 ];
-// Pantallas: un módulo del catálogo mostrado como grupo, con un acceso por pantalla.
-// 'permiso' = permiso fino extra (el servidor igual lo exige al abrir la pantalla).
-const PANTALLAS = {
-  'reparto': [
-    { titulo:'Control de carga', icon:'package-check', href:'/reparto/carga', permiso:'reparto-central' },
-    { titulo:'Control de envíos', icon:'clipboard-list', href:'/reparto/envios', permiso:'reparto-central' },
-    { titulo:'Recepción', icon:'scan-barcode', href:'/reparto/recepcion' },
-  ],
-};
-const tienePermisoFino = (user, p) => !p || !user || user.esAdmin || (Array.isArray(user.modulos) && user.modulos.includes(p));
 const esAccesible = m => !(m.requiereAuth && !m.permitido);
 
 function groupHTML(g, items, logueado){
@@ -328,16 +317,10 @@ function groupHTML(g, items, logueado){
   </li>`;
 }
 
-function tilesHTML(tiles, user){
-  const logueado = !!user;
+function tilesHTML(tiles, logueado){
   const grupoDe = new Map(GRUPOS.flatMap(g => g.miembros.map(r => [r, g])));
   const emitidos = new Set();
   return tiles.map(m => {
-    if (PANTALLAS[m.ref]){
-      const items = PANTALLAS[m.ref].filter(p => tienePermisoFino(user, p.permiso) && !(m.ocultas || []).includes(p.href))
-        .map(p => ({ ...p, requiereAuth:m.requiereAuth, permitido:m.permitido }));
-      return groupHTML(m, items, logueado);
-    }
     const g = grupoDe.get(m.ref);
     if (!g) return tileHTML(m, logueado);
     if (emitidos.has(g.ref)) return '';
@@ -444,7 +427,7 @@ async function initHub(){
   let mods = [];
   try { const r = await fetch('/api/modulos'); if (r.ok) mods = await r.json(); } catch(e){ mods = []; }
   const tiles = (Array.isArray(mods) ? mods : []).filter(m => !m.oculto).map(m => ({ ...(ESTILOS[m.ref] || ESTILO_DEFAULT), ...m }));
-  grid.innerHTML = tilesHTML(tiles, user) + soonHTML;
+  grid.innerHTML = tilesHTML(tiles, !!user) + soonHTML;
   [...grid.querySelectorAll('.fade-up')].forEach((el,i)=>{ el.style.animationDelay = (i*55)+'ms'; });
   if (window.lucide) lucide.createIcons();
 }

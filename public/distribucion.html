@@ -201,36 +201,6 @@
   .chip .rm:hover{background:#fde7e7}
   .sg-toggle{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--faint);cursor:pointer;white-space:nowrap}
   .sg-toggle input{cursor:pointer}
-  /* ── Prep (preparado/escaneado) — azul, distinto del ámbar de Fact ── */
-  .prep-badge,td.env.prep span{background:#dbe7ff;color:#123f99;font-weight:700;font-size:11px;padding:2px 8px;border-radius:6px;display:inline-block;letter-spacing:.02em;white-space:nowrap}
-  .prep-badge.parcial,td.env.prep.parcial span{background:#eef3ff;border:1px dashed #5b7fd6}
-  .prep-badge.cot{background:#eee;color:#555;border:0}
-  #prep-modo .prep-box{background:var(--card);border-radius:14px;box-shadow:var(--shadow-lg);width:min(980px,96vw);height:92vh;display:flex;flex-direction:column;overflow:hidden}
-  .prep-head{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
-  .prep-head h3{margin:0;font-family:var(--disp);font-weight:700;font-size:20px;color:var(--verde-dark)}
-  .prep-head select{font-size:15px;font-weight:600;padding:6px 10px;border:2px solid var(--verde);border-radius:8px}
-  .prep-scan{display:flex;gap:10px;align-items:center;padding:12px 20px;flex-wrap:wrap}
-  .prep-scan input[type=text]{flex:1;min-width:220px;font-size:20px;padding:10px 14px;border:2px solid var(--verde);border-radius:10px;outline:none}
-  .prep-scan input[type=text]:focus{box-shadow:0 0 0 3px var(--verde-cont)}
-  .prep-fb{margin:0 20px;padding:12px 16px;border-radius:10px;font-size:17px;font-weight:700;background:var(--surface1);color:var(--muted)}
-  .prep-fb.ok{background:var(--verde-cont);color:var(--verde-on-cont)}
-  .prep-fb.completo{background:#0e700e;color:#fff}
-  .prep-fb.nopedido{background:#fff3cd;color:#6b4c00}
-  .prep-fb.desc,.prep-fb.err{background:#fde7e9;color:var(--error)}
-  .prep-body{flex:1;overflow:auto;border-top:1px solid var(--line)}
-  .prep-body table{width:100%}
-  .prep-resumen{padding:8px 20px;font-size:12px;color:var(--muted)}
-  .prep-sub{font-size:11px;color:var(--faint)}
-  .prep-av{white-space:nowrap}
-  .prep-bar{height:5px;background:var(--surface2);border-radius:3px;margin-top:3px;min-width:80px}
-  .prep-bar i{display:block;height:100%;background:var(--verde);border-radius:3px}
-  .prep-extra{font-size:10px;font-weight:700;background:#fff3cd;color:#6b4c00;border-radius:4px;padding:1px 5px}
-  .prep-vacio{padding:18px;text-align:center;color:var(--muted)}
-  .prep-res{display:block;width:100%;text-align:left;padding:7px 10px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;font-size:13px}
-  .prep-res:hover,.prep-res:focus{background:var(--verde-cont)}
-  #prep-manual-modal{z-index:210}
-  /* ── Cotizado sin preparar — naranja/rojizo, distinto del ámbar de Fact y del azul de Prep ── */
-  .cot-aviso{background:#ffe3d6;color:#9a3a0a;border:1px solid #f2a77f;font-weight:700;font-size:10px;padding:1px 5px;border-radius:6px;display:inline-block;margin-left:4px;white-space:nowrap;cursor:help}
   /* ── Fact (ya facturado desde última recepción) ── */
   td.env.fact span{background:#fff3cd;color:#6b4c00;font-weight:700;font-size:11px;padding:2px 8px;border-radius:6px;display:inline-block;letter-spacing:.04em}
   /* ── Columna sucursal partida: nombre arriba (colspan) + Stock/Enviar abajo ── */
@@ -638,7 +608,6 @@
       <button class="tab" data-tab="sin-fraccionar">Sin fraccionar <span class="pill" id="pillSinFrac">0</span></button>
       <button class="tab" data-tab="pedidos">Pedidos <span class="pill" id="pillPed">—</span><span class="pill pill-nov" id="pillPedNov" style="display:none">0</span></button>
       <button class="tab" data-tab="produccion">Producción <span class="pill" id="pillProd">0</span></button>
-      <button class="tab" data-tab="preparados">Preparados <span class="pill" id="pillPrep">0</span></button>
       <button class="tab" data-tab="historial">Historial <span class="pill" id="pillHist">0</span></button>
       <button class="tab" data-tab="rotacion">Redistribución</button>
       <button class="tab cfg-tab" data-tab="config-ruteos">Config Ruteos</button>
@@ -703,9 +672,6 @@
       <button id="btn-actividad" style="display:none;background:var(--error);color:#fff;border-color:var(--error);font-weight:700;letter-spacing:.03em" onclick="abrirModalActividad()">+ Tarea extra</button>
       <button id="btn-overrides" style="display:none;background:#f59e0b;color:#fff;border-color:#f59e0b" onclick="abrirModalOverrides()">✏ <span id="ovr-count">0</span> overrides</button>
       <button id="btn-ocultos" style="display:none;background:#f59e0b;color:#fff;border-color:#f59e0b" onclick="abrirModalOcultos()">👁 <span id="oc-count">0</span> ocultos</button>
-      <label class="chk" id="soloPrepWrap" style="display:none"><input type="checkbox" id="soloPrep"> Solo Prep</label>
-      <label class="chk" id="soloCotWrap" style="display:none"><input type="checkbox" id="soloCot"> Solo cotizado sin preparar</label>
-      <button id="btn-prep" style="display:none" title="Escanear y registrar lo preparado por sucursal">📦 Preparar envío</button>
       <button class="primary" id="reload">↻ Recalcular</button>
       <button id="btn-a8020" onclick="location.href='/distribucion/a8020'" title="Ver mínimos A8020">📊 A8020</button>
       <button id="btn-presentaciones" onclick="abrirModalPresentaciones()" title="Presentaciones por caja: Almacén envía cajas cerradas; más de 20 u se toma como 10">📦 Presentaciones</button>
@@ -849,22 +815,6 @@
     </section>
 
     <!-- HISTORIAL PRODUCCIÓN -->
-    <section class="panel" id="panel-preparados">
-      <div class="controls" style="padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <label for="prepT-suc" style="position:absolute;left:-9999px">Sucursal</label>
-        <select id="prepT-suc"></select>
-        <label for="prepT-estado" style="position:absolute;left:-9999px">Estado</label>
-        <select id="prepT-estado"><option value="">Todos los estados</option><option value="parcial">Parcial</option><option value="completo">Completo</option><option value="cotizado">Cotizado</option></select>
-        <input type="search" id="prepT-q" placeholder="Buscar PLU o producto…" aria-label="Buscar preparado">
-        <button id="prepT-deshacer" disabled>↶ Deshacer último</button>
-        <button class="primary" id="prepT-abrir">📦 Preparar envío</button>
-      </div>
-      <div class="state" id="prepT-state"></div>
-      <table id="prepT-tabla">
-        <thead><tr><th class="l">Sucursal</th><th class="l">PLU</th><th class="l">Producto</th><th>Preparado / meta</th><th>Estado</th><th></th></tr></thead>
-        <tbody id="prepT-body"></tbody>
-      </table>
-    </section>
     <section class="panel" id="panel-historial">
       <div id="hist-state" class="state" style="display:none"><div class="spinner"></div><div>Cargando…</div></div>
       <div id="hist-empty" class="state" style="display:none"><div>Sin registros de historial.</div></div>
@@ -956,45 +906,6 @@
       </div>
     </section>
   </main>
-
-  <!-- Modo preparación -->
-  <div class="modal-bg" id="prep-modo" role="dialog" aria-modal="true" aria-labelledby="prep-titulo">
-    <div class="prep-box">
-      <div class="prep-head">
-        <h3 id="prep-titulo">Preparación</h3>
-        <label for="prep-suc" style="font-size:12px;color:var(--muted)">Sucursal</label>
-        <select id="prep-suc"></select>
-        <label style="margin-left:auto;font-size:12px"><input type="checkbox" id="prep-sonido" checked> Sonido</label>
-        <button class="modal-close" id="prep-cerrar" aria-label="Cerrar modo preparación">✕</button>
-      </div>
-      <div class="prep-scan">
-        <input type="text" id="prep-input" autocomplete="off" aria-label="Escanear código de barras" placeholder="Escaneá un código (Enter)">
-        <button id="prep-manual">🔎 Buscar por nombre</button>
-        <button id="prep-deshacer">↶ Deshacer último</button>
-      </div>
-      <div class="prep-fb" id="prep-feedback" role="status" aria-live="polite"></div>
-      <div class="prep-resumen" id="prep-resumen"></div>
-      <div class="prep-body">
-        <table><thead><tr><th class="l">PLU</th><th class="l">Producto</th><th>Avance</th><th></th></tr></thead><tbody id="prep-body"></tbody></table>
-      </div>
-    </div>
-  </div>
-  <div class="modal-bg" id="prep-manual-modal" role="dialog" aria-modal="true" aria-labelledby="prep-m-tit">
-    <div class="modal" style="max-width:520px">
-      <div class="modal-head"><h3 id="prep-m-tit">Buscar producto</h3></div>
-      <div class="modal-body" style="padding:14px 22px">
-        <div id="prep-m-cod" style="font-size:12px;color:var(--error);margin-bottom:6px"></div>
-        <label for="prep-m-q" style="font-size:12px;color:var(--muted)">Nombre o PLU</label>
-        <input type="search" id="prep-m-q" autocomplete="off" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px">
-        <div id="prep-m-res" style="max-height:220px;overflow:auto;margin-top:8px"></div>
-        <div id="prep-m-sel" style="font-weight:600;margin:8px 0"></div>
-        <label for="prep-m-cant" style="font-size:12px;color:var(--muted)">Cantidad (kg para pesables)</label>
-        <input type="number" id="prep-m-cant" min="0" step="any" value="1" style="width:120px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;display:block">
-        <div id="prep-m-err" style="color:var(--error);font-size:12px;margin-top:6px" role="alert"></div>
-      </div>
-      <div class="modal-foot" style="display:flex;gap:10px"><button class="primary" id="prep-m-ok" disabled>Agregar</button><button id="prep-m-cancel">Cancelar</button></div>
-    </div>
-  </div>
 
   <!-- Modal registro producción -->
   <div class="modal-bg" id="modal-registro">
@@ -1183,7 +1094,6 @@
 <div id="prodFilterDrop" style="display:none"></div>
 
 <script src="/js/apd-dialogo.js"></script>
-<script src="/js/distribucion_preparacion.js"></script>
 <script>
 // Sucursales por vista (Pesables incluye Logia; Almacen no la despacha).
 const SUC_A = [
@@ -1401,8 +1311,7 @@ async function cargar() {
   try {
     const [r, tr] = await Promise.all([
       fetch('/api/distribucion/almacen'),
-      fetch('/api/distribucion/almacen-tipo').then(x=>x.json()).catch(()=>({})),
-      prepCargarTodas()
+      fetch('/api/distribucion/almacen-tipo').then(x=>x.json()).catch(()=>({}))
     ]);
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('HTTP ' + r.status));
     datos = await r.json();
@@ -1413,7 +1322,6 @@ async function cargar() {
     document.getElementById('tipoFiltro').style.display = 'flex';
     document.getElementById('soloMicroWrap').style.display = '';
     document.getElementById('pdfA').style.display = '';
-    ['btn-prep', 'soloPrepWrap', 'soloCotWrap'].forEach(id => { document.getElementById(id).style.display = ''; });
     st.style.display = 'none'; tb.style.display = '';
   } catch (e) {
     st.className = 'state err';
@@ -1427,7 +1335,7 @@ const RT_CLASE = { 'Envasado':'rt-Envasado','Fraccionado':'rt-Fraccionado','Frac
 const sumEnvP = (r) => SUC_P.reduce((s, [k]) => s + (esNum(r.enviar[k]) ? r.enviar[k] : 0), 0);
 const sumEnvVisP = (r) => SUC_P.filter(([k]) => sucVisP.has(k)).reduce((s, [k]) => s + (esNum(r.enviar[k]) ? r.enviar[k] : 0), 0);
 // Alguna sucursal visible pide envío (>0) o está en Fact — usado para no ocultar filas sin envío numérico pero con Fact.
-const algunaSucPideP = (r) => SUC_P.filter(([k]) => sucVisP.has(k)).some(([k]) => { const v = r.enviar[k]; return prepCompleta(k, r.plu, v) ? false : ((esNum(v) && v > 0) || v === 'Fact'); });
+const algunaSucPideP = (r) => SUC_P.filter(([k]) => sucVisP.has(k)).some(([k]) => { const v = r.enviar[k]; return (esNum(v) && v > 0) || v === 'Fact'; });
 
 // Filtro múltiple de columnas por sucursal (Pesables) — dropdown
 let sucVisP = new Set(SUC_P.map(([k]) => k));
@@ -1527,7 +1435,6 @@ async function cargarP() {
       fetch('/api/distribucion/fraccionado-asignaciones').then(r => r.json()).catch(() => ({})),
       fetch('/api/responsables').then(r => r.json()).catch(() => []),
       cargarProdHoy(),
-      prepCargarTodas(),
     ]);
     if (!rP.ok) throw new Error((await rP.json().catch(() => ({}))).error || ('HTTP ' + rP.status));
     datosP = await rP.json(); pCargado = true;
@@ -1815,9 +1722,6 @@ function activarTab(name){
   document.getElementById('pdfEnv').style.display = name==='envasar' ? '' : 'none';
   document.getElementById('pdfSf').style.display = name==='sin-fraccionar' ? '' : 'none';
   document.getElementById('xlsxSf').style.display = name==='sin-fraccionar' ? '' : 'none';
-  document.getElementById('btn-prep').style.display = (name==='almacen'||name==='pesables') ? '' : 'none';
-  document.getElementById('soloPrepWrap').style.display = (name==='almacen'||name==='pesables') ? '' : 'none';
-  document.getElementById('soloCotWrap').style.display = (name==='almacen'||name==='pesables') ? '' : 'none';
   document.getElementById('btn-actividad').style.display = name==='pesables' ? '' : 'none';
   document.getElementById('pesablesModoTog').style.display = name==='pesables' ? 'flex' : 'none';
   if (name==='pesables') aplicarPesablesModo();
@@ -1846,7 +1750,6 @@ function activarTab(name){
   else if (name==='config-ruteos') { cargarConfigRuteos(); }
   else if (name==='produccion') { cargarProduccion(); }
   else if (name==='historial') { cargarHistorial(); }
-  else if (name==='preparados') { prepRenderTab(); }
   else if (name==='rotacion') { rotAbrir(); }
   else if (name==='tipo-almacen') { cargarTipoAlmacen(); }
   else if (name==='tabs-config') { renderTabsConfig(); }
@@ -2434,16 +2337,13 @@ function render() {
   const q = document.getElementById('q').value.trim().toLowerCase();
   const soloEnvio = document.getElementById('soloEnvio').checked;
   const soloMicro = document.getElementById('soloMicro').checked;
-  const soloPrep = document.getElementById('soloPrep').checked;
-  const soloCot = document.getElementById('soloCot').checked;
-  const totalVis = (r) => SUC_A.filter(([k]) => sucVis.has(k)).reduce((s, [k]) => { const v = r.enviar[k]; return s + (typeof v === 'number' && !prepCompleta(prepKey(k), r.plu, v) ? v : 0); }, 0);
+  const totalVis = (r) => SUC_A.filter(([k]) => sucVis.has(k)).reduce((s, [k]) => { const v = r.enviar[k]; return s + (typeof v === 'number' ? v : 0); }, 0);
   let rows = datos.filter(r => {
     if (filtroProd.a.has(String(r.plu))) return false;
     const oc = ocultosA.has(String(r.plu));
     if (oc) return false;
     if (!soloMicro && tieneMicro(r)) return false;
-    if (soloCot && !cotTieneAlguna(r, SUC_A, sucVis, prepKey)) return false;
-    if (soloPrep ? !prepTieneAlguna(r, SUC_A, sucVis) : (soloEnvio && totalVis(r) <= 0 && !soloCot)) return false;
+    if (soloEnvio && totalVis(r) <= 0) return false;
     if (q && !(String(r.plu).includes(q) || (r.nombre || '').toLowerCase().includes(q))) return false;
     if (rubrosSeleccionados.size && !rubrosSeleccionados.has(r.rubro)) return false;
     if (tipoFiltroActual && (almacenTipo[String(r.plu)] || '') !== tipoFiltroActual) return false;
@@ -2468,8 +2368,6 @@ function render() {
       const stk = (r.stkSuc || {})[k] || 0;
       const id = (r.ideal || {})[k] || 0;   // pedido teórico (ideal) sin límite de central
       const stkTd = `<td class="env stk" title="Mín: ${fmtA((r.minSuc||{})[k]||0)} · S: ${fmtA((r.sSuc||{})[k]||0)}">${stk ? fmtA(stk) : '·'}</td>`;
-      const pvA = prepVigente(prepKey(k), r.plu, v);
-      if (pvA) return `${stkTd}<td class="env prep${pvA.estado === 'parcial' ? ' parcial' : ''}" title="Preparado · pedido ${fmtA(esNum(v) ? v : pvA.meta)}"><span>${prepTxt(pvA)}</span></td>`;
       if (v === 'Fact') return `${stkTd}<td class="env fact" title="ideal ${fmtA(id)}"><span>Fact</span></td>`;
       if (v === 'Restringido') return `${stkTd}<td class="env restr" title="Restringido para esta sucursal"><span style="background:rgba(192,57,43,.15);color:#c0392b;font-weight:700;padding:2px 7px;border-radius:5px;border:1px solid rgba(192,57,43,.4);display:inline-block">Restr.</span></td>`;
       if (esMicro(r, k)) { const mi = microInfo(r, k); return `${stkTd}<td class="env micro" title="Calculado: ${fmtA(mi.qty)}, MinEnvio: ${fmtA(mi.umbral)}, S: ${fmtA(mi.S)}, StockMin: ${fmtA(mi.min)}"><span style="background:rgba(128,128,128,.18);color:var(--muted);font-weight:700;padding:2px 7px;border-radius:5px;border:1px dashed var(--muted);display:inline-block">${fmtA(mi.qty)}</span></td>`; }
@@ -2479,7 +2377,7 @@ function render() {
       const pr = r.presentacion && r.presentacion.unidadesPorBulto > 1 ? r.presentacion : null;
       const cajaTxt = pr && n > 0 ? ` · ${Math.floor(n / pr.unidadesPorBulto)} ${pr.nombre} x${pr.unidadesPorBulto}${n % pr.unidadesPorBulto ? ` + ${fmtA(n % pr.unidadesPorBulto)} sueltas` : ''}` : '';
       const tip = (id > 0 || cajaTxt) ? `title="ideal ${fmtA(id)}${!pr && n > 0 && id > n ? ' · racionado' : ''}${cajaTxt}"` : '';
-      return stkTd + `<td class="env ${n > 0 ? 'pos' : ''}${isOvr ? ' override' : ''}" ${tip} data-plu="${r.plu}" data-suc="${k}" data-tipo="almacen">${n > 0 ? `<span style="background:var(--verde-cont);color:var(--verde-on-cont);font-weight:700;padding:2px 7px;border-radius:5px;display:inline-block">${fmtA(n)}</span>` : '<span>·</span>'}${cotAviso(r, k, prepKey(k), v)}</td>`; }).join('');
+      return stkTd + `<td class="env ${n > 0 ? 'pos' : ''}${isOvr ? ' override' : ''}" ${tip} data-plu="${r.plu}" data-suc="${k}" data-tipo="almacen">${n > 0 ? `<span style="background:var(--verde-cont);color:var(--verde-on-cont);font-weight:700;padding:2px 7px;border-radius:5px;display:inline-block">${fmtA(n)}</span>` : '<span>·</span>'}</td>`; }).join('');
     const impN = impNormDisplay(r);
     const impPct = impN * 100;
     const d = Math.min(i * 6, 360);
@@ -2501,8 +2399,6 @@ function render() {
   actualizarBadgeOcultos();
 }
 function renderP() {
-  const soloPrep = document.getElementById('soloPrep').checked;
-  const soloCot = document.getElementById('soloCot').checked;
   const q = document.getElementById('q').value.trim().toLowerCase();
   const soloEnvio = document.getElementById('soloEnvio').checked;
   const envasarFiltro = document.getElementById('fEnvasar').value;
@@ -2511,8 +2407,7 @@ function renderP() {
     const oc = ocultosP.has(String(r.plu));
     if (oc) return false;
     if (pesablesModo === 'preparacion' && !(r.H > 0) && !(listasData?.siemprePesable||[]).includes(Number(r.plu))) return false;   // prep: ocultar sin stock de depósito (excepto siemprePesable)
-    if (soloCot && !cotTieneAlguna(r, SUC_P, sucVisP, (k) => k)) return false;
-    if (soloPrep ? !prepTieneAlguna(r, SUC_P, sucVisP) : soloEnvio && !soloCot && !algunaSucPideP(r) && !(listasData?.siemprePesable||[]).includes(Number(r.plu))) return false;   // oculta si ninguna sucursal pide envío ni está en Fact (salvo siemprePesable)
+    if (soloEnvio && !algunaSucPideP(r) && !(listasData?.siemprePesable||[]).includes(Number(r.plu))) return false;   // oculta si ninguna sucursal pide envío ni está en Fact (salvo siemprePesable)
     if (envasarFiltro === 'Si' && r.J !== 'Si') return false;
     if (envasarFiltro === 'No' && r.J === 'Si') return false;
     if (q && !(String(r.plu).includes(q) || (r.nombre || '').toLowerCase().includes(q))) return false;
@@ -2529,14 +2424,12 @@ function renderP() {
       const stk = (r.stkSuc || {})[k] || 0;
       const id = (r.ideal || {})[k] || 0;   // teórico (ideal) sin límite de granel/central
       const stkTd = `<td class="env stk" title="Mín: ${fmt((r.mins||{})[k]||0)} · S: ${fmt((r.sLev||{})[k]||0)}">${stk ? fmt(stk) : '·'}</td>`;
-      const pvP = prepVigente(k, r.plu, v);
-      if (pvP) return `${stkTd}<td class="env prep${pvP.estado === 'parcial' ? ' parcial' : ''}" title="Preparado · pedido ${fmt(esNum(v) ? v : pvP.meta)}"><span>${prepTxt(pvP)}</span></td>`;
       if (v === 'Fact') return `${stkTd}<td class="env fact" title="ideal ${fmt(id)}"><span>Fact</span></td>`;
       if (v === 'Restringido') return `${stkTd}<td class="env restr" title="Restringido para esta sucursal"><span style="background:rgba(192,57,43,.15);color:#c0392b;font-weight:700;padding:2px 7px;border-radius:5px;border:1px solid rgba(192,57,43,.4);display:inline-block">Restr.</span></td>`;
       const isOvrP = (r.enviarOverride || {})[k];
       return stkTd + (esNum(v) && v > 0
-        ? `<td class="env pos${isOvrP ? ' override' : ''}" title="ideal ${fmt(id)}${id > v ? ' · racionado' : ''}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>${fmt(v)}</span>${cotAviso(r, k, k, v)}</td>`
-        : `<td class="env${isOvrP ? ' override' : ''}" title="${esNum(v) ? (id > 0 ? 'ideal ' + fmt(id) : '') : (v||'')}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>·</span>${cotAviso(r, k, k, v)}</td>`); }).join('');
+        ? `<td class="env pos${isOvrP ? ' override' : ''}" title="ideal ${fmt(id)}${id > v ? ' · racionado' : ''}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>${fmt(v)}</span></td>`
+        : `<td class="env${isOvrP ? ' override' : ''}" title="${esNum(v) ? (id > 0 ? 'ideal ' + fmt(id) : '') : (v||'')}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>·</span></td>`); }).join('');
     const prep = pesablesModo === 'preparacion';
     const impPct = (prioOf(r) / maxImp) * 100;
     const rt = r.BL ? `<span class="${RT_CLASE[r.BL]||''}">${r.BL}</span>` : '·';
@@ -2787,7 +2680,6 @@ const TAB_REGISTRY = [
   { id:'sin-fraccionar', label:'Sin fraccionar',   def:'main' },
   { id:'pedidos',        label:'Pedidos',          def:'main' },
   { id:'produccion',     label:'Producción',       def:'main' },
-  { id:'preparados',     label:'Preparados',       def:'main' },
   { id:'historial',      label:'Historial',        def:'main' },
   { id:'rotacion',       label:'Redistribución',       def:'main' },
   { id:'config-ruteos',  label:'Config Ruteos',    def:'cfg'  },
