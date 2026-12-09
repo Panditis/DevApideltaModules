@@ -679,6 +679,8 @@ app.get('/js/ml_precios_costos.js', (_req, res) => res.sendFile(path.join(__dirn
 app.get('/js/ml_precios_init.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'ml_precios_init.js')));
 app.get('/js/ml_precios_importar.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'ml_precios_importar.js')));
 app.get('/js/tn_precios.js',(_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'tn_precios.js')));
+// Sub-hubs /sucursales y /rrhh: esconde las subpantallas marcadas "ocultas" en /admin.
+app.get('/js/submodulos_ocultos.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'submodulos_ocultos.js')));
 // Producción v2 (tab prod2 de precios.html)
 app.get('/js/prod2_ui.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_ui.js')));
 app.get('/js/prod2_api.js', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'js', 'prod2_api.js')));
