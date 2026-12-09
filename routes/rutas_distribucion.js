@@ -144,8 +144,9 @@ async function calcularDistribucionAlmacen() {
       GROUP BY mp.IdProducto`),
     estadoPreparadosOVacio(),
   ]);
-  const prepTot = prep.totales(prepStore.eventos, fact.recByKey);
-  const prepResto = prep.restoPorPlu(prepStore.eventos, fact.recByKey);
+  const prepEv = prepSinFact(prepStore.eventos, fact.factByKey);
+  const prepTot = prep.totales(prepEv, fact.recByKey);
+  const prepResto = prep.restoPorPlu(prepEv, fact.recByKey);
   const primeraCompraMap = new Map(primeraCompraRows.map(r => [String(r.IdProducto), r.Primera]));
   const umbralNuevo = new Date(Date.now() - nuevoDias * 24 * 60 * 60 * 1000);
   // Producto nuevo = primera COMPRA dentro de nuevo.dias. Única definición del sistema: el A8020
@@ -172,32 +173,36 @@ async function calcularDistribucionAlmacen() {
   }
   // Preparado sin cotizar ya salió físicamente de Central: se resta para que otra sucursal no lo reciba.
   const productos = plus.map(plu => ({ plu, stocks: centralMenosPreparado(stocks.get(plu) || {}, prepResto[plu] || 0) }));
-  // Gate de racionamiento ANTES del cálculo: una sucursal con Prep completo/cotizado no consume
-  // stock real, sale del pool para no comerle cupo al resto (ver spec 2026-07-07... / fix PLU 2121).
-  // Lo cotizado sin preparar YA NO se gatea (antes 'Fact'): el gate deja su pedido en 0 y el pedido
-  // del usuario 2026-12-08 es que salga igual en la lista, con aviso (cotSinPrep).
+  // Fact en vivo por sucursal, ANTES del cálculo: el racionamiento tiene que excluir del
+  // pool compartido a las sucursales que van a salir 'Fact' (no consumen stock real), si
+  // no le comen cupo al resto (ver spec 2026-07-07... / fix PLU 2121). Prep completo igual
+  // (ya está apartado); el parcial sigue compitiendo por lo que falta.
   const ALM_FACT_KEY_INTERNO = { riv: 'riv', urq: 'urq', nacion: 'nacion', chaca: 'chaca', pergamino: 'pergamino', sanPedro: 'sanpedro', sucursal9: 'sucu9', sucursal11: 'sucu11' };
   const factGatePorPlu = new Map();
   for (const plu of plus) {
     const set = new Set();
     for (const [ek, fk] of Object.entries(ALM_FACT_KEY)) {
-      // Prep completo (o ya cotizado) sale del pool; el parcial sigue compitiendo por lo que falta.
+      const esFact = fact.factByKey[fk] && fact.factByKey[fk].has(Number(plu));
       const g = (prepTot[fk] || {})[plu];
-      if (g && g.estado !== 'parcial') set.add(ALM_FACT_KEY_INTERNO[ek]);
+      if (esFact || (g && g.estado !== 'parcial')) set.add(ALM_FACT_KEY_INTERNO[ek]);
     }
     if (set.size) factGatePorPlu.set(plu, set);
   }
   const filas = calcularAlmacen(productos, a8020, listas, { corregirBugs: true, empujePresencia, empujePresenciaFactorS, presenciaPorClase, abcPorPlu, muPorPlu, sinEmpujeCaroLento, importancia: importanciaCfg, umbralMicroEnvio, pesosRacionado: distCfg.pesosRacionado, esNuevoSet, pisosNuevo, recompraSet, recompraClase, factGatePorPlu, cajaPorPlu });
-  // 'Fact' retirado (2026-12-08): lo cotizado sin preparar sale con el envío del motor + aviso
-  // cotSinPrep. factSucs queda siempre vacío por compatibilidad con el front.
-  for (const f of filas) f.factSucs = [];
-  marcarPrep(filas, prepTot, suc => SUC_A_ALM[suc], fact.cotByKey);
+  // Fact en vivo: lo ya facturado a la sucursal desde su última recepción no se reenvía (enviar→0).
+  for (const f of filas) {
+    f.factSucs = [];
+    for (const [ek, fk] of Object.entries(ALM_FACT_KEY))
+      if (fact.factByKey[fk] && fact.factByKey[fk].has(Number(f.plu))) { f.enviar[ek] = 'Fact'; f.factSucs.push(ek); }
+  }
+  // Prep: preparado sin facturar (lo facturado ya salió de prepEv → queda Fact).
+  marcarPrep(filas, prepTot, suc => SUC_A_ALM[suc]);
   const almOvr = (leerJSON(ENVIOS_MANUALES_PATH, {})).almacen || {};
   for (const f of filas) {
     const ovr = almOvr[String(f.plu)]; if (!ovr) continue;
     f.enviarOverride = {};
     for (const [suc, val] of Object.entries(ovr))
-      if (!f.prep[suc]) { f.enviar[suc] = val; f.enviarOverride[suc] = true; }
+      if (f.enviar[suc] !== 'Fact' && !f.prep[suc]) { f.enviar[suc] = val; f.enviarOverride[suc] = true; }
   }
   // Prioridad compuesta: facturación (impNorm ya normalizado) + urgencia de stock por
   // sucursal (cuán por debajo del mínimo) + cantidad total a enviar. Ver spec
@@ -239,7 +244,7 @@ async function calcularDistribucionAlmacen() {
     const primera = primeraCompraMap.get(String(f.plu));
     const ultima = ultimaCompraMap.get(String(f.plu));
     return { plu: f.plu, nombre: nombreMap.get(String(f.plu)) || '', rubro: rubroMapA.get(String(f.plu)) || '', central: f.central,
-      enviar: f.enviar, enviarOverride: f.enviarOverride || {}, enviarTexto: f.enviarTexto, enviarMicro: f.enviarMicro, ideal: f.ideal, factSucs: f.factSucs, prepSucs: f.prepSucs, prep: f.prep, cotSinPrep: f.cotSinPrep, pideTotal: f.pideTotal, importancia: f.importancia, impSuc: f.impSuc, impNorm, meses: f.meses, stkSuc, minSuc, sSuc,
+      enviar: f.enviar, enviarOverride: f.enviarOverride || {}, enviarTexto: f.enviarTexto, enviarMicro: f.enviarMicro, ideal: f.ideal, factSucs: f.factSucs, prepSucs: f.prepSucs, prep: f.prep, pideTotal: f.pideTotal, importancia: f.importancia, impSuc: f.impSuc, impNorm, meses: f.meses, stkSuc, minSuc, sSuc,
       esNuevo, primeraCompra: primera ? new Date(primera).toISOString().slice(0, 10) : null,
       esRecompra, ultimaCompra: ultima ? new Date(ultima).toISOString().slice(0, 10) : null,
       presentacion: presentaciones[String(f.plu)] || null };
@@ -324,8 +329,9 @@ async function calcularDistribucionPesables(aplicarOcultar = true) {
     }),
     estadoPreparadosOVacio(),
   ]);
-  const prepTotP = prep.totales(prepStore.eventos, fact.recByKey);
-  const prepRestoP = prep.restoPorPlu(prepStore.eventos, fact.recByKey);
+  const prepEvP = prepSinFact(prepStore.eventos, fact.factByKey);
+  const prepTotP = prep.totales(prepEvP, fact.recByKey);
+  const prepRestoP = prep.restoPorPlu(prepEvP, fact.recByKey);
   // Último fraccionado por PLU = máx(cargas de la app, último REC-SUC, última carga de Producción en Siga).
   const cargasFrac = productividad.unirPorId(
     leerJSON(FRAC_REG_PATH, []),
@@ -375,14 +381,16 @@ async function calcularDistribucionPesables(aplicarOcultar = true) {
       coberturaDeposito: distCfgP.coberturaDepositoPesables, muPorPlu: muPorPluP,
       // Aging: {diasEsperaMax}; default en lib/pesables.js.
       prioridadPesables: distCfgP.prioridadPesables, ultimoFraccionadoPorPlu: ultimoFracP });
-  // 'Fact' retirado (2026-12-08): cotizado sin preparar → envío del motor + aviso cotSinPrep.
-  marcarPrep(filas, prepTotP, suc => suc, fact.cotByKey);   // enviar-keys de pesables = claves de config
+  // Fact en vivo: lo ya facturado a la sucursal desde su última recepción no se reenvía.
+  for (const f of filas) for (const [k, set] of Object.entries(fact.factByKey))
+    if (f.enviar[k] !== undefined && set.has(Number(f.plu))) f.enviar[k] = 'Fact';
+  marcarPrep(filas, prepTotP, suc => suc);   // enviar-keys de pesables = claves de config
   const pesOvr = (leerJSON(ENVIOS_MANUALES_PATH, {})).pesable || {};
   for (const f of filas) {
     const ovr = pesOvr[String(f.plu)]; if (!ovr) continue;
     f.enviarOverride = {};
     for (const [suc, val] of Object.entries(ovr))
-      if (!f.prep[suc]) { f.enviar[suc] = val; f.enviarOverride[suc] = true; }
+      if (f.enviar[suc] !== 'Fact' && !f.prep[suc]) { f.enviar[suc] = val; f.enviarOverride[suc] = true; }
   }
   const salida = filas.map(f => {
     const esNuevo = esNuevoSetP.has(String(f.plu));
@@ -395,7 +403,7 @@ async function calcularDistribucionPesables(aplicarOcultar = true) {
     return { plu: f.plu, nombre: nombreMap.get(String(f.plu)) || '', rubro: rubroMapP.get(String(f.plu)) || '',
       granel: f.granel, nombreGranel: f.granel != null ? (nombreMap.get(String(f.granel)) || '') : '',
       cantFormula: (formulas[String(f.plu)] || {}).cantFormula ?? 1,
-      peso: f.peso, F: f.F, H: f.H, BG: f.BG, enviar: f.enviar, enviarOverride: f.enviarOverride || {}, prepSucs: f.prepSucs, prep: f.prep, cotSinPrep: f.cotSinPrep, ideal: f.teorico, CG: f.CG, mins: f.mins, sLev: f.sLev,
+      peso: f.peso, F: f.F, H: f.H, BG: f.BG, enviar: f.enviar, enviarOverride: f.enviarOverride || {}, prepSucs: f.prepSucs, prep: f.prep, ideal: f.teorico, CG: f.CG, mins: f.mins, sLev: f.sLev,
       J: f.J, D: f.D, G: f.G, objDep: f.objDep, BL: f.BL, prioridad, prioridadSala, prioridadBase, prioridadSalaBase,
       granelRatio: f.granelRatio, presKg: f.presKg, stkSuc: stocks.get(String(f.plu)) || {},
       esNuevo, primeraCompra: primera ? new Date(primera).toISOString().slice(0, 10) : null,
@@ -1442,18 +1450,34 @@ function leerListasDistrib() {
   return l;
 }
 // Lecturas de Siga compartidas con reparto (E2): lib/reparto_siga.js.
-const { cortePorSuc, cotizadoDesde, productosPorPlu, resolverCodigo } = require('../lib/reparto_siga')({
+const { ultimoRecSuc, cortePorSuc, cotizadoDesde, productosPorPlu, resolverCodigo } = require('../lib/reparto_siga')({
   query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH, RECEPCIONES_PATH: path.join(DATA_DIR, 'recepciones.json') });
 // ── Fact en vivo: productos facturados a cada sucursal desde su última recepción (REC-SUC) ──
-// E3: recByKey = cortePorSuc() (hasta del último encargo procesado; REC-SUC solo sin encargos).
 async function calcularFactLive() {
-  const recByKey = await cortePorSuc();
-  const cot = await cotizadoDesde(recByKey);
+  const sucs = leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {};
+  const idCli2key = {}, key2cli = {};
+  for (const [key, c] of Object.entries(sucs)) if (c.idCliente) { idCli2key[c.idCliente] = key; key2cli[key] = c.idCliente; }
+  const recByKey = await ultimoRecSuc();
   const factByKey = {};
-  // Neto <= 0 (cotización anulada por DEV-COTIZACION) no cuenta como facturado.
-  for (const [k, porPlu] of Object.entries(cot)) factByKey[k] = new Set(Object.entries(porPlu).filter(([, c]) => c.cant > 0).map(([p]) => Number(p)));
-  return { recByKey, factByKey, cotByKey: cot };
+  const cliConds = Object.entries(recByKey)
+    .filter(([key]) => key2cli[key])
+    .map(([key, ultStr]) => `(v.IdCliente = ${Number(key2cli[key])} AND v.Fecha > '${ultStr}')`);
+  if (cliConds.length) {
+    const ventas = await query(`SELECT DISTINCT v.IdCliente, vp.IdProducto
+      FROM VentasProductos vp
+      INNER JOIN Ventas v ON v.IdSucursal=vp.IdSucursal AND v.IdTipoComprobante=vp.IdTipoComprobante
+        AND v.Letra=vp.Letra AND v.CentroEmisor=vp.CentroEmisor AND v.NumeroComprobante=vp.NumeroComprobante
+      WHERE ISNULL(v.IdEstadoComprobante,'')!='ANULADO'
+        AND (${cliConds.join(' OR ')})`);
+    for (const r of ventas) {
+      const k = idCli2key[r.IdCliente]; if (!k) continue;
+      (factByKey[k] = factByKey[k] || new Set()).add(Number(r.IdProducto));
+    }
+  }
+  return { recByKey, factByKey };
 }
+// Fact gana sobre Prep: los eventos de una suc+plu ya facturada no cuentan (ni flag ni resta de Central).
+const prepSinFact = (eventos, factByKey) => eventos.filter(e => !(factByKey[e.suc] && factByKey[e.suc].has(Number(e.plu))));
 
 // ── Preparados (control de repartos E1, spec 2026-12-08-control-repartos-design.md) ──
 const PREPARADOS_PATH = path.join(DATA_DIR, 'preparados.json');
@@ -1480,21 +1504,15 @@ function estadoPreparadosOVacio() {
 // Marca Prep en las filas del motor. keyDe: clave config → enviar-key de la fila.
 // Completo/cotizado → enviar 'Prep'. Parcial → enviar numérico = lo que falta (meta − cant, piso 0),
 // así la fila sigue contando como pendiente en totales, filtros y CSV; el badge sale de prep.
-// cot (cotByKey de calcularFactLive, desde el último REC-SUC): sin preparado vigente → el envío del
-// motor queda y se avisa en cotSinPrep[k] = cantidad cotizada. Prep gana.
-function marcarPrep(filas, tot, keyDe, cot = {}) {
+// Celda 'Fact' no se toca: facturado → Fact y sigue su curso normal.
+function marcarPrep(filas, tot, keyDe) {
   for (const f of filas) {
-    f.prepSucs = []; f.prep = {}; f.cotSinPrep = {};
+    f.prepSucs = []; f.prep = {};
     for (const [suc, porPlu] of Object.entries(tot)) {
       const g = porPlu[String(f.plu)]; const ek = keyDe(suc);
-      if (!g || !ek || f.enviar[ek] === undefined) continue;
+      if (!g || !ek || f.enviar[ek] === undefined || f.enviar[ek] === 'Fact') continue;
       f.enviar[ek] = g.estado === 'parcial' ? Math.max(0, Math.round((g.meta - g.cant) * 1000) / 1000) : 'Prep';
       f.prepSucs.push(ek); f.prep[ek] = { cant: g.cant, meta: g.meta, estado: g.estado };
-      if (f.factSucs) f.factSucs = f.factSucs.filter(k => k !== ek);
-    }
-    for (const [suc, porPlu] of Object.entries(cot || {})) {
-      const c = porPlu[Number(f.plu)]; const ek = keyDe(suc);
-      if (c && c.cant > 0 && ek && f.enviar[ek] !== undefined && !f.prep[ek]) f.cotSinPrep[ek] = c.cant;
     }
   }
 }
@@ -1557,9 +1575,8 @@ async function registrarPreparado(req, { suc, plu, nombre, cant, extra, tipo }) 
   const rec0 = await cortePorSuc();
   const cot = await cotizadoSinRecSuc(rec0, suc, plu);
   const yaVigente = st => !!(prep.totales(st.eventos, rec0)[suc] || {})[String(plu)];
-  // Meta: envío de la lista; si el motor da 0 pero está cotizado sin preparar, la cantidad cotizada.
-  const meta0 = (extra || yaVigente(prep.leer(PREPARADOS_PATH))) ? null
-    : ((await enviarPedido(suc, plu)) ?? (cot && cot.cant > 0 ? cot.cant : null));
+  // Meta: envío de la lista (lo ya facturado sale 'Fact' → no pedido).
+  const meta0 = (extra || yaVigente(prep.leer(PREPARADOS_PATH))) ? null : await enviarPedido(suc, plu);
   const store = prep.leer(PREPARADOS_PATH);   // desde acá sin await
   const g = (prep.totales(store.eventos, rec0)[suc] || {})[String(plu)];
   if (!g && !extra && meta0 == null) return { noPedido: true, plu, nombre, cant };
@@ -1588,8 +1605,16 @@ router.post('/api/distribucion/preparado/escanear', prepRuta(async (b, req) => {
   validarSuc(b.suc);
   const codigo = String(b.codigo == null ? '' : b.codigo).trim();
   if (!/^[0-9A-Za-z._-]{1,40}$/.test(codigo)) throw err400('código inválido');
-  const prod = await resolverCodigo(codigo);
+  // PLU tipeado (hasta 6 dígitos; los códigos de barras tienen 8 o más).
+  const pluNum = /^\d{1,6}$/.test(codigo) ? Number(codigo) : null;
+  const nombrePlu = pluNum ? (await productosPorPlu([pluNum])).get(pluNum) : null;
+  const prod = nombrePlu != null ? { plu: pluNum, nombre: nombrePlu, cant: 1 } : await resolverCodigo(codigo);
   if (!prod) throw Object.assign(err400(`Código ${codigo} desconocido: buscalo por nombre.`), { status: 404, extra: { desconocido: true } });
+  // Etiqueta de balanza: trae el peso, se registra directo. PLU o barras: el front pide la cantidad
+  // (sugerida = 1, o unidades de la caja) y la registra con /agregar.
+  const p = prep.parsearCodigo(codigo);
+  if (!(nombrePlu == null && p.tipo === 'balanza' && p.plu === prod.plu))
+    return { pedirCantidad: true, plu: prod.plu, nombre: prod.nombre, sugerida: prod.cant };
   return registrarPreparado(req, { suc: b.suc, ...prod, extra: false, tipo: 'scan' });
 }));
 router.post('/api/distribucion/preparado/agregar', prepRuta(async (b, req) => {

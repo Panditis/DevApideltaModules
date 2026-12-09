@@ -59,16 +59,6 @@ function prepTxt(f) { return f.estado === 'parcial' && f.meta ? `Prep ${fmt(f.ca
 // ¿Alguna de las sucursales visibles tiene Prep (parcial o completo) para la fila?
 const prepTieneAlguna = (r, sucs, vis) => sucs.some(([k]) => vis.has(k) && !!prepVigente(prepKey(k), r.plu, r.enviar[k]));
 
-// ── Aviso "cotizado sin preparar" (campo cotSinPrep:{k:cant} de la fila; k = clave de enviar) ──
-// Prep gana: si la celda tiene Prep vigente no se muestra el aviso. `suc` = clave de PREP, `k` = clave de enviar.
-function cotAviso(r, k, suc, v) {
-  const n = r.cotSinPrep && r.cotSinPrep[k];
-  if (!(n > 0) || prepVigente(suc, r.plu, v)) return '';
-  const tip = `Cotizado sin preparar: ${fmt(n)}`;
-  return `<span class="cot-aviso" title="${tip}" aria-label="${tip}">⚠ ${fmt(n)}</span>`;
-}
-const cotTieneAlguna = (r, sucs, vis, aKey) => sucs.some(([k]) => vis.has(k) && !!cotAviso(r, k, aKey(k), r.enviar[k]));
-
 // ── Sonido (Web Audio, sin archivos) ────────────────────────────────────────
 let prepAudio = null;
 function prepBeep(notas) {   // notas: [[freq, ms, tipo]]
@@ -135,7 +125,7 @@ function prepFilasPendientes(suc) {
   const m = new Map();
   const sumar = (rows, key, tipo) => (rows || []).forEach(r => {
     const v = r.enviar && r.enviar[key];
-    if (typeof v === 'number' && v > 0) m.set(r.plu, { plu: r.plu, nombre: r.nombre, tipo, pedido: v, cot: r.cotSinPrep && r.cotSinPrep[key] > 0 ? r.cotSinPrep[key] : 0 });
+    if (typeof v === 'number' && v > 0) m.set(r.plu, { plu: r.plu, nombre: r.nombre, tipo, pedido: v });
   });
   sumar(typeof datos !== 'undefined' ? datos : [], Object.keys(PREP_ALIAS).find(a => PREP_ALIAS[a] === suc) || suc, 'Almacén');
   sumar(typeof datosP !== 'undefined' ? datosP : [], suc, 'Pesable');
@@ -159,7 +149,7 @@ function prepRenderLista() {
     const pct = f.meta > 0 ? Math.min(100, Math.round(f.cant / f.meta * 100)) : 0;
     return `<tr>
       <td class="l plu">${f.plu}</td>
-      <td class="l">${escHtml(f.nombre)}${f.extra ? ' <span class="prep-extra">extra</span>' : ''}${f.cot > 0 && !f.cant ? ` <span class="cot-aviso" title="Cotizado sin preparar: ${fmt(f.cot)}">⚠ ${fmt(f.cot)}</span>` : ''}<div class="prep-sub">${escHtml(f.tipo)}</div></td>
+      <td class="l">${escHtml(f.nombre)}${f.extra ? ' <span class="prep-extra">extra</span>' : ''}<div class="prep-sub">${escHtml(f.tipo)}</div></td>
       <td class="prep-av"><b>${fmt(f.cant) === '·' ? '0' : fmt(f.cant)}</b>/${fmt(f.meta)}<div class="prep-bar"><i style="width:${pct}%"></i></div></td>
       <td><button onclick="prepEditar(${f.plu})" aria-label="Editar cantidad de ${escHtml(f.nombre)}">Editar</button></td>
     </tr>`;
@@ -168,7 +158,15 @@ function prepRenderLista() {
 
 async function prepProcesarCodigo(codigo) {
   const suc = prepSucActual();
-  const r = await prepPost('escanear', { suc, codigo });
+  let r = await prepPost('escanear', { suc, codigo });
+  if (r.pedirCantidad) {
+    // PLU o código de barras: se pide la cantidad (la etiqueta de balanza ya trae el peso).
+    const v = await apdPedir(`Cantidad de "${r.nombre || r.plu}" (PLU ${r.plu}) para ${prepLabel(suc)}:`, r.sugerida || 1, { titulo: 'Cantidad', tipo: 'number' });
+    if (v === null) { prepFeedback('desc', 'Cancelado, no se registró'); return; }
+    const cant = parseFloat(String(v).replace(',', '.'));
+    if (!isFinite(cant) || cant <= 0) { prepFeedback('err', 'Cantidad inválida, no se registró'); return; }
+    r = await prepPost('agregar', { suc, plu: r.plu, cant, extra: false });
+  }
   if (r.noPedido) {
     prepFeedback('nopedido', `No pedido: ${r.nombre || r.plu}`);
     const ok = await apdConfirmar(`"${r.nombre || r.plu}" no está pedido para ${prepLabel(suc)}.\n¿Agregar ${fmt(r.cant)} como extra?`,
@@ -343,5 +341,4 @@ document.addEventListener('DOMContentLoaded', () => {
     prepRenderTab();
   };
   $('soloPrep').onchange = () => prepRefrescarListas();
-  $('soloCot').onchange = () => prepRefrescarListas();
 });

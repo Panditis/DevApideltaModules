@@ -229,8 +229,6 @@
   .prep-res{display:block;width:100%;text-align:left;padding:7px 10px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;font-size:13px}
   .prep-res:hover,.prep-res:focus{background:var(--verde-cont)}
   #prep-manual-modal{z-index:210}
-  /* ── Cotizado sin preparar — naranja/rojizo, distinto del ámbar de Fact y del azul de Prep ── */
-  .cot-aviso{background:#ffe3d6;color:#9a3a0a;border:1px solid #f2a77f;font-weight:700;font-size:10px;padding:1px 5px;border-radius:6px;display:inline-block;margin-left:4px;white-space:nowrap;cursor:help}
   /* ── Fact (ya facturado desde última recepción) ── */
   td.env.fact span{background:#fff3cd;color:#6b4c00;font-weight:700;font-size:11px;padding:2px 8px;border-radius:6px;display:inline-block;letter-spacing:.04em}
   /* ── Columna sucursal partida: nombre arriba (colspan) + Stock/Enviar abajo ── */
@@ -704,7 +702,6 @@
       <button id="btn-overrides" style="display:none;background:#f59e0b;color:#fff;border-color:#f59e0b" onclick="abrirModalOverrides()">✏ <span id="ovr-count">0</span> overrides</button>
       <button id="btn-ocultos" style="display:none;background:#f59e0b;color:#fff;border-color:#f59e0b" onclick="abrirModalOcultos()">👁 <span id="oc-count">0</span> ocultos</button>
       <label class="chk" id="soloPrepWrap" style="display:none"><input type="checkbox" id="soloPrep"> Solo Prep</label>
-      <label class="chk" id="soloCotWrap" style="display:none"><input type="checkbox" id="soloCot"> Solo cotizado sin preparar</label>
       <button id="btn-prep" style="display:none" title="Escanear y registrar lo preparado por sucursal">📦 Preparar envío</button>
       <button class="primary" id="reload">↻ Recalcular</button>
       <button id="btn-a8020" onclick="location.href='/distribucion/a8020'" title="Ver mínimos A8020">📊 A8020</button>
@@ -968,7 +965,7 @@
         <button class="modal-close" id="prep-cerrar" aria-label="Cerrar modo preparación">✕</button>
       </div>
       <div class="prep-scan">
-        <input type="text" id="prep-input" autocomplete="off" aria-label="Escanear código de barras" placeholder="Escaneá un código (Enter)">
+        <input type="text" id="prep-input" autocomplete="off" aria-label="Código de barras, PLU o etiqueta de balanza" placeholder="Código de barras, PLU o etiqueta de balanza (Enter)">
         <button id="prep-manual">🔎 Buscar por nombre</button>
         <button id="prep-deshacer">↶ Deshacer último</button>
       </div>
@@ -1413,7 +1410,7 @@ async function cargar() {
     document.getElementById('tipoFiltro').style.display = 'flex';
     document.getElementById('soloMicroWrap').style.display = '';
     document.getElementById('pdfA').style.display = '';
-    ['btn-prep', 'soloPrepWrap', 'soloCotWrap'].forEach(id => { document.getElementById(id).style.display = ''; });
+    ['btn-prep', 'soloPrepWrap'].forEach(id => { document.getElementById(id).style.display = ''; });
     st.style.display = 'none'; tb.style.display = '';
   } catch (e) {
     st.className = 'state err';
@@ -1817,7 +1814,6 @@ function activarTab(name){
   document.getElementById('xlsxSf').style.display = name==='sin-fraccionar' ? '' : 'none';
   document.getElementById('btn-prep').style.display = (name==='almacen'||name==='pesables') ? '' : 'none';
   document.getElementById('soloPrepWrap').style.display = (name==='almacen'||name==='pesables') ? '' : 'none';
-  document.getElementById('soloCotWrap').style.display = (name==='almacen'||name==='pesables') ? '' : 'none';
   document.getElementById('btn-actividad').style.display = name==='pesables' ? '' : 'none';
   document.getElementById('pesablesModoTog').style.display = name==='pesables' ? 'flex' : 'none';
   if (name==='pesables') aplicarPesablesModo();
@@ -2435,15 +2431,13 @@ function render() {
   const soloEnvio = document.getElementById('soloEnvio').checked;
   const soloMicro = document.getElementById('soloMicro').checked;
   const soloPrep = document.getElementById('soloPrep').checked;
-  const soloCot = document.getElementById('soloCot').checked;
   const totalVis = (r) => SUC_A.filter(([k]) => sucVis.has(k)).reduce((s, [k]) => { const v = r.enviar[k]; return s + (typeof v === 'number' && !prepCompleta(prepKey(k), r.plu, v) ? v : 0); }, 0);
   let rows = datos.filter(r => {
     if (filtroProd.a.has(String(r.plu))) return false;
     const oc = ocultosA.has(String(r.plu));
     if (oc) return false;
     if (!soloMicro && tieneMicro(r)) return false;
-    if (soloCot && !cotTieneAlguna(r, SUC_A, sucVis, prepKey)) return false;
-    if (soloPrep ? !prepTieneAlguna(r, SUC_A, sucVis) : (soloEnvio && totalVis(r) <= 0 && !soloCot)) return false;
+    if (soloPrep ? !prepTieneAlguna(r, SUC_A, sucVis) : (soloEnvio && totalVis(r) <= 0)) return false;
     if (q && !(String(r.plu).includes(q) || (r.nombre || '').toLowerCase().includes(q))) return false;
     if (rubrosSeleccionados.size && !rubrosSeleccionados.has(r.rubro)) return false;
     if (tipoFiltroActual && (almacenTipo[String(r.plu)] || '') !== tipoFiltroActual) return false;
@@ -2468,9 +2462,9 @@ function render() {
       const stk = (r.stkSuc || {})[k] || 0;
       const id = (r.ideal || {})[k] || 0;   // pedido teórico (ideal) sin límite de central
       const stkTd = `<td class="env stk" title="Mín: ${fmtA((r.minSuc||{})[k]||0)} · S: ${fmtA((r.sSuc||{})[k]||0)}">${stk ? fmtA(stk) : '·'}</td>`;
+      if (v === 'Fact') return `${stkTd}<td class="env fact" title="ideal ${fmtA(id)}"><span>Fact</span></td>`;
       const pvA = prepVigente(prepKey(k), r.plu, v);
       if (pvA) return `${stkTd}<td class="env prep${pvA.estado === 'parcial' ? ' parcial' : ''}" title="Preparado · pedido ${fmtA(esNum(v) ? v : pvA.meta)}"><span>${prepTxt(pvA)}</span></td>`;
-      if (v === 'Fact') return `${stkTd}<td class="env fact" title="ideal ${fmtA(id)}"><span>Fact</span></td>`;
       if (v === 'Restringido') return `${stkTd}<td class="env restr" title="Restringido para esta sucursal"><span style="background:rgba(192,57,43,.15);color:#c0392b;font-weight:700;padding:2px 7px;border-radius:5px;border:1px solid rgba(192,57,43,.4);display:inline-block">Restr.</span></td>`;
       if (esMicro(r, k)) { const mi = microInfo(r, k); return `${stkTd}<td class="env micro" title="Calculado: ${fmtA(mi.qty)}, MinEnvio: ${fmtA(mi.umbral)}, S: ${fmtA(mi.S)}, StockMin: ${fmtA(mi.min)}"><span style="background:rgba(128,128,128,.18);color:var(--muted);font-weight:700;padding:2px 7px;border-radius:5px;border:1px dashed var(--muted);display:inline-block">${fmtA(mi.qty)}</span></td>`; }
       const n = v || 0;
@@ -2479,7 +2473,7 @@ function render() {
       const pr = r.presentacion && r.presentacion.unidadesPorBulto > 1 ? r.presentacion : null;
       const cajaTxt = pr && n > 0 ? ` · ${Math.floor(n / pr.unidadesPorBulto)} ${pr.nombre} x${pr.unidadesPorBulto}${n % pr.unidadesPorBulto ? ` + ${fmtA(n % pr.unidadesPorBulto)} sueltas` : ''}` : '';
       const tip = (id > 0 || cajaTxt) ? `title="ideal ${fmtA(id)}${!pr && n > 0 && id > n ? ' · racionado' : ''}${cajaTxt}"` : '';
-      return stkTd + `<td class="env ${n > 0 ? 'pos' : ''}${isOvr ? ' override' : ''}" ${tip} data-plu="${r.plu}" data-suc="${k}" data-tipo="almacen">${n > 0 ? `<span style="background:var(--verde-cont);color:var(--verde-on-cont);font-weight:700;padding:2px 7px;border-radius:5px;display:inline-block">${fmtA(n)}</span>` : '<span>·</span>'}${cotAviso(r, k, prepKey(k), v)}</td>`; }).join('');
+      return stkTd + `<td class="env ${n > 0 ? 'pos' : ''}${isOvr ? ' override' : ''}" ${tip} data-plu="${r.plu}" data-suc="${k}" data-tipo="almacen">${n > 0 ? `<span style="background:var(--verde-cont);color:var(--verde-on-cont);font-weight:700;padding:2px 7px;border-radius:5px;display:inline-block">${fmtA(n)}</span>` : '<span>·</span>'}</td>`; }).join('');
     const impN = impNormDisplay(r);
     const impPct = impN * 100;
     const d = Math.min(i * 6, 360);
@@ -2502,7 +2496,6 @@ function render() {
 }
 function renderP() {
   const soloPrep = document.getElementById('soloPrep').checked;
-  const soloCot = document.getElementById('soloCot').checked;
   const q = document.getElementById('q').value.trim().toLowerCase();
   const soloEnvio = document.getElementById('soloEnvio').checked;
   const envasarFiltro = document.getElementById('fEnvasar').value;
@@ -2511,8 +2504,7 @@ function renderP() {
     const oc = ocultosP.has(String(r.plu));
     if (oc) return false;
     if (pesablesModo === 'preparacion' && !(r.H > 0) && !(listasData?.siemprePesable||[]).includes(Number(r.plu))) return false;   // prep: ocultar sin stock de depósito (excepto siemprePesable)
-    if (soloCot && !cotTieneAlguna(r, SUC_P, sucVisP, (k) => k)) return false;
-    if (soloPrep ? !prepTieneAlguna(r, SUC_P, sucVisP) : soloEnvio && !soloCot && !algunaSucPideP(r) && !(listasData?.siemprePesable||[]).includes(Number(r.plu))) return false;   // oculta si ninguna sucursal pide envío ni está en Fact (salvo siemprePesable)
+    if (soloPrep ? !prepTieneAlguna(r, SUC_P, sucVisP) : soloEnvio && !algunaSucPideP(r) && !(listasData?.siemprePesable||[]).includes(Number(r.plu))) return false;   // oculta si ninguna sucursal pide envío ni está en Fact (salvo siemprePesable)
     if (envasarFiltro === 'Si' && r.J !== 'Si') return false;
     if (envasarFiltro === 'No' && r.J === 'Si') return false;
     if (q && !(String(r.plu).includes(q) || (r.nombre || '').toLowerCase().includes(q))) return false;
@@ -2529,14 +2521,14 @@ function renderP() {
       const stk = (r.stkSuc || {})[k] || 0;
       const id = (r.ideal || {})[k] || 0;   // teórico (ideal) sin límite de granel/central
       const stkTd = `<td class="env stk" title="Mín: ${fmt((r.mins||{})[k]||0)} · S: ${fmt((r.sLev||{})[k]||0)}">${stk ? fmt(stk) : '·'}</td>`;
+      if (v === 'Fact') return `${stkTd}<td class="env fact" title="ideal ${fmt(id)}"><span>Fact</span></td>`;
       const pvP = prepVigente(k, r.plu, v);
       if (pvP) return `${stkTd}<td class="env prep${pvP.estado === 'parcial' ? ' parcial' : ''}" title="Preparado · pedido ${fmt(esNum(v) ? v : pvP.meta)}"><span>${prepTxt(pvP)}</span></td>`;
-      if (v === 'Fact') return `${stkTd}<td class="env fact" title="ideal ${fmt(id)}"><span>Fact</span></td>`;
       if (v === 'Restringido') return `${stkTd}<td class="env restr" title="Restringido para esta sucursal"><span style="background:rgba(192,57,43,.15);color:#c0392b;font-weight:700;padding:2px 7px;border-radius:5px;border:1px solid rgba(192,57,43,.4);display:inline-block">Restr.</span></td>`;
       const isOvrP = (r.enviarOverride || {})[k];
       return stkTd + (esNum(v) && v > 0
-        ? `<td class="env pos${isOvrP ? ' override' : ''}" title="ideal ${fmt(id)}${id > v ? ' · racionado' : ''}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>${fmt(v)}</span>${cotAviso(r, k, k, v)}</td>`
-        : `<td class="env${isOvrP ? ' override' : ''}" title="${esNum(v) ? (id > 0 ? 'ideal ' + fmt(id) : '') : (v||'')}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>·</span>${cotAviso(r, k, k, v)}</td>`); }).join('');
+        ? `<td class="env pos${isOvrP ? ' override' : ''}" title="ideal ${fmt(id)}${id > v ? ' · racionado' : ''}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>${fmt(v)}</span></td>`
+        : `<td class="env${isOvrP ? ' override' : ''}" title="${esNum(v) ? (id > 0 ? 'ideal ' + fmt(id) : '') : (v||'')}" data-plu="${r.plu}" data-suc="${k}" data-tipo="pesable"><span>·</span></td>`); }).join('');
     const prep = pesablesModo === 'preparacion';
     const impPct = (prioOf(r) / maxImp) * 100;
     const rt = r.BL ? `<span class="${RT_CLASE[r.BL]||''}">${r.BL}</span>` : '·';
