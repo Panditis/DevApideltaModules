@@ -12,6 +12,7 @@ const prepKey = (k) => PREP_ALIAS[k] || k;
 const prepLabel = (k) => (PREP_SUCS.find(([s]) => s === k) || [k, k])[1];
 const PREP_SUC_LS = 'prepSucursal';
 
+let PREP_VENC = {};   // PREP_VENC[suc] = [{ plu, nombre, cant, ultimo }] liberados sin facturar (última semana)
 let PREP = {};   // PREP[suc][plu] = { plu, nombre, cant, meta, estado: parcial|completo|cotizado, extra }
 
 // ── Datos ──────────────────────────────────────────────────────────────────
@@ -26,7 +27,9 @@ async function prepCargarSuc(suc) {
   try {
     const r = await fetch('/api/distribucion/preparado?suc=' + encodeURIComponent(suc));
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return prepNormalizar(await r.json());
+    const j = await r.json();
+    PREP_VENC[suc] = Array.isArray(j.vencidos) ? j.vencidos : [];
+    return prepNormalizar(j);
   } catch (e) { return PREP[suc] || {}; }   // si falla, conserva lo último conocido
 }
 async function prepCargarTodas() {
@@ -244,7 +247,7 @@ async function prepAgregarManual() {
 }
 
 // ── Tab "Preparados" ────────────────────────────────────────────────────────
-const PREP_ESTADO_TXT = { parcial: 'Parcial', completo: 'Completo', cotizado: 'Cotizado' };
+const PREP_ESTADO_TXT = { parcial: 'Parcial', completo: 'Completo', cotizado: 'Cotizado', vencido: 'Vencido' };
 async function prepRenderTab() {
   const selS = document.getElementById('prepT-suc');
   if (!selS.options.length) {
@@ -264,6 +267,13 @@ async function prepRenderTab() {
       if (q && !(String(f.plu).includes(q) || nom.toLowerCase().includes(q))) continue;
       filas.push({ ...f, suc, nom });
     }
+    // Vencidos: preparados sin facturar liberados (hubo facturación + recepción y este producto quedó afuera).
+    for (const v of PREP_VENC[suc] || []) {
+      const nom = v.nombre || prepNombre(v.plu);
+      if (ef && ef !== 'vencido') continue;
+      if (q && !(String(v.plu).includes(q) || nom.toLowerCase().includes(q))) continue;
+      filas.push({ plu: v.plu, cant: v.cant, meta: null, estado: 'vencido', ultimo: v.ultimo, suc, nom });
+    }
   }
   filas.sort((a, b) => prepLabel(a.suc).localeCompare(prepLabel(b.suc)) || a.nom.localeCompare(b.nom));
   document.getElementById('prepT-deshacer').disabled = !sf;
@@ -275,8 +285,8 @@ async function prepRenderTab() {
     <td class="l plu">${f.plu}</td>
     <td class="l">${escHtml(f.nom)}${f.extra ? ' <span class="prep-extra">extra</span>' : ''}</td>
     <td>${fmt(f.cant)}${f.meta ? ' / ' + fmt(f.meta) : ''}</td>
-    <td><span class="prep-badge${f.estado === 'completo' ? '' : ' parcial'}${f.estado === 'cotizado' ? ' cot' : ''}">${PREP_ESTADO_TXT[f.estado] || escHtml(f.estado)}</span></td>
-    <td>${f.estado === 'cotizado' ? '' : `<button onclick="prepEditar(${f.plu},'${f.suc}')">Editar</button>`}</td>
+    <td><span class="prep-badge${f.estado === 'completo' ? '' : ' parcial'}${f.estado === 'cotizado' ? ' cot' : ''}${f.estado === 'vencido' ? ' venc' : ''}"${f.estado === 'vencido' ? ` title="Liberado: se facturó y recibió un envío sin este producto. Último escaneo ${escHtml(String(f.ultimo || '').replace('T', ' ').slice(0, 16))}"` : ''}>${PREP_ESTADO_TXT[f.estado] || escHtml(f.estado)}</span></td>
+    <td>${f.estado === 'cotizado' || f.estado === 'vencido' ? '' : `<button onclick="prepEditar(${f.plu},'${f.suc}')">Editar</button>`}</td>
   </tr>`).join('');
 }
 

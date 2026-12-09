@@ -205,6 +205,7 @@
   .prep-badge,td.env.prep span{background:#dbe7ff;color:#123f99;font-weight:700;font-size:11px;padding:2px 8px;border-radius:6px;display:inline-block;letter-spacing:.02em;white-space:nowrap}
   .prep-badge.parcial,td.env.prep.parcial span{background:#eef3ff;border:1px dashed #5b7fd6}
   .prep-badge.cot{background:#eee;color:#555;border:0}
+  .prep-badge.venc{background:#fde7e9;color:var(--error);border:1px solid #f3b4bb;cursor:help}
   #prep-modo .prep-box{background:var(--card);border-radius:14px;box-shadow:var(--shadow-lg);width:min(640px,96vw);display:flex;flex-direction:column;overflow:hidden}
   .prep-head{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
   .prep-head h3{margin:0;font-family:var(--disp);font-weight:700;font-size:20px;color:var(--verde-dark)}
@@ -844,7 +845,7 @@
         <label for="prepT-suc" style="position:absolute;left:-9999px">Sucursal</label>
         <select id="prepT-suc"></select>
         <label for="prepT-estado" style="position:absolute;left:-9999px">Estado</label>
-        <select id="prepT-estado"><option value="">Todos los estados</option><option value="parcial">Parcial</option><option value="completo">Completo</option><option value="cotizado">Cotizado</option></select>
+        <select id="prepT-estado"><option value="">Todos los estados</option><option value="parcial">Parcial</option><option value="completo">Completo</option><option value="cotizado">Cotizado</option><option value="vencido">Vencido</option></select>
         <input type="search" id="prepT-q" placeholder="Buscar PLU o producto…" aria-label="Buscar preparado">
         <button id="prepT-deshacer" disabled>↶ Deshacer último</button>
         <button class="primary" id="prepT-abrir">📦 Preparar envío</button>
