@@ -88,8 +88,10 @@ async function api(url, opts) {
 }
 const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-function descargar(nombre, mime, contenido) {
-  const url = URL.createObjectURL(new Blob([contenido], { type: mime || 'text/csv;charset=utf-8' }));
+// base64 = bytes exactos (REC-SUC en Latin-1 para Siga); si no, texto (sale UTF-8).
+function descargar(nombre, mime, contenido, base64) {
+  const datos = base64 ? Uint8Array.from(atob(base64), c => c.charCodeAt(0)) : contenido;
+  const url = URL.createObjectURL(new Blob([datos], { type: mime || 'text/csv;charset=utf-8' }));
   const a = el('a'); a.href = url; a.download = nombre;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -307,7 +309,7 @@ async function devolver() {
 
 const descargarRecSuc = () => accion(async () => {
   const j = await post('/api/reparto/envios/exportar-recsuc', { id: det.encargo.id });
-  descargar(j.archivo.nombre, j.archivo.mime, j.archivo.contenido);
+  descargar(j.archivo.nombre, j.archivo.mime, j.archivo.contenido, j.archivo.base64);
   det = { ...det, encargo: { ...det.encargo, ...j.encargo, lineas: det.encargo.lineas } };
   renderDetalle();
   cargar();

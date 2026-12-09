@@ -121,8 +121,8 @@ test('exportar → procesar: sin exportar 409; anterior pendiente 409; en orden 
   assert.strictEqual((await m.llamar('post', '/api/reparto/envios/procesar', { body: { id: 2 } })).code, 409);   // sin exportar
   assert.strictEqual((await m.llamar('post', '/api/reparto/envios/exportar-recsuc', { body: { id: 3 } })).code, 409);   // abierto
   const ex = await m.llamar('post', '/api/reparto/envios/exportar-recsuc', { body: { id: 2 } });
-  assert.deepStrictEqual([ex.code, ex.body.archivo.nombre, ex.body.archivo.mime, ex.body.encargo.exportadoPor], [200, 'REC-SUC_riv_2.csv', 'text/csv;charset=utf-8', 'luis']);
-  assert.strictEqual(ex.body.archivo.contenido, '﻿PLU;Cantidad\r\n1;1.5\r\n2;1\r\n');
+  assert.deepStrictEqual([ex.code, ex.body.archivo.nombre, ex.body.archivo.mime, ex.body.encargo.exportadoPor], [200, 'Importar Stock.csv', 'text/csv;charset=windows-1252', 'luis']);
+  assert.strictEqual(ex.body.archivo.contenido, '5;1;Yerba  "x";1.5;1;1\r\n5;2;P2;1;1;2\r\n');
   assert.ok(m.leer().encargos[1].exportadoAt);
   const pend = await m.llamar('post', '/api/reparto/envios/procesar', { body: { id: 2 } });
   assert.strictEqual(pend.code, 409); assert.match(pend.body.error, /encargo 1/);

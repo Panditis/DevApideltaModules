@@ -291,14 +291,17 @@ test('diferencias / conDif / antiguedadHs', () => {
   assert.strictEqual(rep.antiguedadHs({ ...cerradoE3, cerradoAt: null }), null);
 });
 
-test('CSV REC-SUC: BOM, ;, solo recibido > 0, decimal punto; diferencias escapa ; y "', () => {
-  const g = generarRecSuc(cerradoE3);
-  assert.deepStrictEqual([g.nombre, g.mime], ['REC-SUC_riv_2.csv', 'text/csv;charset=utf-8']);
-  assert.strictEqual(g.contenido, '﻿PLU;Cantidad\r\n1;1.5\r\n2;1\r\n4;0.25\r\n');
+test('REC-SUC = "Importar Stock.csv" de Siga: IdSucursal;PLU;Nombre;Cant;1;PLU, Latin-1, sin encabezado; diferencias escapa ; y "', () => {
+  const g = generarRecSuc({ ...cerradoE3, idSucursal: 5, lineas: [...L3, linea(5, 1, { nombre: 'Dulce Doña ’x’', recibido: 1 })] });
+  assert.deepStrictEqual([g.nombre, g.mime], ['Importar Stock.csv', 'text/csv;charset=windows-1252']);
+  assert.strictEqual(g.contenido, '5;1;Yerba  "x";1.5;1;1\r\n5;2;B;1;1;2\r\n5;4;Nuevo;0.25;1;4\r\n5;5;Dulce Doña ?x?;1;1;5\r\n');
+  const bytes = Buffer.from(g.base64, 'base64');
+  assert.strictEqual(bytes.toString('latin1'), g.contenido);
+  assert.ok(bytes.includes(0xF1));   // ñ en Latin-1, un solo byte
   assert.strictEqual(csvDiferencias(cerradoE3),
     '﻿PLU;Producto;Enviado;Recibido;Diferencia\r\n1;"Yerba; ""x""";2;1.5;-0.5\r\n3;C;1;0;-1\r\n4;Nuevo;0;0.25;0.25\r\n');
   const vacio = { ...cerradoE3, lineas: [linea(1, 2, { recibido: 0 })] };
-  assert.strictEqual(generarRecSuc(vacio).contenido, '﻿PLU;Cantidad\r\n');
+  assert.strictEqual(generarRecSuc(vacio).contenido, '');
   assert.strictEqual(csvDiferencias({ ...cerradoE3, lineas: [linea(1, 2)] }), '﻿PLU;Producto;Enviado;Recibido;Diferencia\r\n');
   assert.ok(csvDiferencias({ ...cerradoE3, lineas: [linea(1, 2, { nombre: 'a\nb', recibido: 1 })] }).includes('"a\nb"'));
 });
