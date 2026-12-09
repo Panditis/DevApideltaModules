@@ -334,7 +334,7 @@ function tilesHTML(tiles, user){
   const emitidos = new Set();
   return tiles.map(m => {
     if (PANTALLAS[m.ref]){
-      const items = PANTALLAS[m.ref].filter(p => tienePermisoFino(user, p.permiso))
+      const items = PANTALLAS[m.ref].filter(p => tienePermisoFino(user, p.permiso) && !(m.ocultas || []).includes(p.href))
         .map(p => ({ ...p, requiereAuth:m.requiereAuth, permitido:m.permitido }));
       return groupHTML(m, items, logueado);
     }

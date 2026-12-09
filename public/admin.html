@@ -666,6 +666,10 @@ function renderModulos() {
           <span class="cell-user">${esc(m.titulo)}</span>
           ${m.soloAdmin ? '<span class="chip chip-adm">Solo admin</span>' : ''}
         </div>
+        ${(m.subrutas || []).length ? `<div class="cell-sub mt-1.5" style="display:flex;flex-wrap:wrap;gap:4px 12px" title="Tildadas: no se muestran en su sub-hub, pero siguen andando por URL">
+          <span>Ocultar en sub-hub:</span>
+          ${m.subrutas.map(h => `<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" data-oculta="${esc(h)}" ${(m.ocultas || []).includes(h) ? 'checked' : ''} ${dis}><span class="mono">${esc(h)}</span></label>`).join('')}
+        </div>` : ''}
       </td>
       <td><span class="mono">${esc(m.ref)}</span></td>
       <td style="text-align:center">
@@ -697,6 +701,7 @@ document.getElementById('btn-guardar-modulos').addEventListener('click', async (
     ref: tr.getAttribute('data-ref'),
     activo: tr.querySelector('input[data-campo=activo]').checked,
     oculto: tr.querySelector('input[data-campo=oculto]').checked,
+    ocultas: [...tr.querySelectorAll('input[data-oculta]:checked')].map(i => i.getAttribute('data-oculta')),
     requiereAuth: tr.querySelector('input[data-campo=requiereAuth]').checked
   }));
   const btn = document.getElementById('btn-guardar-modulos');
