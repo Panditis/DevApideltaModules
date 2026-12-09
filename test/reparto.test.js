@@ -88,6 +88,7 @@ function montar({ idSucursal = 5, esAdmin = false, central = false, cot = {}, di
     tienePermiso: (u, ref) => !!u && ref === 'reparto-central' && (u.esAdmin || central),
     siga: {
       ultimoRecSuc: async () => ({ riv: '2026-12-08 10:00:00', urq: '2026-12-08 10:00:00' }),
+      ultimaCotizacionEntre: async () => ({}),   // sin facturación + recepción posterior: no libera preparados
       cotizadoDesde: async d => { desdes.push(d); return Object.fromEntries(Object.keys(d).map(k => [k, typeof cot === 'function' ? cot(d[k]) : cot])); },
       productosPorPlu: async plus => new Map(plus.map(p => [p, 'P' + p])),
       resolverCodigo: resolver,

@@ -1450,7 +1450,7 @@ function leerListasDistrib() {
   return l;
 }
 // Lecturas de Siga compartidas con reparto (E2): lib/reparto_siga.js.
-const { ultimoRecSuc, cortePorSuc, cotizadoDesde, productosPorPlu, resolverCodigo } = require('../lib/reparto_siga')({
+const { ultimoRecSuc, cortePorSuc, cotizadoDesde, ultimaCotizacionEntre, productosPorPlu, resolverCodigo } = require('../lib/reparto_siga')({
   query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH, RECEPCIONES_PATH: path.join(DATA_DIR, 'recepciones.json') });
 // ── Fact en vivo: productos facturados a cada sucursal desde su última recepción (REC-SUC) ──
 async function calcularFactLive() {
@@ -1485,9 +1485,10 @@ const SUC_A_ALM = Object.fromEntries(Object.entries(ALM_FACT_KEY).map(([ek, fk])
 // Aplica cotizadoAt y vencimiento sobre el store. Los await van primero; el leer-modificar-escribir
 // final es sync para no pisar un escaneo concurrente.
 async function estadoPreparados() {
-  const cot = await cotizadoDesde(prep.desdePendientes(prep.leer(PREPARADOS_PATH).eventos));
+  const desde = prep.desdePendientes(prep.leer(PREPARADOS_PATH).eventos);
+  const [cot, factAntesRec] = await Promise.all([cotizadoDesde(desde), ultimoRecSuc().then(rec => ultimaCotizacionEntre(desde, rec))]);
   const store = prep.leer(PREPARADOS_PATH);
-  const eventos = prep.marcarVencidos(prep.aplicarCotizado(store.eventos, cot));
+  const eventos = prep.marcarVencidos(prep.aplicarCotizado(store.eventos, cot), factAntesRec);
   if (eventos === store.eventos) return store;
   const nuevo = { ...store, eventos };
   prep.escribir(PREPARADOS_PATH, nuevo);

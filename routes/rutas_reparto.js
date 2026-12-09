@@ -191,8 +191,10 @@ module.exports = function crearRutasReparto(deps) {
   // Preparados vigentes como los ve distribución (cotizado/vencido aplicado en memoria).
   // ponytail: no persiste el ajuste; eso lo hace estadoPreparados de distribución al abrir la lista.
   async function ajustePreparados() {
-    const cotPend = await siga.cotizadoDesde(prep.desdePendientes(prep.leer(PREPARADOS_PATH).eventos));
-    return eventos => prep.marcarVencidos(prep.aplicarCotizado(eventos, cotPend));
+    const desde = prep.desdePendientes(prep.leer(PREPARADOS_PATH).eventos);
+    const [cotPend, factAntesRec] = await Promise.all([siga.cotizadoDesde(desde),
+      siga.ultimoRecSuc().then(rec => siga.ultimaCotizacionEntre(desde, rec))]);
+    return eventos => prep.marcarVencidos(prep.aplicarCotizado(eventos, cotPend), factAntesRec);
   }
   async function nombresSucursales() {
     if (!sucursalesSiga) return {};

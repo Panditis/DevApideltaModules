@@ -65,17 +65,21 @@ test('ciclo de la flag: cotización posterior → cotizado; REC-SUC posterior a 
   assert.deepStrictEqual(p.desdePendientes(c), {});
 });
 
-test('vencimiento 48 h: el pendiente deja de restar y se avisa; el cotizado no vence', () => {
+test('liberación: facturación posterior a la preparación + recepción después → vencido; el cotizado no vence', () => {
   let e = ev([], { suc: 'riv', plu: 5, cant: 2, ts: '2026-12-01T08:00:00' });
-  e = ev(e, { suc: 'urq', plu: 5, cant: 1, ts: '2026-12-01T08:00:00', cotizadoAt: null });
+  e = ev(e, { suc: 'riv', plu: 6, cant: 1, ts: '2026-12-02T08:00:00' });   // preparado después de esa facturación
+  e = ev(e, { suc: 'urq', plu: 5, cant: 1, ts: '2026-12-01T08:00:00' });
   e = p.aplicarCotizado(e, { urq: { 5: { primera: '2026-12-01 09:00:00', ultima: '2026-12-01 09:00:00' } } });
-  const ahora = new Date('2026-12-03T09:00:00').getTime();
-  const v = p.marcarVencidos(e, ahora);
+  // riv: última COTIZACION antes del último REC-SUC = 01/12 18:00 (posterior al primer preparado).
+  const v = p.marcarVencidos(e, { riv: '2026-12-01 18:00:00.000', urq: '2026-12-01 18:00:00.000' });
   assert.strictEqual(v[0].vencido, true);
   assert.ok(!v[1].vencido);
-  assert.deepStrictEqual(p.restoPorPlu(v, {}), {});
+  assert.ok(!v[2].vencido);   // cotizado: no vence
+  assert.deepStrictEqual(p.restoPorPlu(v, {}), { 6: 1 });
   assert.deepStrictEqual(p.vencidos(v, 'riv', {}, 0).map(x => [x.plu, x.cant]), [[5, 2]]);
-  assert.strictEqual(p.marcarVencidos(e, new Date('2026-12-02T09:00:00').getTime()), e);
+  // sin facturación + recepción posterior no cambia nada (mismo array)
+  assert.strictEqual(p.marcarVencidos(e, {}), e);
+  assert.strictEqual(p.marcarVencidos(e, { riv: '2026-11-30 10:00:00.000' }), e);
 });
 
 test('leer/escribir: archivo ausente → vacío; corrupto → error; escritura atómica', () => {
