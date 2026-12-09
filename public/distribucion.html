@@ -205,25 +205,18 @@
   .prep-badge,td.env.prep span{background:#dbe7ff;color:#123f99;font-weight:700;font-size:11px;padding:2px 8px;border-radius:6px;display:inline-block;letter-spacing:.02em;white-space:nowrap}
   .prep-badge.parcial,td.env.prep.parcial span{background:#eef3ff;border:1px dashed #5b7fd6}
   .prep-badge.cot{background:#eee;color:#555;border:0}
-  #prep-modo .prep-box{background:var(--card);border-radius:14px;box-shadow:var(--shadow-lg);width:min(980px,96vw);height:92vh;display:flex;flex-direction:column;overflow:hidden}
+  #prep-modo .prep-box{background:var(--card);border-radius:14px;box-shadow:var(--shadow-lg);width:min(640px,96vw);display:flex;flex-direction:column;overflow:hidden}
   .prep-head{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
   .prep-head h3{margin:0;font-family:var(--disp);font-weight:700;font-size:20px;color:var(--verde-dark)}
   .prep-head select{font-size:15px;font-weight:600;padding:6px 10px;border:2px solid var(--verde);border-radius:8px}
   .prep-scan{display:flex;gap:10px;align-items:center;padding:12px 20px;flex-wrap:wrap}
   .prep-scan input[type=text]{flex:1;min-width:220px;font-size:20px;padding:10px 14px;border:2px solid var(--verde);border-radius:10px;outline:none}
   .prep-scan input[type=text]:focus{box-shadow:0 0 0 3px var(--verde-cont)}
-  .prep-fb{margin:0 20px;padding:12px 16px;border-radius:10px;font-size:17px;font-weight:700;background:var(--surface1);color:var(--muted)}
+  .prep-fb{margin:0 20px 18px;padding:12px 16px;border-radius:10px;font-size:17px;font-weight:700;background:var(--surface1);color:var(--muted)}
   .prep-fb.ok{background:var(--verde-cont);color:var(--verde-on-cont)}
   .prep-fb.completo{background:#0e700e;color:#fff}
   .prep-fb.nopedido{background:#fff3cd;color:#6b4c00}
   .prep-fb.desc,.prep-fb.err{background:#fde7e9;color:var(--error)}
-  .prep-body{flex:1;overflow:auto;border-top:1px solid var(--line)}
-  .prep-body table{width:100%}
-  .prep-resumen{padding:8px 20px;font-size:12px;color:var(--muted)}
-  .prep-sub{font-size:11px;color:var(--faint)}
-  .prep-av{white-space:nowrap}
-  .prep-bar{height:5px;background:var(--surface2);border-radius:3px;margin-top:3px;min-width:80px}
-  .prep-bar i{display:block;height:100%;background:var(--verde);border-radius:3px}
   .prep-extra{font-size:10px;font-weight:700;background:#fff3cd;color:#6b4c00;border-radius:4px;padding:1px 5px}
   .prep-vacio{padding:18px;text-align:center;color:var(--muted)}
   .prep-res{display:block;width:100%;text-align:left;padding:7px 10px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;font-size:13px}
@@ -970,10 +963,6 @@
         <button id="prep-deshacer">↶ Deshacer último</button>
       </div>
       <div class="prep-fb" id="prep-feedback" role="status" aria-live="polite"></div>
-      <div class="prep-resumen" id="prep-resumen"></div>
-      <div class="prep-body">
-        <table><thead><tr><th class="l">PLU</th><th class="l">Producto</th><th>Avance</th><th></th></tr></thead><tbody id="prep-body"></tbody></table>
-      </div>
     </div>
   </div>
   <div class="modal-bg" id="prep-manual-modal" role="dialog" aria-modal="true" aria-labelledby="prep-m-tit">

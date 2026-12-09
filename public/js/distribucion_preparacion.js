@@ -108,7 +108,6 @@ async function prepAbrirModo() {
   if (typeof datos !== 'undefined' && !datos.length) faltan.push(cargar());
   if (typeof pCargado !== 'undefined' && !pCargado) faltan.push(cargarP());
   await Promise.all([prepCargarTodas(), ...faltan]);
-  prepRenderLista();
 }
 function prepCerrarModo() {
   document.getElementById('prep-modo').classList.remove('open');
@@ -138,22 +137,6 @@ function prepFilasPendientes(suc) {
     const f = prep[x.plu];
     return { ...x, cant: f ? f.cant : 0, meta: f && f.meta ? f.meta : x.pedido, completo: !!f && f.estado === 'completo', extra: !!f && !!f.extra };
   }).filter(x => !x.completo).sort((a, b) => (b.cant > 0) - (a.cant > 0) || String(a.nombre).localeCompare(String(b.nombre)));
-}
-function prepRenderLista() {
-  const suc = prepSucActual();
-  const filas = prepFilasPendientes(suc);
-  const body = document.getElementById('prep-body');
-  document.getElementById('prep-resumen').textContent = `${filas.length} pendientes · ${prepLabel(suc)}`;
-  if (!filas.length) { body.innerHTML = '<tr><td colspan="5" class="prep-vacio">Sin productos pendientes para esta sucursal.</td></tr>'; return; }
-  body.innerHTML = filas.map(f => {
-    const pct = f.meta > 0 ? Math.min(100, Math.round(f.cant / f.meta * 100)) : 0;
-    return `<tr>
-      <td class="l plu">${f.plu}</td>
-      <td class="l">${escHtml(f.nombre)}${f.extra ? ' <span class="prep-extra">extra</span>' : ''}<div class="prep-sub">${escHtml(f.tipo)}</div></td>
-      <td class="prep-av"><b>${fmt(f.cant) === '·' ? '0' : fmt(f.cant)}</b>/${fmt(f.meta)}<div class="prep-bar"><i style="width:${pct}%"></i></div></td>
-      <td><button onclick="prepEditar(${f.plu})" aria-label="Editar cantidad de ${escHtml(f.nombre)}">Editar</button></td>
-    </tr>`;
-  }).join('');
 }
 
 async function prepProcesarCodigo(codigo) {
@@ -188,7 +171,6 @@ async function prepProcesarCodigo(codigo) {
       : prepFeedback('ok', `OK: ${nom} ${f.meta ? `(${fmt(f.cant)}/${fmt(f.meta)})` : ''}`);
   }
   PREP[suc] = await prepCargarSuc(suc);
-  prepRenderLista();
 }
 function prepEscanear(codigo) {
   prepCola = prepCola.then(() => prepProcesarCodigo(codigo)).catch(e => prepFeedback('err', e.message)).then(() => { if (prepAbierto()) prepFoco(); });
@@ -199,7 +181,7 @@ async function prepDeshacer() {
   const r = await prepPost('deshacer', { suc });
   r._ok ? prepFeedback('ok', 'Deshecho el último registro') : prepFeedback('err', r.error || 'Nada para deshacer');
   PREP[suc] = await prepCargarSuc(suc);
-  prepRenderLista(); prepRenderTab();
+  prepRenderTab();
 }
 async function prepEditar(plu, suc) {
   suc = suc || prepSucActual();
@@ -213,7 +195,7 @@ async function prepEditar(plu, suc) {
   const r = await prepPost('editar', { suc, plu, cant });
   if (!r._ok) return apdAvisar(r.error || 'No se pudo editar la cantidad.', { titulo: 'Error' });
   PREP[suc] = await prepCargarSuc(suc);
-  prepRenderLista(); prepRenderTab();
+  prepRenderTab();
 }
 
 // ── Buscador manual por nombre ──────────────────────────────────────────────
@@ -259,7 +241,6 @@ async function prepAgregarManual() {
   prepFeedback('ok', `Agregado: ${prepSel.nombre} (+${fmt(cant)})`);
   prepCerrarManual();
   PREP[suc] = await prepCargarSuc(suc);
-  prepRenderLista();
 }
 
 // ── Tab "Preparados" ────────────────────────────────────────────────────────
@@ -304,7 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const $ = (id) => document.getElementById(id);
   $('btn-prep').onclick = prepAbrirModo;
   $('prep-cerrar').onclick = prepCerrarModo;
-  $('prep-suc').onchange = () => { localStorage.setItem(PREP_SUC_LS, prepSucActual()); prepRenderLista(); prepFoco(); };
+  $('prep-suc').onchange = () => { localStorage.setItem(PREP_SUC_LS, prepSucActual()); prepFoco(); };
   $('prep-deshacer').onclick = async () => { await prepDeshacer(); prepFoco(); };
   $('prep-manual').onclick = () => prepAbrirManual('');
   $('prep-input').addEventListener('keydown', (e) => {
