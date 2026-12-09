@@ -13,11 +13,13 @@ const FACT = { comprobante: 'X-0001-00000010', fecha: '2026-12-09 08:00:00.000',
 const vacio = () => ({ seq: 0, controles: [] });
 const abrirUno = (store = vacio(), factura = FACT, suc = 'riv') => rep.abrir(store, { suc, idSucursal: 5, factura, usuario: 'ana', ts: 'T0' });
 
-test('faltante por línea: recibido 0 aunque se haya escaneado, revisado; solo abierto', () => {
+test('faltante por línea: recibido = lo controlado (escaneado o corregido, 0 si nada); solo abierto', () => {
   let c = abrirUno().control;
   c = rep.escanear(c, { plu: 100, cant: 1 }).control;
   const r = rep.faltante(c, 100);
-  assert.deepStrictEqual([r.linea.recibido, r.linea.revisado, r.linea.origen], [0, true, 'faltante']);
+  assert.deepStrictEqual([r.linea.recibido, r.linea.revisado, r.linea.origen], [1, true, 'faltante']);
+  assert.strictEqual(rep.faltante(abrirUno().control, 100).linea.recibido, 0);
+  assert.strictEqual(rep.faltante(rep.corregir(abrirUno().control, 100, 1.5).control, 100).linea.recibido, 1.5);
   assert.strictEqual(rep.resumen(r.control).difs, 1);
   assert.throws(() => rep.faltante(r.control, 999), e => e.status === 404);
   const todo = rep.faltante(r.control, 200).control;
