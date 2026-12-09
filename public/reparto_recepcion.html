@@ -279,7 +279,7 @@ function tabla(editable) {
   return wrap;
 }
 
-const ORIGEN = { tilde: 'Tilde', corregir: 'Corregido', escaneo: 'Escaneo' };
+const ORIGEN = { tilde: 'Tilde', corregir: 'Corregido', escaneo: 'Escaneo', faltante: 'Faltante' };
 
 function fila(l, editable) {
   const d = dif(l);
@@ -302,6 +302,7 @@ function fila(l, editable) {
   const acc = el('td', 'px-3 py-2');
   if (editable) {
     const g = el('div', 'flex items-center justify-end gap-2');
+    if (l.enviado > 0 && l.origen !== 'faltante') g.appendChild(boton('Faltante', 'px-3 py-2 rounded-lg border border-crit text-crit text-sm min-h-11', () => faltante(l), `Marcar faltante (recibido 0): ${l.nombre}`));
     g.appendChild(boton('Corregir', 'px-3 py-2 rounded-lg border border-borde text-sm min-h-11', () => corregir(l), `Corregir cantidad de ${l.nombre}`));
     const ok = boton(l.revisado ? '✓ Revisado' : 'Tildar',
       'px-3 py-2 rounded-lg text-sm font-semibold min-h-11 min-w-[104px] ' + (l.revisado ? 'bg-[#e8f3df] text-ok border border-ok' : 'bg-verde text-white'),
@@ -353,6 +354,7 @@ async function abrir(comprobante) {
   }
 }
 
+const faltante = l => accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'faltante' })).linea));
 const tildar = l => accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea));
 
 async function corregir(l) {

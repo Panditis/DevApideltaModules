@@ -138,11 +138,11 @@ module.exports = function crearRutasReparto(deps) {
     const ctx = contexto(req);
     const id = enteroPositivo(b.id, 'id');
     const plu = enteroPositivo(b.plu, 'plu');
-    if (b.accion !== 'tildar' && b.accion !== 'corregir') throw httpError(400, "accion debe ser 'tildar' o 'corregir'");
+    if (!['tildar', 'corregir', 'faltante'].includes(b.accion)) throw httpError(400, "accion debe ser 'tildar', 'corregir' o 'faltante'");
     const recibido = b.accion === 'corregir' ? numero(b.recibido, 'recibido') : null;
     const store = rep.leer(RECEPCIONES_PATH);
     const c = controlDe(store, id, ctx);
-    const r = b.accion === 'tildar' ? rep.tildar(c, plu) : rep.corregir(c, plu, recibido);
+    const r = b.accion === 'corregir' ? rep.corregir(c, plu, recibido) : rep[b.accion](c, plu);
     rep.escribir(RECEPCIONES_PATH, rep.conControl(store, r.control));
     return { linea: r.linea, resumen: rep.resumen(r.control) };
   }));
