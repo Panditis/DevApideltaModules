@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Recepción de encargo · Apidelta</title>
+<title>Recepción de mercadería · Apidelta</title>
 <link rel="icon" href="/favicon.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="/css/apidelta-theme.js"></script>
@@ -13,16 +13,18 @@
 <body class="font-body text-ink">
 <header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
   <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
-    <h1 class="font-disp text-2xl font-bold">RECEPCIÓN DE ENCARGO</h1>
+    <h1 class="font-disp text-2xl font-bold">RECEPCIÓN DE MERCADERÍA</h1>
     <span id="h-suc" class="text-sm"></span>
     <div class="ml-auto flex items-center gap-2">
       <div id="admin-suc" class="hidden items-center gap-2">
         <label for="sel-suc" class="text-sm">Sucursal</label>
         <select id="sel-suc" class="px-2 py-1.5 rounded-lg text-sm text-ink bg-white"></select>
       </div>
+      <label for="f-desde" class="text-sm">Desde</label>
+      <input id="f-desde" type="date" class="px-2 py-1.5 rounded-lg border border-borde text-sm text-ink bg-white">
       <a id="lnk-envios" href="/reparto/envios" class="hidden text-sm">Control de envíos</a>
       <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
-      <a href="/" class="text-sm">← Inicio</a>
+      <a href="/sucursales" class="text-sm">← Sucursales</a>
     </div>
   </div>
 </header>
@@ -37,9 +39,8 @@
 const $ = id => document.getElementById(id);
 let suc = '';              // sucursal activa (la define el server o el admin)
 let esAdmin = false;
-let encargo = null;        // {id, estado, lineas, ...}
-let disponible = null;     // {lineas, desde, hasta} cuando no hay encargo
-let hayNuevas = false;
+let facturaciones = [];    // [{comprobante, fecha, productos, estado, controlId, resumen?}]
+let encargo = null;        // control abierto en pantalla: {id, comprobante, estado, lineas, ...}
 let soloPend = false;
 let ultimoScan = null;     // {tipo:'ok'|'warn'|'crit', msg}
 let cola = Promise.resolve();
@@ -107,12 +108,15 @@ const SONIDOS = { completo: [[1200, 0.08]], sobra: [[300, 0.35]], noVenia: [[300
 async function cargar() {
   mostrarEstado('carga', 'Cargando…');
   $('vista').replaceChildren();
+  encargo = null;
   try {
-    const j = await api('/api/reparto/encargo' + (suc ? '?suc=' + encodeURIComponent(suc) : ''));
+    const q = new URLSearchParams();
+    if (suc) q.set('suc', suc);
+    if ($('f-desde').value) q.set('desde', $('f-desde').value);
+    const j = await api('/api/reparto/control?' + q);
     suc = j.suc || suc;
-    encargo = j.encargo || null;
-    disponible = j.disponible || null;
-    hayNuevas = !!j.hayNuevas;
+    if (j.desde) $('f-desde').value = j.desde;
+    facturaciones = j.facturaciones || [];
     ultimoScan = null;
     armarAdmin(j.sucursales);
     mostrarEstado();
@@ -120,6 +124,14 @@ async function cargar() {
   } catch (e) {
     mostrarEstado('error', e.status === 403 ? 'Tu usuario no tiene una sucursal asignada o no podés ver esa sucursal.' : 'No se pudo cargar: ' + e.message);
   }
+}
+
+async function verControl(id) {
+  try {
+    encargo = (await api('/api/reparto/control/' + id)).control;
+    ultimoScan = null; soloPend = false;
+    render();
+  } catch (e) { await apdAvisar(e.message, { titulo: 'No se pudo abrir el control' }); cargar(); }
 }
 
 function armarAdmin(lista) {
@@ -144,52 +156,61 @@ function armarAdmin(lista) {
 function render() {
   const v = $('vista');
   v.replaceChildren();
-  if (!encargo) return v.appendChild(vistaSinEncargo());
+  if (!encargo) return v.appendChild(vistaLista());
   v.appendChild(abierto() ? vistaAbierto() : vistaCerrado());
   if (abierto()) enfocarScan();
 }
 
 function tarjeta() { return el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5'); }
 
-function vistaSinEncargo() {
+const ESTADO_FACT = { sin_controlar: ['Sin controlar', 'bg-[#fff4ce] text-warn'], abierto: ['En control', 'bg-[#deecf9] text-[#0063b1]'], cerrado: ['Controlada', 'bg-[#e8f3df] text-ok'] };
+
+function vistaLista() {
   const c = tarjeta();
-  if (!disponible || !(disponible.lineas || []).length) {
-    c.appendChild(el('p', 'text-gris text-sm text-center py-6', 'No hay mercadería nueva para recibir. Cuando Casa Central cotice un reparto, aparece acá.'));
+  c.appendChild(el('h2', 'text-lg font-semibold', 'Facturaciones de Casa Central'));
+  if (!facturaciones.length) {
+    c.appendChild(el('p', 'text-gris text-sm text-center py-6', 'No hay facturaciones pendientes desde la fecha elegida. Cuando Casa Central le facture a la sucursal, aparece acá para controlarla.'));
     return c;
   }
-  c.appendChild(el('h2', 'text-lg font-semibold', 'Hay un reparto para recibir'));
-  c.appendChild(el('p', 'text-sm text-gris mt-1', `${fmt(disponible.lineas.length)} renglones cotizados (${disponible.desde || '—'} a ${disponible.hasta || '—'}).`));
-  c.appendChild(boton('Abrir encargo', 'mt-4 px-5 py-2.5 rounded-lg bg-verde text-white font-semibold min-h-11', abrir));
+  c.appendChild(el('p', 'text-sm text-gris mt-1', 'Elegí la facturación que llegó y controlala con el lector o tildando cada producto.'));
+  const ul = el('ul', 'mt-3 divide-y divide-borde');
+  facturaciones.forEach(f => {
+    const li = el('li', 'py-3 flex items-center gap-3 flex-wrap');
+    const [txt, cls] = ESTADO_FACT[f.estado] || [f.estado, ''];
+    li.append(el('span', 'font-semibold tabular-nums', f.comprobante), el('span', 'text-sm text-gris', String(f.fecha || '').replace('T', ' ').slice(0, 16)),
+      el('span', 'text-sm', `${fmt(f.productos)} productos`), el('span', 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls, txt));
+    if (f.resumen && f.estado !== 'sin_controlar') li.appendChild(el('span', 'text-xs ' + (f.resumen.difs ? 'text-crit' : 'text-gris'),
+      f.estado === 'cerrado' ? `${f.resumen.difs} diferencias` : `${f.resumen.revisadas}/${f.resumen.total} revisados`));
+    const btn = f.estado === 'sin_controlar' ? boton('Controlar', 'ml-auto px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11', () => abrir(f.comprobante))
+      : boton(f.estado === 'abierto' ? 'Seguir control' : 'Ver', 'ml-auto px-4 py-2 rounded-lg border border-borde text-sm min-h-11', () => verControl(f.controlId));
+    li.appendChild(btn);
+    ul.appendChild(li);
+  });
+  c.appendChild(ul);
   return c;
 }
 
 function vistaAbierto() {
   const w = el('div', 'space-y-3');
-  const dev = (encargo.devoluciones || []).slice(-1)[0];
-  if (dev) {
-    const b = el('div', 'rounded-lg border border-crit bg-[#fde7e9] text-sm px-4 py-3');
-    b.setAttribute('role', 'alert');
-    b.appendChild(el('p', 'font-semibold text-crit', 'Casa Central devolvió este encargo para corregir'));
-    b.appendChild(el('p', 'mt-1', dev.motivo));
-    b.appendChild(el('p', 'text-xs text-gris mt-1', `${dev.por ? 'Devuelto por ' + dev.por : 'Devuelto'} el ${(dev.at || '').replace('T', ' ').slice(0, 16)}`));
-    w.appendChild(b);
-  }
-  if (hayNuevas) w.appendChild(el('div', 'rounded-lg border border-warn bg-[#fff4ce] text-warn text-sm px-4 py-2',
-    'Hay cotizaciones nuevas. Cerrá este encargo primero para poder abrir el siguiente.'));
+  w.appendChild(volver());
   w.appendChild(barra());
   w.appendChild(escaneo());
   w.appendChild(tabla(true));
   return w;
 }
 
+function volver() {
+  return boton('← Facturaciones', 'text-sm text-gris underline', cargar);
+}
+
 function barra() {
   const r = resumen();
   const b = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3 flex items-center gap-4 flex-wrap');
-  b.appendChild(el('span', 'font-semibold', `Encargo #${encargo.id}`));
+  b.appendChild(el('span', 'font-semibold', `Facturación ${encargo.comprobante}`));
   const cont = el('span', 'text-sm');
   cont.setAttribute('aria-live', 'polite');
   cont.id = 'contador';
-  cont.appendChild(el('b', r.faltan ? 'text-warn' : 'text-ok', `faltan ${r.faltan} renglones`));
+  cont.appendChild(el('b', r.faltan ? 'text-warn' : 'text-ok', `faltan ${r.faltan} productos`));
   cont.appendChild(document.createTextNode(' · '));
   cont.appendChild(el('b', r.difs ? 'text-crit' : 'text-gris', `${r.difs} diferencias`));
   b.appendChild(cont);
@@ -198,10 +219,10 @@ function barra() {
   chk.addEventListener('change', () => { soloPend = chk.checked; render(); });
   lbl.append(chk, document.createTextNode('Solo pendientes'));
   b.appendChild(lbl);
-  const cerrar = boton('Cerrar encargo', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
+  const cerrar = boton('Cerrar control', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
   cerrar.id = 'btn-cerrar';
   cerrar.disabled = r.faltan > 0;
-  if (r.faltan > 0) cerrar.title = 'Revisá todos los renglones para poder cerrar';
+  if (r.faltan > 0) cerrar.title = 'Revisá todos los productos para poder cerrar';
   b.appendChild(cerrar);
   return b;
 }
@@ -244,12 +265,12 @@ function tabla(editable) {
   const ls = (encargo.lineas || []).filter(l => !(editable && soloPend && l.revisado));
   const wrap = el('div', 'rounded-xl border border-borde bg-card shadow-fluent overflow-x-auto');
   if (!ls.length) {
-    wrap.appendChild(el('p', 'text-sm text-gris text-center py-8', editable && soloPend ? 'No quedan renglones pendientes.' : 'El encargo no tiene renglones.'));
+    wrap.appendChild(el('p', 'text-sm text-gris text-center py-8', editable && soloPend ? 'No quedan renglones pendientes.' : 'La facturación no tiene productos.'));
     return wrap;
   }
   const t = el('table', 'w-full text-sm');
   const hr = el('tr');
-  const cols = [['PLU', ''], ['Producto', ''], ['Enviado', 'text-right'], ['Recibido', 'text-right'], ['Dif.', 'text-right'], ['', '']];
+  const cols = [['PLU', ''], ['Producto', ''], ['Facturado', 'text-right'], ['Recibido', 'text-right'], ['Dif.', 'text-right'], ['', '']];
   if (!editable) cols.push(['Origen', '']);
   cols.forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
   const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
@@ -296,18 +317,13 @@ function fila(l, editable) {
 
 function vistaCerrado() {
   const w = el('div', 'space-y-3');
+  w.appendChild(volver());
   const c = tarjeta();
-  c.appendChild(el('h2', 'text-lg font-semibold', `Encargo #${encargo.id} cerrado`));
+  c.appendChild(el('h2', 'text-lg font-semibold', `Facturación ${encargo.comprobante} controlada`));
   const por = [encargo.cerradoPor && ('por ' + encargo.cerradoPor), encargo.cerradoAt && ('el ' + encargo.cerradoAt.replace('T', ' ').slice(0, 16))].filter(Boolean).join(' ');
   const d = (encargo.lineas || []).filter(conDif).length;
-  c.appendChild(el('p', 'text-sm text-gris mt-1', `Solo lectura. ${por}. ${d ? d + ' diferencias informadas a Casa Central.' : 'Sin diferencias.'}`));
+  c.appendChild(el('p', 'text-sm text-gris mt-1', `Solo lectura. Cerrado ${por}. ${d ? d + ' diferencias informadas a Casa Central.' : 'Sin diferencias.'}`));
   w.appendChild(c);
-  if (disponible && (disponible.lineas || []).length) {
-    const n = tarjeta();
-    n.appendChild(el('p', 'text-sm', `Hay un reparto nuevo para recibir (${fmt(disponible.lineas.length)} renglones).`));
-    n.appendChild(boton('Abrir encargo', 'mt-3 px-5 py-2.5 rounded-lg bg-verde text-white font-semibold min-h-11', abrir));
-    w.appendChild(n);
-  }
   w.appendChild(tabla(false));
   return w;
 }
@@ -321,24 +337,24 @@ function reemplazar(linea) {
 
 async function accion(fn) {
   try { await fn(); } catch (e) {
-    await apdAvisar(e.status === 409 ? 'El encargo cambió (probablemente ya se cerró). Se recarga.' : 'No se pudo guardar: ' + e.message);
+    await apdAvisar(e.status === 409 ? 'El control cambió (probablemente ya se cerró). Se recarga.' : 'No se pudo guardar: ' + e.message);
     if (e.status === 409) cargar();
   }
   render();
 }
 
-async function abrir() {
+async function abrir(comprobante) {
   try {
-    const j = await post('/api/reparto/encargo/abrir', esAdmin ? { suc } : {});
-    encargo = j.encargo; disponible = null; hayNuevas = false; ultimoScan = null;
+    const j = await post('/api/reparto/control/abrir', { comprobante, desde: $('f-desde').value, ...(esAdmin ? { suc } : {}) });
+    encargo = j.control; ultimoScan = null; soloPend = false;
     render();
   } catch (e) {
-    await apdAvisar(e.status === 409 ? 'Ya hay un encargo abierto. Se recarga.' : e.message, { titulo: 'No se pudo abrir el encargo' });
+    await apdAvisar(e.message, { titulo: 'No se pudo empezar el control' });
     cargar();
   }
 }
 
-const tildar = l => accion(async () => reemplazar((await post('/api/reparto/encargo/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea));
+const tildar = l => accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea));
 
 async function corregir(l) {
   const v = await apdPedir(`${l.nombre}\nEnviado: ${fmt(l.enviado)}. ¿Cuánto recibiste?`, String(l.recibido), { titulo: 'Corregir cantidad', tipo: 'number' });
@@ -348,13 +364,13 @@ async function corregir(l) {
     await apdAvisar('Ingresá un número mayor o igual a 0.', { titulo: 'Cantidad inválida' });
     return enfocarScan();
   }
-  await accion(async () => reemplazar((await post('/api/reparto/encargo/linea', { id: encargo.id, plu: l.plu, accion: 'corregir', recibido: n })).linea));
+  await accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'corregir', recibido: n })).linea));
 }
 
 async function escanear(codigo) {
   if (!abierto()) return;
   try {
-    let j = await post('/api/reparto/encargo/escanear', { id: encargo.id, codigo });
+    let j = await post('/api/reparto/control/escanear', { id: encargo.id, codigo });
     if (j.pedirCantidad) {
       // PLU o código de barras: se pide la cantidad (la etiqueta de balanza ya trae el peso).
       const v = await apdPedir(`${j.nombre || ''} (PLU ${j.plu})\n¿Cuántos recibiste?`, String(j.sugerida || 1), { titulo: 'Cantidad', tipo: 'number' });
@@ -363,19 +379,19 @@ async function escanear(codigo) {
         ultimoScan = { tipo: 'warn', msg: v === null ? 'Cancelado, no se registró' : 'Cantidad inválida, no se registró' };
         render(); return;
       }
-      j = await post('/api/reparto/encargo/escanear', { id: encargo.id, codigo, cant: n });
+      j = await post('/api/reparto/control/escanear', { id: encargo.id, codigo, cant: n });
     }
     reemplazar(j.linea);
     const l = j.linea, base = `${l.nombre}: ${fmt(l.recibido)}/${fmt(l.enviado)}`;
     if (j.aviso === 'sobra') ultimoScan = { tipo: 'crit', msg: `Sobra: ${base}` };
-    else if (j.aviso === 'noVenia') ultimoScan = { tipo: 'crit', msg: `No venía en el encargo: ${l.nombre}` };
+    else if (j.aviso === 'noVenia') ultimoScan = { tipo: 'crit', msg: `No venía en la facturación: ${l.nombre}` };
     else if (j.aviso === 'completo') ultimoScan = { tipo: 'ok', msg: `Completo: ${base}` };
     else ultimoScan = { tipo: 'warn', msg: base };
     if (j.aviso) pitar(SONIDOS[j.aviso]);
   } catch (e) {
     ultimoScan = { tipo: 'crit', msg: e.datos && e.datos.desconocido ? `Código no reconocido: ${codigo}` : 'Error al escanear: ' + e.message };
     pitar(SONIDOS.desconocido);
-    if (e.status === 409) { await apdAvisar('El encargo ya no está abierto. Se recarga.'); return cargar(); }
+    if (e.status === 409) { await apdAvisar('El control ya no está abierto. Se recarga.'); return cargar(); }
   }
   render();
 }
@@ -384,21 +400,21 @@ async function cerrarEncargo() {
   const r = resumen();
   if (r.faltan) return;
   const ok = await apdConfirmar(
-    `Vas a cerrar el encargo #${encargo.id}.\n${r.total} renglones, ${r.difs} con diferencia.\n\nDespués no se puede modificar.`,
-    { titulo: 'Cerrar encargo', aceptar: 'Cerrar encargo', peligro: r.difs > 0 });
+    `Vas a cerrar el control de ${encargo.comprobante}.\n${r.total} productos, ${r.difs} con diferencia.\n\nDespués no se puede modificar.`,
+    { titulo: 'Cerrar control', aceptar: 'Cerrar control', peligro: r.difs > 0 });
   if (!ok) return enfocarScan();
   try {
-    const j = await post('/api/reparto/encargo/cerrar', { id: encargo.id });
-    encargo = j.encargo;
-    cargar();   // recarga para ofrecer el próximo reparto si ya hay cotizaciones nuevas
+    await post('/api/reparto/control/cerrar', { id: encargo.id });
+    cargar();   // vuelve a la lista de facturaciones
   } catch (e) {
-    if (e.status === 400 && e.datos && e.datos.pendientes != null) await apdAvisar(`Faltan revisar ${e.datos.pendientes} renglones.`, { titulo: 'No se puede cerrar' });
+    if (e.status === 400 && e.datos && e.datos.pendientes != null) await apdAvisar(`Faltan revisar ${e.datos.pendientes} productos.`, { titulo: 'No se puede cerrar' });
     else await apdAvisar(e.message, { titulo: 'No se pudo cerrar' });
     cargar();
   }
 }
 
 $('btn-recargar').addEventListener('click', cargar);
+$('f-desde').addEventListener('change', cargar);
 $('sel-suc').addEventListener('change', e => { suc = e.target.value; cargar(); });
 document.addEventListener('click', e => { if (abierto() && !e.target.closest('button,input,select,dialog')) enfocarScan(); });
 cargar();

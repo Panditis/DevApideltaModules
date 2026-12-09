@@ -1450,8 +1450,8 @@ function leerListasDistrib() {
   return l;
 }
 // Lecturas de Siga compartidas con reparto (E2): lib/reparto_siga.js.
-const { ultimoRecSuc, cortePorSuc, cotizadoDesde, ultimaCotizacionEntre, productosPorPlu, resolverCodigo } = require('../lib/reparto_siga')({
-  query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH, RECEPCIONES_PATH: path.join(DATA_DIR, 'recepciones.json') });
+const { ultimoRecSuc, cotizadoDesde, ultimaCotizacionEntre, productosPorPlu, resolverCodigo } = require('../lib/reparto_siga')({
+  query, getPool, leerJSON, DISTRIB_CONFIG_PATH, PRESENTACIONES_COMPRA_PATH });
 // ── Fact en vivo: productos facturados a cada sucursal desde su última recepción (REC-SUC) ──
 async function calcularFactLive() {
   const sucs = leerJSON(DISTRIB_CONFIG_PATH, {}).sucursales || {};
@@ -1573,7 +1573,7 @@ async function cotizadoSinRecSuc(rec, suc, plu) {
   return c && c.cant > 0 ? c : null;   // neto <= 0 = no cotizado
 }
 async function registrarPreparado(req, { suc, plu, nombre, cant, extra, tipo }) {
-  const rec0 = await cortePorSuc();
+  const rec0 = await ultimoRecSuc();
   const cot = await cotizadoSinRecSuc(rec0, suc, plu);
   const yaVigente = st => !!(prep.totales(st.eventos, rec0)[suc] || {})[String(plu)];
   // Meta: envío de la lista (lo ya facturado sale 'Fact' → no pedido).
@@ -1591,7 +1591,7 @@ async function registrarPreparado(req, { suc, plu, nombre, cant, extra, tipo }) 
 router.get('/api/distribucion/preparado', prepRuta(async (_b, req) => {
   const suc = req.query.suc;
   validarSuc(suc);
-  const [store, rec] = await Promise.all([estadoPreparados(), cortePorSuc()]);
+  const [store, rec] = await Promise.all([estadoPreparados(), ultimoRecSuc()]);
   const porPlu = prep.totales(store.eventos, rec)[suc] || {};
   // ponytail: vencidos de la última semana para avisar; ventana fija.
   const venc = prep.vencidos(store.eventos, suc, rec, Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -1624,7 +1624,7 @@ router.post('/api/distribucion/preparado/agregar', prepRuta(async (b, req) => {
 }));
 router.post('/api/distribucion/preparado/deshacer', prepRuta(async (b, req) => {
   validarSuc(b.suc);
-  const rec = await cortePorSuc();
+  const rec = await ultimoRecSuc();
   const store = prep.leer(PREPARADOS_PATH);   // desde acá sin await hasta escribir
   const r = prep.deshacer(store.eventos, b.suc, usuarioDe(req), rec);
   if (!r) throw err400('No hay escaneos tuyos para deshacer en esta sucursal.');
@@ -1636,7 +1636,7 @@ router.post('/api/distribucion/preparado/editar', prepRuta(async (b, req) => {
   validarSuc(b.suc);
   const plu = validarPluNum(b.plu);
   const cant = validarCant(b.cant, { permitirCero: true });
-  const [rec, nombres] = await Promise.all([cortePorSuc(), productosPorPlu([plu])]);
+  const [rec, nombres] = await Promise.all([ultimoRecSuc(), productosPorPlu([plu])]);
   const cot = await cotizadoSinRecSuc(rec, b.suc, plu);
   const store = prep.leer(PREPARADOS_PATH);   // desde acá sin await
   const g = (prep.totales(store.eventos, rec)[b.suc] || {})[String(plu)];

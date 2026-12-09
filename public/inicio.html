@@ -295,7 +295,6 @@ const GRUPOS = [
 const PANTALLAS = {
   'reparto': [
     { titulo:'Control de envíos', icon:'clipboard-list', href:'/reparto/envios', permiso:'reparto-central' },
-    { titulo:'Recepción', icon:'scan-barcode', href:'/reparto/recepcion' },
   ],
 };
 const tienePermisoFino = (user, p) => !p || !user || user.esAdmin || (Array.isArray(user.modulos) && user.modulos.includes(p));
