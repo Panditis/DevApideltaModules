@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recepción de encargo · Apidelta</title>
+<link rel="icon" href="/favicon.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/css/apidelta-theme.js"></script>
+<link rel="stylesheet" href="/css/apidelta-theme.css">
+<script src="/js/apd-dialogo.js"></script>
+</head>
+<body class="font-body text-ink">
+<header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
+  <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
+    <h1 class="font-disp text-2xl font-bold">RECEPCIÓN DE ENCARGO</h1>
+    <span id="h-suc" class="text-sm"></span>
+    <div class="ml-auto flex items-center gap-2">
+      <div id="admin-suc" class="hidden items-center gap-2">
+        <label for="sel-suc" class="text-sm">Sucursal</label>
+        <select id="sel-suc" class="px-2 py-1.5 rounded-lg text-sm text-ink bg-white"></select>
+      </div>
+      <a id="lnk-envios" href="/reparto/envios" class="hidden text-sm">Control de envíos</a>
+      <button id="btn-recargar" type="button" class="px-3 py-1.5 rounded-lg bg-verde text-white text-sm">Recargar</button>
+      <a href="/" class="text-sm">← Inicio</a>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-4 py-4 space-y-4">
+  <div id="estado" role="status" aria-live="polite"></div>
+  <div id="vista"></div>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let suc = '';              // sucursal activa (la define el server o el admin)
+let esAdmin = false;
+let encargo = null;        // {id, estado, lineas, ...}
+let disponible = null;     // {lineas, desde, hasta} cuando no hay encargo
+let hayNuevas = false;
+let soloPend = false;
+let ultimoScan = null;     // {tipo:'ok'|'warn'|'crit', msg}
+let cola = Promise.resolve();
+
+const fmt = n => (n == null ? '—' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 }));
+const signo = n => (n > 0 ? '+' : '') + fmt(n);
+const dif = l => Math.round((l.recibido - l.enviado) * 1000) / 1000;
+const conDif = l => l.revisado && dif(l) !== 0;
+const abierto = () => encargo && encargo.estado === 'abierto';
+
+function el(tag, cls, texto) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (texto != null) n.textContent = texto;
+  return n;
+}
+function boton(txt, cls, fn, aria) {
+  const b = el('button', cls, txt);
+  b.type = 'button';
+  if (aria) b.setAttribute('aria-label', aria);
+  b.addEventListener('click', fn);
+  return b;
+}
+
+function resumen() {
+  const ls = (encargo && encargo.lineas) || [];
+  const faltan = ls.filter(l => !l.revisado).length;
+  return { total: ls.length, faltan, difs: ls.filter(conDif).length };
+}
+
+function mostrarEstado(tipo, msg) {
+  const box = $('estado');
+  box.replaceChildren();
+  if (!msg) return;
+  const d = el('div', 'rounded-xl border bg-card p-6 text-center text-sm ' + (tipo === 'error' ? 'border-crit text-crit' : 'border-borde text-gris'), msg);
+  if (tipo === 'error') d.appendChild(boton('Reintentar', 'ml-3 px-3 py-1 rounded-lg border border-borde text-ink', cargar));
+  box.appendChild(d);
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || ('Error ' + r.status)), { status: r.status, datos: j });
+  return j;
+}
+const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/* ── Sonido (Web Audio) ── */
+let audio = null;
+function pitar(secuencia) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    let t = audio.currentTime;
+    secuencia.forEach(([freq, dur]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = freq; o.type = 'square'; g.gain.value = 0.15;
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(t + dur); t += dur + 0.06;
+    });
+  } catch (_) { /* sin audio: el aviso visual alcanza */ }
+}
+const SONIDOS = { completo: [[1200, 0.08]], sobra: [[300, 0.35]], noVenia: [[300, 0.18], [300, 0.18], [300, 0.18]], desconocido: [[180, 0.5]] };
+
+/* ── Carga ── */
+async function cargar() {
+  mostrarEstado('carga', 'Cargando…');
+  $('vista').replaceChildren();
+  try {
+    const j = await api('/api/reparto/encargo' + (suc ? '?suc=' + encodeURIComponent(suc) : ''));
+    suc = j.suc || suc;
+    encargo = j.encargo || null;
+    disponible = j.disponible || null;
+    hayNuevas = !!j.hayNuevas;
+    ultimoScan = null;
+    armarAdmin(j.sucursales);
+    mostrarEstado();
+    render();
+  } catch (e) {
+    mostrarEstado('error', e.status === 403 ? 'Tu usuario no tiene una sucursal asignada o no podés ver esa sucursal.' : 'No se pudo cargar: ' + e.message);
+  }
+}
+
+function armarAdmin(lista) {
+  esAdmin = Array.isArray(lista);
+  $('admin-suc').classList.toggle('hidden', !esAdmin);
+  $('admin-suc').classList.toggle('flex', esAdmin);
+  $('lnk-envios').classList.toggle('hidden', !esAdmin);   // solo central/admin (reparto-central)
+  if (esAdmin) {
+    const sel = $('sel-suc');
+    sel.replaceChildren();
+    lista.forEach(s => {
+      const key = typeof s === 'string' ? s : s.suc;
+      sel.appendChild(new Option(typeof s === 'string' ? s : (s.nombre || s.suc), key));
+    });
+    sel.value = suc;
+  }
+  const opt = esAdmin && $('sel-suc').selectedOptions[0];
+  $('h-suc').textContent = opt ? opt.textContent : (suc ? 'Sucursal: ' + suc : '');
+}
+
+/* ── Vistas ── */
+function render() {
+  const v = $('vista');
+  v.replaceChildren();
+  if (!encargo) return v.appendChild(vistaSinEncargo());
+  v.appendChild(abierto() ? vistaAbierto() : vistaCerrado());
+  if (abierto()) enfocarScan();
+}
+
+function tarjeta() { return el('section', 'rounded-xl border border-borde bg-card shadow-fluent p-5'); }
+
+function vistaSinEncargo() {
+  const c = tarjeta();
+  if (!disponible || !(disponible.lineas || []).length) {
+    c.appendChild(el('p', 'text-gris text-sm text-center py-6', 'No hay mercadería nueva para recibir. Cuando Casa Central cotice un reparto, aparece acá.'));
+    return c;
+  }
+  c.appendChild(el('h2', 'text-lg font-semibold', 'Hay un reparto para recibir'));
+  c.appendChild(el('p', 'text-sm text-gris mt-1', `${fmt(disponible.lineas.length)} renglones cotizados (${disponible.desde || '—'} a ${disponible.hasta || '—'}).`));
+  c.appendChild(boton('Abrir encargo', 'mt-4 px-5 py-2.5 rounded-lg bg-verde text-white font-semibold min-h-11', abrir));
+  return c;
+}
+
+function vistaAbierto() {
+  const w = el('div', 'space-y-3');
+  const dev = (encargo.devoluciones || []).slice(-1)[0];
+  if (dev) {
+    const b = el('div', 'rounded-lg border border-crit bg-[#fde7e9] text-sm px-4 py-3');
+    b.setAttribute('role', 'alert');
+    b.appendChild(el('p', 'font-semibold text-crit', 'Casa Central devolvió este encargo para corregir'));
+    b.appendChild(el('p', 'mt-1', dev.motivo));
+    b.appendChild(el('p', 'text-xs text-gris mt-1', `${dev.por ? 'Devuelto por ' + dev.por : 'Devuelto'} el ${(dev.at || '').replace('T', ' ').slice(0, 16)}`));
+    w.appendChild(b);
+  }
+  if (hayNuevas) w.appendChild(el('div', 'rounded-lg border border-warn bg-[#fff4ce] text-warn text-sm px-4 py-2',
+    'Hay cotizaciones nuevas. Cerrá este encargo primero para poder abrir el siguiente.'));
+  w.appendChild(barra());
+  w.appendChild(escaneo());
+  w.appendChild(tabla(true));
+  return w;
+}
+
+function barra() {
+  const r = resumen();
+  const b = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3 flex items-center gap-4 flex-wrap');
+  b.appendChild(el('span', 'font-semibold', `Encargo #${encargo.id}`));
+  const cont = el('span', 'text-sm');
+  cont.setAttribute('aria-live', 'polite');
+  cont.id = 'contador';
+  cont.appendChild(el('b', r.faltan ? 'text-warn' : 'text-ok', `faltan ${r.faltan} renglones`));
+  cont.appendChild(document.createTextNode(' · '));
+  cont.appendChild(el('b', r.difs ? 'text-crit' : 'text-gris', `${r.difs} diferencias`));
+  b.appendChild(cont);
+  const lbl = el('label', 'text-sm flex items-center gap-2 ml-auto');
+  const chk = el('input', 'w-5 h-5 accent-verde'); chk.type = 'checkbox'; chk.checked = soloPend;
+  chk.addEventListener('change', () => { soloPend = chk.checked; render(); });
+  lbl.append(chk, document.createTextNode('Solo pendientes'));
+  b.appendChild(lbl);
+  const cerrar = boton('Cerrar encargo', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
+  cerrar.id = 'btn-cerrar';
+  cerrar.disabled = r.faltan > 0;
+  if (r.faltan > 0) cerrar.title = 'Revisá todos los renglones para poder cerrar';
+  b.appendChild(cerrar);
+  return b;
+}
+
+function escaneo() {
+  const w = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3');
+  const f = el('form', 'flex items-center gap-3 flex-wrap');
+  const lab = el('label', 'text-sm font-semibold', 'Escanear (opcional)');
+  lab.htmlFor = 'scan';
+  const inp = el('input', 'flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-borde text-base min-h-11');
+  Object.assign(inp, { id: 'scan', type: 'text', autocomplete: 'off', placeholder: 'Pasá el lector por la etiqueta o caja' });
+  inp.setAttribute('inputmode', 'none'); // el lector escribe como teclado; no abre el teclado virtual en tablet
+  f.append(lab, inp);
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    const codigo = inp.value.trim();
+    inp.value = '';
+    if (codigo) cola = cola.then(() => escanear(codigo));
+  });
+  w.appendChild(f);
+  const msg = el('p', 'text-sm mt-2 min-h-5');
+  msg.id = 'scan-msg';
+  msg.setAttribute('aria-live', 'assertive');
+  w.appendChild(msg);
+  pintarScan(msg);
+  return w;
+}
+
+function pintarScan(msg) {
+  msg = msg || $('scan-msg');
+  if (!msg) return;
+  const cls = { ok: 'text-ok', warn: 'text-warn', crit: 'text-crit' };
+  msg.className = 'text-sm mt-2 min-h-5 font-semibold ' + (ultimoScan ? cls[ultimoScan.tipo] : '');
+  msg.textContent = ultimoScan ? ultimoScan.msg : '';
+}
+
+function enfocarScan() { const i = $('scan'); if (i) i.focus({ preventScroll: true }); }
+
+function tabla(editable) {
+  const ls = (encargo.lineas || []).filter(l => !(editable && soloPend && l.revisado));
+  const wrap = el('div', 'rounded-xl border border-borde bg-card shadow-fluent overflow-x-auto');
+  if (!ls.length) {
+    wrap.appendChild(el('p', 'text-sm text-gris text-center py-8', editable && soloPend ? 'No quedan renglones pendientes.' : 'El encargo no tiene renglones.'));
+    return wrap;
+  }
+  const t = el('table', 'w-full text-sm');
+  const hr = el('tr');
+  const cols = [['PLU', ''], ['Producto', ''], ['Enviado', 'text-right'], ['Recibido', 'text-right'], ['Dif.', 'text-right'], ['', '']];
+  if (!editable) cols.push(['Origen', '']);
+  cols.forEach(([h, c]) => hr.appendChild(el('th', 'px-3 py-2 font-semibold text-left ' + c, h)));
+  const th = el('thead', 'bg-bg text-gris text-xs uppercase'); th.appendChild(hr); t.appendChild(th);
+  const tb = el('tbody');
+  ls.forEach(l => tb.appendChild(fila(l, editable)));
+  t.appendChild(tb); wrap.appendChild(t);
+  return wrap;
+}
+
+const ORIGEN = { tilde: 'Tilde', corregir: 'Corregido', escaneo: 'Escaneo' };
+
+function fila(l, editable) {
+  const d = dif(l);
+  const tr = el('tr', 'border-t border-borde ' + (conDif(l) ? 'bg-[#fff4ce]/50' : l.revisado ? 'bg-[#e8f3df]/40' : ''));
+  tr.appendChild(el('td', 'px-3 py-2 tabular-nums text-gris', l.plu));
+  const nom = el('td', 'px-3 py-2', l.nombre);
+  if (l.enviado === 0) nom.appendChild(el('span', 'ml-2 text-xs font-semibold text-crit', 'NO VENÍA'));
+  tr.appendChild(nom);
+  tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.enviado)));
+  const rec = el('td', 'px-3 py-2 text-right tabular-nums font-semibold', fmt(l.recibido));
+  if (!l.revisado && l.escaneado > 0) rec.appendChild(el('span', 'block text-xs font-normal text-gris', `escaneado ${fmt(l.escaneado)}/${fmt(l.enviado)}`));
+  tr.appendChild(rec);
+  const dtd = el('td', 'px-3 py-2 text-right tabular-nums');
+  if (conDif(l)) {
+    const s = el('span', 'font-semibold text-crit', '⚠ ' + signo(d));
+    s.setAttribute('aria-label', 'Diferencia ' + signo(d));
+    dtd.appendChild(s);
+  } else dtd.textContent = l.revisado ? '0' : '';
+  tr.appendChild(dtd);
+  const acc = el('td', 'px-3 py-2');
+  if (editable) {
+    const g = el('div', 'flex items-center justify-end gap-2');
+    g.appendChild(boton('Corregir', 'px-3 py-2 rounded-lg border border-borde text-sm min-h-11', () => corregir(l), `Corregir cantidad de ${l.nombre}`));
+    const ok = boton(l.revisado ? '✓ Revisado' : 'Tildar',
+      'px-3 py-2 rounded-lg text-sm font-semibold min-h-11 min-w-[104px] ' + (l.revisado ? 'bg-[#e8f3df] text-ok border border-ok' : 'bg-verde text-white'),
+      () => tildar(l), `${l.revisado ? 'Revisado' : 'Tildar'}: ${l.nombre}`);
+    ok.setAttribute('aria-pressed', l.revisado);
+    g.appendChild(ok); acc.appendChild(g);
+  } else acc.textContent = l.revisado ? '✓' : '';
+  tr.appendChild(acc);
+  if (!editable) tr.appendChild(el('td', 'px-3 py-2 text-gris', ORIGEN[l.origen] || ''));
+  return tr;
+}
+
+function vistaCerrado() {
+  const w = el('div', 'space-y-3');
+  const c = tarjeta();
+  c.appendChild(el('h2', 'text-lg font-semibold', `Encargo #${encargo.id} cerrado`));
+  const por = [encargo.cerradoPor && ('por ' + encargo.cerradoPor), encargo.cerradoAt && ('el ' + encargo.cerradoAt.replace('T', ' ').slice(0, 16))].filter(Boolean).join(' ');
+  const d = (encargo.lineas || []).filter(conDif).length;
+  c.appendChild(el('p', 'text-sm text-gris mt-1', `Solo lectura. ${por}. ${d ? d + ' diferencias informadas a Casa Central.' : 'Sin diferencias.'}`));
+  w.appendChild(c);
+  if (disponible && (disponible.lineas || []).length) {
+    const n = tarjeta();
+    n.appendChild(el('p', 'text-sm', `Hay un reparto nuevo para recibir (${fmt(disponible.lineas.length)} renglones).`));
+    n.appendChild(boton('Abrir encargo', 'mt-3 px-5 py-2.5 rounded-lg bg-verde text-white font-semibold min-h-11', abrir));
+    w.appendChild(n);
+  }
+  w.appendChild(tabla(false));
+  return w;
+}
+
+/* ── Acciones ── */
+function reemplazar(linea) {
+  if (!linea) return;
+  const i = encargo.lineas.findIndex(l => l.plu === linea.plu);
+  if (i >= 0) encargo.lineas[i] = linea; else encargo.lineas.push(linea);
+}
+
+async function accion(fn) {
+  try { await fn(); } catch (e) {
+    await apdAvisar(e.status === 409 ? 'El encargo cambió (probablemente ya se cerró). Se recarga.' : 'No se pudo guardar: ' + e.message);
+    if (e.status === 409) cargar();
+  }
+  render();
+}
+
+async function abrir() {
+  try {
+    const j = await post('/api/reparto/encargo/abrir', esAdmin ? { suc } : {});
+    encargo = j.encargo; disponible = null; hayNuevas = false; ultimoScan = null;
+    render();
+  } catch (e) {
+    await apdAvisar(e.status === 409 ? 'Ya hay un encargo abierto. Se recarga.' : e.message, { titulo: 'No se pudo abrir el encargo' });
+    cargar();
+  }
+}
+
+const tildar = l => accion(async () => reemplazar((await post('/api/reparto/encargo/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea));
+
+async function corregir(l) {
+  const v = await apdPedir(`${l.nombre}\nEnviado: ${fmt(l.enviado)}. ¿Cuánto recibiste?`, String(l.recibido), { titulo: 'Corregir cantidad', tipo: 'number' });
+  if (v == null) return enfocarScan();
+  const n = Number(String(v).replace(',', '.'));
+  if (v.trim() === '' || !Number.isFinite(n) || n < 0) {
+    await apdAvisar('Ingresá un número mayor o igual a 0.', { titulo: 'Cantidad inválida' });
+    return enfocarScan();
+  }
+  await accion(async () => reemplazar((await post('/api/reparto/encargo/linea', { id: encargo.id, plu: l.plu, accion: 'corregir', recibido: n })).linea));
+}
+
+async function escanear(codigo) {
+  if (!abierto()) return;
+  try {
+    const j = await post('/api/reparto/encargo/escanear', { id: encargo.id, codigo });
+    reemplazar(j.linea);
+    const l = j.linea, base = `${l.nombre}: ${fmt(l.recibido)}/${fmt(l.enviado)}`;
+    if (j.aviso === 'sobra') ultimoScan = { tipo: 'crit', msg: `Sobra: ${base}` };
+    else if (j.aviso === 'noVenia') ultimoScan = { tipo: 'crit', msg: `No venía en el encargo: ${l.nombre}` };
+    else if (j.aviso === 'completo') ultimoScan = { tipo: 'ok', msg: `Completo: ${base}` };
+    else ultimoScan = { tipo: 'warn', msg: base };
+    if (j.aviso) pitar(SONIDOS[j.aviso]);
+  } catch (e) {
+    ultimoScan = { tipo: 'crit', msg: e.datos && e.datos.desconocido ? `Código no reconocido: ${codigo}` : 'Error al escanear: ' + e.message };
+    pitar(SONIDOS.desconocido);
+    if (e.status === 409) { await apdAvisar('El encargo ya no está abierto. Se recarga.'); return cargar(); }
+  }
+  render();
+}
+
+async function cerrarEncargo() {
+  const r = resumen();
+  if (r.faltan) return;
+  const ok = await apdConfirmar(
+    `Vas a cerrar el encargo #${encargo.id}.\n${r.total} renglones, ${r.difs} con diferencia.\n\nDespués no se puede modificar.`,
+    { titulo: 'Cerrar encargo', aceptar: 'Cerrar encargo', peligro: r.difs > 0 });
+  if (!ok) return enfocarScan();
+  try {
+    const j = await post('/api/reparto/encargo/cerrar', { id: encargo.id });
+    encargo = j.encargo;
+    cargar();   // recarga para ofrecer el próximo reparto si ya hay cotizaciones nuevas
+  } catch (e) {
+    if (e.status === 400 && e.datos && e.datos.pendientes != null) await apdAvisar(`Faltan revisar ${e.datos.pendientes} renglones.`, { titulo: 'No se puede cerrar' });
+    else await apdAvisar(e.message, { titulo: 'No se pudo cerrar' });
+    cargar();
+  }
+}
+
+$('btn-recargar').addEventListener('click', cargar);
+$('sel-suc').addEventListener('change', e => { suc = e.target.value; cargar(); });
+document.addEventListener('click', e => { if (abierto() && !e.target.closest('button,input,select,dialog')) enfocarScan(); });
+cargar();
+</script>
+</body>
+</html>
