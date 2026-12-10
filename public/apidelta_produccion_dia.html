@@ -26,11 +26,11 @@
   --s-prog-bg:#E3F2FD;--s-prog-c:#1565C0;--s-prog-border:#90CAF9;
   --s-done-bg:rgba(14,112,14,.10);--s-done-c:#0e700e;--s-done-border:rgba(14,112,14,.30);
   --c-alta:#a4262c;--c-media:#8a5d00;--c-baja:#0e700e;--c-urgente:#FF1744;
-  --radius:12px;--radius-sm:8px;--radius-chip:999px;--radius-lg:16px;--radius-xl:24px;
-  --elev-1:0 1px 2px rgba(0,0,0,.18),0 1px 3px 1px rgba(0,0,0,.10);
-  --elev-2:0 1px 2px rgba(0,0,0,.18),0 2px 6px 2px rgba(0,0,0,.10);
-  --elev-3:0 4px 8px 3px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.18);
-  --elev-4:0 6px 10px 4px rgba(0,0,0,.12),0 2px 3px rgba(0,0,0,.18);
+  --radius:12px;--radius-sm:8px;--radius-chip:999px;--radius-lg:12px;--radius-xl:12px;
+  --elev-1:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1);
+  --elev-2:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1);
+  --elev-3:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1);
+  --elev-4:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1);
 }
 html{scroll-behavior:smooth}
 body{font-family:system-ui,'Segoe UI',sans-serif;font-size:16px;background:var(--bg);color:var(--text);min-height:100vh}
@@ -66,147 +66,129 @@ header.acrylic .hdr-menu-btn{width:34px;height:34px;background:none;border:1px s
 header.acrylic .hdr-menu-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:9px 12px;border-radius:6px;font-size:14px;color:#242423;cursor:pointer}
 header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 
-/* FILTER BAR */
-.filter-bar{background:var(--bg);border-bottom:1px solid var(--border);overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+/* FILTROS (debajo del navbar, dentro del mismo bloque sticky) */
+.filter-bar{background:#fff;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
 .filter-bar::-webkit-scrollbar{display:none}
-.filter-inner{max-width:1200px;margin:0 auto;display:flex;gap:6px;padding:8px 16px}
-.filter-chip{display:flex;align-items:center;gap:5px;padding:5px 12px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:var(--surface);color:var(--text-muted);font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:.5px;cursor:pointer;white-space:nowrap;transition:.12s}
+.filter-inner{max-width:1500px;margin:0 auto;display:flex;gap:8px;padding:8px 16px}
+.filter-chip{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:#fff;color:var(--text-muted);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
 .filter-chip:hover{border-color:var(--green);color:var(--green)}
-.filter-chip.active{background:var(--green);color:#fff;border-color:var(--green)}
-.chip-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.chip-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.filter-chip .fcount{font-weight:700;font-size:12px;background:rgba(26,28,24,.07);padding:0 7px;border-radius:999px;min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+.filter-chip.active{border-color:currentColor}
+.filter-chip.f-all.active{background:var(--green);border-color:var(--green);color:#fff}
+.filter-chip.f-all.active .fcount{background:rgba(255,255,255,.25)}
+.filter-chip.f-pend.active{background:var(--s-pend-bg);color:var(--s-pend-c)}
+.filter-chip.f-prog.active{background:var(--s-prog-bg);color:var(--s-prog-c)}
+.filter-chip.f-done.active{background:var(--s-done-bg);color:var(--c-baja)}
+.filter-chip.f-alta.active{background:rgba(164,38,44,.12);color:var(--c-alta)}
+.filter-chip.f-urgente.active{background:var(--c-urgente);border-color:var(--c-urgente);color:#fff}
 
 /* MAIN */
-.main-layout{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+.main-layout{max-width:1500px;margin:0 auto;padding:16px 16px 40px}
+.board-wrap{display:flex;gap:16px;align-items:flex-start}
+/* top: alto del bloque sticky (navbar + filtros) más un respiro. */
+.notas-dia{flex:0 0 250px;max-width:250px;position:sticky;top:164px;background:#fff8e1;border:1px solid #ffe082;border-left:4px solid #ffb300;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.55;color:#5d4037;white-space:pre-wrap;word-break:break-word}
+.notas-dia .notas-dia-tit{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#8a5d00;margin-bottom:8px;display:flex;align-items:center;gap:6px}
 
-/* PROGRESS CARD */
-.progress-card{background:var(--surface);border-radius:var(--radius);padding:14px 18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.08);display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--border)}
-.progress-label{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted)}
-.progress-bar-wrap{flex:1;min-width:120px;height:6px;background:#E8E8E8;border-radius:3px;overflow:hidden}
-.progress-bar-fill{height:100%;background:var(--green);border-radius:3px;transition:.4s}
-.progress-pct{font-family:system-ui,'Segoe UI',sans-serif;font-size:18px;font-weight:800;color:var(--green-dark);min-width:40px;text-align:right}
-.progress-detail{font-size:12px;color:var(--text-muted);width:100%}
+/* AVANCE */
+.progress-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.progress-label{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}
+.progress-bar-wrap{flex:1;min-width:120px;height:6px;background:#e4e8df;border-radius:3px;overflow:hidden}
+.progress-bar-fill{height:100%;background:var(--green);border-radius:3px;transition:width .4s ease}
+.progress-pct{font-size:18px;font-weight:700;color:var(--green);min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.progress-detail{font-size:12px;color:var(--text-muted);width:100%;font-variant-numeric:tabular-nums}
 
 /* SECCIÓN */
-.section{margin-bottom:24px;animation:fadeUp .25s ease both}
-@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-.section-header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
-.section-badge{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:10px;color:#fff;background:var(--green);padding:2px 7px;border-radius:4px;letter-spacing:1px}
-.section-title{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:18px;color:var(--text)}
-.section-count{margin-left:auto;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;color:var(--text-muted);padding:2px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface)}
+.section{margin-bottom:20px}
+.section-header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.section-badge{font-weight:700;font-size:11px;color:var(--green);border:1px solid var(--border);background:#fff;padding:1px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
+.section-title{font-weight:700;font-size:20px;color:var(--text)}
+.section-count{margin-left:auto;font-size:12px;color:var(--text-muted);padding:2px 10px;border-radius:999px;border:1px solid var(--border);background:#fff;font-variant-numeric:tabular-nums}
 
 /* TABLA */
 /* table-layout:fixed → manda el colgroup. Sin esto, un envase/tapa largo estira su columna
-   y aplasta a Cantidad, que queda ilegible. */
-.prod-table{width:100%;table-layout:fixed;border-collapse:collapse;border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.08);border:1px solid var(--border)}
-/* Red de contención: con table-layout:fixed, contenido que no encoge se derramaría sobre
-   la columna vecina. Que recorte antes que solaparse. */
-.prod-table td{overflow:hidden}
-.prod-table th{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-muted);background:#F8F8F8;padding:8px 14px;text-align:left;border-bottom:1px solid var(--border)}
-.prod-table td{background:var(--surface);padding:11px 14px;font-size:14px;border-bottom:1px solid #F0F0F0;vertical-align:middle}
+   y aplasta a Cantidad, que queda ilegible. td{overflow:hidden}: con layout fijo, lo que no
+   encoge se derramaría sobre la columna vecina; que recorte antes que solaparse. */
+.prod-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1)}
+.prod-table th{font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);background:#f7f9f4;padding:8px 14px;text-align:left;border-bottom:1px solid var(--border)}
+.prod-table td{background:#fff;padding:12px 14px;font-size:15px;border-bottom:1px solid #eef1ea;vertical-align:middle;overflow:hidden;font-variant-numeric:tabular-nums}
 .prod-table tr:last-child td{border-bottom:none}
-.prod-table tr:hover td{background:#FAFAFA}
+.prod-table tr:hover td{background:#f5f8f1}
 
-/* CHIPS */
-.chip-estado{display:inline-flex;align-items:center;gap:4px;padding:6px 14px;border-radius:var(--radius-chip);font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;font-weight:800;cursor:pointer;border:none;transition:.12s;white-space:nowrap;user-select:none;letter-spacing:.3px}
-.chip-estado:active{transform:scale(.97)}
+/* CHIPS DE ESTADO Y CRITICIDAD */
+.chip-estado{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;border:none;white-space:nowrap;user-select:none;transition:filter 140ms ease}
+.chip-estado:hover{filter:brightness(.96)}
 .chip-estado.pendiente{background:var(--s-pend-bg);color:var(--s-pend-c)}
 .chip-estado.en_proceso{background:var(--s-prog-bg);color:var(--s-prog-c)}
 .chip-estado.listo{background:var(--s-done-bg);color:var(--s-done-c)}
-.chip-crit{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:4px;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;white-space:nowrap;letter-spacing:.3px}
+.chip-crit{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .chip-crit.alta{color:var(--c-alta);background:rgba(164,38,44,.12)}
 .chip-crit.media{color:var(--c-media);background:var(--s-pend-bg)}
 .chip-crit.baja{color:var(--c-baja);background:var(--s-done-bg)}
-.chip-crit.urgente{color:#fff;background:var(--c-urgente);font-weight:900;letter-spacing:1px;text-transform:uppercase;border:1.5px solid #fff;text-shadow:0 1px 2px rgba(0,0,0,.35);transform-origin:center;animation:urgentePulse 1s ease-in-out infinite}
-@keyframes urgentePulse{0%{box-shadow:0 0 0 0 rgba(255,23,68,.75);transform:scale(1)}50%{transform:scale(1.1)}70%{box-shadow:0 0 0 11px rgba(255,23,68,0)}100%{box-shadow:0 0 0 0 rgba(255,23,68,0);transform:scale(1)}}
-/* CONCILIACION POR MOVIMIENTO */
-.conc-mov-block{border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:12px;background:var(--bg)}
-.conc-mov-block:last-child{margin-bottom:0}
-.conc-mov-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-family:system-ui,'Segoe UI',sans-serif}
-.conc-mov-title{font-weight:800;font-size:14px;color:var(--text)}
-.chip-mov-ok{display:inline-block;padding:2px 10px;border-radius:var(--radius-chip);font-size:11px;font-weight:700;background:var(--s-done-bg);color:var(--s-done-c)}
-.chip-mov-pend{display:inline-block;padding:2px 10px;border-radius:var(--radius-chip);font-size:11px;font-weight:700;background:var(--s-pend-bg);color:var(--s-pend-c)}
-/* Botones acción */
-.btn-del{background:none;border:none;cursor:pointer;font-size:16px;padding:6px 7px;border-radius:6px;transition:.12s;line-height:1;color:#9E9E9E}
-.btn-del:hover{background:#F5F5F5;color:#424242}
-.btn-formula{display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid var(--border,#ddd);cursor:pointer;font-size:12px;padding:4px 9px;border-radius:6px;transition:.12s;line-height:1;color:var(--text-muted,#757575);font-family:inherit}
-.btn-formula:hover{background:#F5F5F5;color:#424242}
+/* Urgente es una alarma de sala: el rojo vivo y el pulso son a propósito (no tiene token). */
+.chip-crit.urgente{color:#fff;background:var(--c-urgente);font-weight:800;letter-spacing:.04em;text-transform:uppercase;animation:urgentePulse 1s ease-in-out infinite}
+@keyframes urgentePulse{0%{box-shadow:0 0 0 0 rgba(255,23,68,.7)}70%{box-shadow:0 0 0 10px rgba(255,23,68,0)}100%{box-shadow:0 0 0 0 rgba(255,23,68,0)}}
 
-/* PRESENTACIONES (desplegable) + TAMBOR */
-.tambor-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:800;background:var(--s-pend-bg);color:var(--s-pend-c);padding:1px 7px;border-radius:10px;margin-left:6px;white-space:nowrap;display:inline-block}
-.cliente-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:800;background:#EDE7F6;color:#4527A0;padding:1px 7px;border-radius:10px;margin-left:6px;white-space:nowrap;display:inline-block}
+/* CONCILIACIÓN POR MOVIMIENTO */
+.conc-mov-block{border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:12px;background:var(--bg)}
+.conc-mov-block:last-child{margin-bottom:0}
+.conc-mov-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.conc-mov-title{font-weight:700;font-size:14px;color:var(--text)}
+.chip-mov-ok,.chip-mov-pend{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:600}
+.chip-mov-ok{background:var(--s-done-bg);color:var(--s-done-c)}
+.chip-mov-pend{background:var(--s-pend-bg);color:var(--s-pend-c)}
+
+/* BOTONES DE FILA */
+.btn-del{background:none;border:none;cursor:pointer;font-size:15px;padding:5px 7px;border-radius:6px;line-height:1;color:var(--text-muted);transition:background-color 140ms ease}
+.btn-del:hover{background:#f5f8f1;color:var(--text)}
+.btn-formula{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--border);cursor:pointer;font-size:12px;padding:5px 9px;border-radius:6px;line-height:1;color:var(--text);font-family:inherit;transition:background-color 140ms ease,border-color 140ms ease}
+.btn-formula:hover{background:#f5f8f1;border-color:var(--green)}
+
+/* CHIPS DE PRODUCTO (tambor, cliente, reserva, envase) */
+.tambor-chip,.cliente-chip,.chip-reserva{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap;display:inline-block}
+.tambor-chip,.cliente-chip{margin-left:6px}
+.tambor-chip{background:var(--s-pend-bg);color:var(--s-pend-c)}
+.cliente-chip{background:#ede7f6;color:#4527a0}
 .chips-reserva{display:inline-flex;gap:4px;margin-left:6px;flex-wrap:wrap;vertical-align:middle}
-.chip-reserva{font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:800;background:#E0F2F1;color:#00695C;padding:1px 7px;border-radius:10px;white-space:nowrap;display:inline-block}
-/* Chip envase+tapa: inline-block con una línea por ítem. Con inline-flex el texto que
-   envuelve se salía del fondo redondeado. */
-.envase-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:12.5px;font-weight:800;background:var(--green-light,#E8F0E3);color:var(--green-dark,#2E4020);border:1px solid rgba(64,89,54,.3);padding:3px 9px;border-radius:10px;display:inline-block;max-width:100%;line-height:1.35;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.chip-reserva{background:#e0f2f1;color:#00695c}
+/* inline-block con una línea por ítem: con inline-flex el texto que envuelve se salía del fondo. */
+.envase-chip{font-size:12.5px;font-weight:600;background:var(--green-light);color:var(--green-dark);border:1px solid rgba(64,89,54,.25);padding:3px 9px;border-radius:8px;display:inline-block;max-width:100%;line-height:1.35;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 .envase-chip .pack-line{display:block}
 .envase-chip.granel{background:var(--s-pend-bg);color:var(--s-pend-c);border-color:var(--s-pend-border)}
-.tambor-ico{width:14px;height:14px;vertical-align:middle;margin-right:3px}
-.pres-toggle{display:inline-block;transition:transform .15s;font-size:11px;color:var(--green);font-weight:800}
-.pres-toggle.open{transform:rotate(90deg)}
-.pres-cell{cursor:pointer;user-select:none}
-.pres-cell:hover{color:var(--green)}
-/* Dropdown multi-producto: pill llamativo con progreso */
+
+/* PRESENTACIONES (desplegable de una orden con varias) */
 /* Debe poder envolver: con nowrap se desbordaba de su columna y pisaba Envase/Tapa. */
-.pres-pill{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 7px;max-width:100%;cursor:pointer;user-select:none;background:linear-gradient(135deg,#FFF8E1,#FFFDF5);border:1.5px solid var(--green,#43A047);border-radius:14px;padding:4px 12px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;color:var(--green-dark,#0e700e);transition:.15s;white-space:normal}
-.pres-pill:hover{background:var(--green-dark,#0e700e);color:#fff;box-shadow:0 2px 8px rgba(67,160,71,.3)}
-.pres-pill.done{border-color:#9E9E9E;background:linear-gradient(135deg,rgba(14,112,14,.10),#FAFFF5)}
-.pres-pill .pp-count{background:var(--green,#43A047);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;line-height:1.5}
-.pres-pill.done .pp-count{background:#757575}
-.pres-pill:hover .pp-count{background:#fff;color:var(--green-dark,#0e700e)}
+.pres-pill{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 7px;max-width:100%;cursor:pointer;user-select:none;background:#fff;border:1px solid var(--green);border-radius:999px;padding:3px 10px;font-weight:600;font-size:13px;color:var(--green);white-space:normal;transition:background-color 140ms ease}
+.pres-pill:hover{background:#f5f8f1}
+.pres-pill.done{border-color:var(--border);color:var(--text-muted)}
+.pres-pill .pp-count{background:var(--green);color:#fff;border-radius:999px;padding:0 8px;font-size:11px;line-height:1.6;font-variant-numeric:tabular-nums}
+.pres-pill.done .pp-count{background:var(--text-muted)}
 .pres-chev{transition:transform .2s;font-size:10px;margin-left:1px}
 .pres-chev.open{transform:rotate(180deg)}
-.pres-detail-row td{background:#FAFAF7;padding:8px 14px 12px}
+.pres-detail-row td{background:#f7f9f4;padding:8px 14px 12px}
 .pres-detail{display:flex;flex-direction:column;gap:6px;padding-left:18px}
-.pres-item{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-left:4px solid var(--green,#43A047);border-radius:8px;padding:7px 12px;max-width:680px;transition:.15s}
-.pres-item:hover{box-shadow:0 1px 6px rgba(0,0,0,.08)}
-.pres-item.done{border-left-color:#BDBDBD;opacity:.72;background:#FAFAFA}
-.pres-item .pi-num{width:20px;height:20px;flex-shrink:0;border-radius:50%;background:var(--green,#43A047);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:12px}
-.pres-item.done .pi-num{background:#BDBDBD}
+.pres-item{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-left:4px solid var(--green);border-radius:8px;padding:7px 12px;max-width:680px}
+.pres-item.done{border-left-color:#bdbdbd;opacity:.72;background:#fafafa}
+.pres-item .pi-num{width:20px;height:20px;flex-shrink:0;border-radius:50%;background:var(--green);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+.pres-item.done .pi-num{background:#bdbdbd}
 /* El nombre se recorta con puntos suspensivos; la cantidad NUNCA se encoge (si no, al
    tener nowrap su texto desborda y se superpone con el nombre). */
-.pres-item .pi-nom{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:15px;color:var(--text);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pres-item .pi-cant{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px;color:var(--green-dark,#0e700e);white-space:nowrap;flex:0 0 auto}
+.pres-item .pi-nom{font-weight:700;font-size:15px;color:var(--text);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pres-item .pi-cant{font-weight:700;font-size:18px;color:var(--green-dark);white-space:nowrap;flex:0 0 auto;font-variant-numeric:tabular-nums}
 .pres-item .pi-cant small{font-size:10px;color:var(--text-muted);font-weight:600}
 .pres-item .pi-env{flex:1 1 auto;min-width:0}
-.pi-badge-done{display:inline-flex;align-items:center;gap:4px;background:var(--s-done-bg);color:var(--s-done-c);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
-/* Orden terminada cuya reserva de stock todavía no fue conciliada (ajuste.conciliado
-   pendiente en el ledger de reservas). Ámbar para distinguirla de los chips de reserva
-   normales (que suelen ser verdes/neutros) y del badge verde de "cargado". */
-.badge-sin-conciliar{display:inline-flex;align-items:center;gap:4px;background:var(--s-pend-bg);color:var(--s-pend-c);border:1px solid var(--s-pend-border);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
-.pi-btn-load{display:inline-flex;align-items:center;gap:5px;background:var(--green,#43A047);color:#fff;border:none;border-radius:7px;padding:6px 13px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;cursor:pointer;transition:.15s;white-space:nowrap;animation:piPulse 2.2s ease-in-out infinite}
-.pi-btn-load:hover{background:var(--green-dark,#0e700e);transform:translateY(-1px);animation:none}
-@keyframes piPulse{0%,100%{box-shadow:0 0 0 0 rgba(67,160,71,.45)}50%{box-shadow:0 0 0 6px rgba(67,160,71,0)}}
+.pi-badge-done,.badge-sin-conciliar{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.pi-badge-done{background:var(--s-done-bg);color:var(--s-done-c)}
+/* Orden terminada cuya reserva de stock todavía no se concilió en SiGA. */
+.badge-sin-conciliar{background:var(--s-pend-bg);color:var(--s-pend-c);border:1px solid var(--s-pend-border)}
+.pi-btn-load{display:inline-flex;align-items:center;gap:5px;background:var(--green);color:#fff;border:none;border-radius:6px;padding:6px 12px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease}
+.pi-btn-load:hover{background:var(--green-mid)}
 
-/* CARDS MOBILE */
-.prod-cards{display:none}
-.prod-card{background:var(--surface);border-radius:var(--radius-sm);padding:14px 16px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.07);border:1px solid var(--border)}
-.prod-card.estado-listo{opacity:.6}
-.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px}
-.card-name{font-family:system-ui,'Segoe UI',sans-serif;font-size:17px;font-weight:700;color:var(--text);line-height:1.2}
-.card-pres{font-size:12px;color:var(--text-muted);margin-top:1px}
-.card-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
-.card-bottom{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid #F0F0F0}
-.card-qty{font-family:system-ui,'Segoe UI',sans-serif;font-size:26px;font-weight:800;color:var(--green-dark)}
-.card-qty-label{font-size:10px;color:var(--text-muted);font-family:system-ui,'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.5px}
-
-/* EMPTY */
+/* VACÍO */
 .empty-state{text-align:center;padding:64px 24px;color:var(--text-muted)}
-.empty-icon{font-size:56px;margin-bottom:16px}
-.empty-title{font-family:system-ui,'Segoe UI',sans-serif;font-size:22px;font-weight:700;margin-bottom:8px}
+.empty-icon{font-size:48px;margin-bottom:12px}
+.empty-title{font-size:20px;font-weight:700;margin-bottom:6px;color:var(--text)}
 .empty-sub{font-size:14px;line-height:1.6}
-
-/* FAB */
-.fab{position:fixed;bottom:90px;right:20px;background:var(--yellow);color:#111;border:none;border-radius:16px;padding:14px 20px;display:flex;align-items:center;gap:8px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 6px 10px rgba(0,0,0,.2);cursor:pointer;z-index:150;transition:.2s}
-.fab:hover{background:#E6B800;box-shadow:0 8px 15px rgba(0,0,0,.25)}
-.fab:active{transform:scale(.97)}
-
-/* BOTTOM BAR */
-.bottom-bar{position:fixed;bottom:0;left:0;right:0;background:var(--green);border-top:3px solid var(--yellow);z-index:120;padding:10px 20px}
-.bottom-bar-inner{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.bb-label{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.7)}
-.bb-val{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:24px;color:var(--yellow)}
-.bb-actions{margin-left:auto;display:flex;gap:8px}
 
 /* MODAL */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(26,28,24,.4);z-index:400;align-items:center;justify-content:center;padding:20px}
@@ -222,14 +204,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 
 /* FORM */
 .form-group{margin-bottom:16px}
-.form-label{display:block;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px}
-.form-input,.form-select{width:100%;padding:12px 14px;border:1.5px solid #E0E0E0;border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;font-size:15px;background:var(--surface);color:var(--text);outline:none;transition:.2s;-webkit-appearance:none}
+.form-label{display:block;font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px}
+.form-input,.form-select{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;background:#fff;color:var(--text);outline:none;transition:border-color 140ms ease,box-shadow 140ms ease;-webkit-appearance:none}
 .form-input:focus,.form-select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(64,89,54,.12)}
 .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:480px){.form-row{grid-template-columns:1fr}}
 .crit-options{display:flex;gap:8px;flex-wrap:wrap}
 .crit-opt input[type=radio]{display:none}
-.crit-opt label{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:var(--radius-chip);border:1.5px solid #E0E0E0;font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:.15s}
+.crit-opt label{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--border);font-size:13px;font-weight:600;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease}
 .crit-opt input[type=radio]:checked + label.alta{background:rgba(164,38,44,.12);border-color:var(--c-alta);color:var(--c-alta)}
 .crit-opt input[type=radio]:checked + label.media{background:var(--s-pend-bg);border-color:var(--c-media);color:var(--c-media)}
 .crit-opt input[type=radio]:checked + label.baja{background:var(--s-done-bg);border-color:var(--c-baja);color:var(--c-baja)}
@@ -241,151 +222,81 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 /* SHEETS MODAL */
 .sheets-input{display:flex;gap:8px;margin-top:4px}
 .sheets-input input{flex:1}
-.sheets-btn{padding:12px 18px;background:var(--green);color:#fff;border:none;border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;transition:.15s}
-.sheets-btn:hover{background:var(--green-dark)}
+.sheets-btn{padding:9px 16px;background:var(--green);color:#fff;border:none;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease}
+.sheets-btn:hover{background:var(--green-mid)}
 .sheets-status{font-size:13px;color:var(--text-muted);margin-top:8px;min-height:20px}
 
-/* RESPONSIVE */
-@media(max-width:768px){
-  .main-layout{padding:16px 10px 40px}
-  .prod-table{display:none}
-  .prod-cards{display:block}
-  .fab{bottom:80px;right:14px;padding:12px 16px;font-size:14px}
-  .section-title{font-size:17px}
-}
-
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
-.chip-estado.en_proceso{animation:none}
-
-.snackbar{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:#323232;color:#fff;padding:10px 20px;border-radius:var(--radius-chip);font-family:system-ui,'Segoe UI',sans-serif;font-size:14px;z-index:500;opacity:0;transition:.3s;pointer-events:none;white-space:nowrap}
+.snackbar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#242423;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;z-index:500;opacity:0;transition:opacity .2s ease,transform .2s ease;pointer-events:none;white-space:nowrap;box-shadow:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1)}
 .snackbar.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 @media print{
-  header,.filter-bar,.fab,.bottom-bar,
-  .modal-overlay,.snackbar,.btn-del,.btn-formula,
-  .progress-card,.prod-cards{display:none!important}
+  header,.filter-bar,.modal-overlay,.snackbar,.btn-del,.btn-formula,.progress-card{display:none!important}
   body{background:#fff;font-size:12px}
   .main-layout{padding:0;max-width:100%}
   .section{margin-bottom:16px;break-inside:avoid}
   .section-header{border-bottom:1px solid #ccc;margin-bottom:8px}
   .section-title{font-size:14px}
-  .prod-table{display:table!important;width:100%;border-collapse:collapse;font-size:11px}
+  .prod-table{width:100%;font-size:11px;box-shadow:none}
   .prod-table th{background:#405936!important;color:#fff!important;padding:5px 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .prod-table td{padding:5px 8px;border-bottom:1px solid #eee}
-  .chip-estado,.chip-crit{padding:2px 6px;font-size:10px;border:1px solid #ccc;border-radius:4px}
+  .chip-estado,.chip-crit{padding:2px 6px;font-size:10px;border:1px solid #ccc;border-radius:4px;animation:none}
   .pres-detail-row{display:table-row!important}
   .pres-detail-row td{background:#fff!important;padding:2px 8px 6px}
-  .pres-toggle{display:none!important}
   .pres-detail{padding-left:14px}
-  .pres-line{border:none;background:none;padding:1px 0;max-width:none}
   #print-header{display:block!important}
 }
-#print-header{display:none;text-align:center;margin-bottom:16px;font-family:system-ui,'Segoe UI',sans-serif}
-#print-header h1{font-size:20px;font-weight:800;color:#405936}
+#print-header{display:none;text-align:center;margin-bottom:16px}
+#print-header h1{font-size:20px;font-weight:700;color:#405936}
 #print-header p{font-size:12px;color:#666}
 
 /* MODAL FÓRMULA */
-.formula-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
-.formula-table th{background:var(--green);color:#fff;padding:8px 10px;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase}
-.formula-table th:first-child{border-radius:0}
-.formula-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+.formula-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px;font-variant-numeric:tabular-nums}
+.formula-table th{background:#f7f9f4;color:var(--text-muted);padding:8px 10px;text-align:left;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-bottom:1px solid var(--border)}
+.formula-table td{padding:8px 10px;border-bottom:1px solid #eef1ea;vertical-align:middle}
 .formula-table tr:last-child td{border-bottom:none}
-.formula-table tr:nth-child(even) td{background:var(--green-light)}
-.f-ok{color:var(--c-baja);font-weight:700}
-.f-warn{color:var(--c-media);font-weight:700}
-.f-short{color:var(--c-alta);font-weight:700}
-.stock-bar-wrap{width:80px;height:6px;background:#E0E0E0;border-radius:3px;display:inline-block;vertical-align:middle;margin-left:6px}
-.stock-bar-fill{height:100%;border-radius:3px;transition:.3s}
-.formula-aviso{background:var(--s-pend-bg);border:1px solid var(--s-pend-border);border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;color:var(--s-pend-c);margin-top:8px}
+.formula-aviso{background:var(--s-pend-bg);border:1px solid var(--s-pend-border);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--s-pend-c);margin-top:8px}
 .formula-spinner{text-align:center;padding:32px;color:var(--text-muted);font-size:14px}
-.registros-table{width:100%;border-collapse:collapse;border-radius:var(--radius);overflow:hidden;box-shadow:var(--elev-1)}
-.registros-table th{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-muted);background:#F8F8F8;padding:10px 16px;text-align:left;border-bottom:1px solid var(--border)}
-.registros-table td{background:var(--surface);padding:12px 16px;font-size:14px;border-bottom:1px solid #F0F0F0;vertical-align:middle}
-.registros-table tr:last-child td{border-bottom:none}
-.registros-table tr:hover td{background:#FAFAFA}
 .formula-header-info{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:4px}
-.formula-info-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;padding:4px 10px;border-radius:var(--radius-chip);background:var(--green-light);color:var(--green-dark);border:1px solid rgba(64,89,54,.2)}
-/* ═══ MD3 PATCH (match planificación) ═══ */
-body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-.section-title,.section-badge,.section-count,.progress-label,.progress-pct,.chip-estado,.chip-crit,.card-name,.card-qty,.card-qty-label,.modal-head h2,.form-label,.btn-primary,.filter-chip,.empty-title,.prod-table th,.formula-table th,.formula-info-chip{font-family:system-ui,'Segoe UI',sans-serif}
-.progress-card{box-shadow:var(--elev-1);border:none;border-radius:var(--radius-lg)}
-.prod-table{box-shadow:var(--elev-1);border:none}
-.prod-card{box-shadow:var(--elev-1);border:none;border-radius:var(--radius)}
-.section-count{border-radius:var(--radius-chip)}
-.chip-crit{border-radius:var(--radius-chip)}
-.snackbar{border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;box-shadow:var(--elev-3)}
-.btn-del{border-radius:50%}
-.filter-chip,.chip-estado,.btn-primary{position:relative;overflow:hidden}
-.md-ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.22;transform:scale(0);animation:md-ripple .5s ease-out;pointer-events:none}
-@keyframes md-ripple{to{transform:scale(2.2);opacity:0}}
-@keyframes md-menu{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-@media(max-width:480px){.hdr-total{display:none}}
-/* Sucursal destino de los terminados. Vive en el pie del modal de conciliación, sobre
-   fondo claro, justo antes de los botones que disparan los movimientos finales. */
-.hdr-suc{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.hdr-suc-lbl{font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;color:var(--text-muted);letter-spacing:.5px;font-weight:700}
-.hdr-suc-select{font-family:inherit;font-size:12px;padding:6px 10px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:#fff;color:var(--text);max-width:210px;cursor:pointer}
-.hdr-suc-select:focus{outline:none;border-color:var(--green-dark)}
-.hdr-suc-select:disabled{opacity:.6;cursor:not-allowed}
-@media(max-width:640px){.hdr-suc-select{max-width:150px}}
+.formula-info-chip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--green-light);color:var(--green-dark);border:1px solid rgba(64,89,54,.2)}
 
-/* ═══ FILTROS + VISIBILIDAD (monitor grande) ═══ */
-.filter-bar{background:var(--surface);box-shadow:var(--elev-1);border-bottom:none}
-.filter-inner{padding:12px 16px;gap:10px}
-.filter-chip{font-size:15px;font-weight:700;padding:10px 18px;border-radius:999px;border:2px solid var(--border);color:var(--text-muted);gap:8px}
-.filter-chip .chip-dot{width:11px;height:11px}
-.filter-chip .fcount{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:13px;background:rgba(0,0,0,.07);padding:2px 9px;border-radius:999px;min-width:24px;text-align:center;color:inherit}
-.filter-chip:hover{border-color:var(--green);color:var(--green)}
-.filter-chip.active{box-shadow:var(--elev-1)}
-.filter-chip.f-all.active{background:var(--green);border-color:var(--green);color:#fff}
-.filter-chip.f-all.active .fcount{background:rgba(255,255,255,.25)}
-.filter-chip.f-pend.active{background:var(--s-pend-bg);border-color:var(--s-pend-c);color:var(--s-pend-c)}
-.filter-chip.f-prog.active{background:var(--s-prog-bg);border-color:var(--s-prog-c);color:var(--s-prog-c)}
-.filter-chip.f-done.active{background:var(--s-done-bg);border-color:var(--c-baja);color:var(--c-baja)}
-.filter-chip.f-alta.active{background:rgba(164,38,44,.12);border-color:var(--c-alta);color:var(--c-alta)}
-.filter-chip.f-urgente.active{background:var(--c-urgente);border-color:var(--c-urgente);color:#fff}
-.prod-table td{font-size:16px;padding:14px 16px}
-.prod-table th{font-size:12px;padding:10px 16px}
-.section-title{font-size:22px}
-.section-count{font-size:13px}
-.card-name{font-size:19px}
-.card-pres{font-size:14px}
-.chip-estado{font-size:14px;padding:8px 16px}
-.chip-crit{font-size:12px;padding:4px 10px}
-@media(min-width:1500px){
-  .main-layout{max-width:1500px}
-  .prod-table td{font-size:17px;padding:16px 18px}
-  .section-title{font-size:24px}
-  .card-name{font-size:20px}
-}
-/* ── Calendario ── */
-.cal-day{padding:9px 4px;border-radius:var(--radius-sm);text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:16px;cursor:default;transition:.12s;position:relative;color:var(--text-muted);min-height:38px}
+/* TERMINADOS */
+.registros-table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1)}
+.registros-table th{font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);background:#f7f9f4;padding:8px 14px;text-align:left;border-bottom:1px solid var(--border)}
+.registros-table td{background:#fff;padding:10px 14px;font-size:14px;border-bottom:1px solid #eef1ea;vertical-align:middle;font-variant-numeric:tabular-nums}
+.registros-table tr:last-child td{border-bottom:none}
+.registros-table tr:hover td{background:#f5f8f1}
+
+/* Sucursal y depósitos: pie del modal de conciliación, justo antes de los botones finales. */
+.hdr-suc{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.hdr-suc-lbl{font-size:13px;color:var(--text-muted);font-weight:600}
+.hdr-suc-select{font-family:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--text);max-width:210px;cursor:pointer}
+.hdr-suc-select:focus{outline:none;border-color:var(--green)}
+.hdr-suc-select:disabled{opacity:.6;cursor:not-allowed}
+
+/* CALENDARIO */
+.cal-day{padding:9px 4px;border-radius:8px;text-align:center;font-weight:600;font-size:15px;cursor:default;transition:background-color 140ms ease;position:relative;color:var(--text-muted);min-height:38px;font-variant-numeric:tabular-nums}
 .cal-day.has-orders{color:var(--text);background:var(--green-light);cursor:pointer}
 .cal-day.has-orders:hover{background:var(--green-mid);color:#fff}
 .cal-day.has-orders::after{content:'';position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:var(--green)}
 .cal-day.today{outline:2px solid var(--green);outline-offset:-2px;color:var(--green-dark)}
 .cal-day.selected{background:var(--green)!important;color:#fff!important}
 .cal-day.selected::after{background:#fff!important}
-/* ── Color de fila por criticidad ── */
-#board .prod-table tbody tr.crit-alta td{background:rgba(186,26,26,.06)}
-#board .prod-table tbody tr.crit-alta td:first-child{box-shadow:inset 5px 0 0 var(--c-alta)}
-#board .prod-table tbody tr.crit-media td{background:rgba(227,106,0,.04)}
-#board .prod-table tbody tr.crit-media td:first-child{box-shadow:inset 5px 0 0 var(--c-media)}
-#board .prod-table tbody tr.crit-baja td:first-child{box-shadow:inset 5px 0 0 var(--c-baja)}
-#board .prod-table tbody tr.crit-alta:hover td{background:rgba(186,26,26,.11)!important}
-#board .prod-table tbody tr.crit-media:hover td{background:rgba(227,106,0,.09)!important}
-#board .prod-table tbody tr.crit-baja:hover td{background:rgba(56,142,60,.05)!important}
+
+/* COLOR DE FILA POR CRITICIDAD (borde izquierdo + tinte) */
+#board .prod-table tbody tr.crit-alta td{background:rgba(164,38,44,.05)}
+#board .prod-table tbody tr.crit-alta td:first-child{box-shadow:inset 4px 0 0 var(--c-alta)}
+#board .prod-table tbody tr.crit-media td{background:rgba(138,93,0,.04)}
+#board .prod-table tbody tr.crit-media td:first-child{box-shadow:inset 4px 0 0 var(--c-media)}
+#board .prod-table tbody tr.crit-baja td:first-child{box-shadow:inset 4px 0 0 var(--c-baja)}
+#board .prod-table tbody tr.crit-alta:hover td{background:rgba(164,38,44,.1)!important}
+#board .prod-table tbody tr.crit-media:hover td{background:rgba(138,93,0,.08)!important}
+#board .prod-table tbody tr.crit-baja:hover td{background:#f5f8f1!important}
 #board .prod-table tbody tr.crit-urgente td{animation:urgenteRow 1s ease-in-out infinite}
-#board .prod-table tbody tr.crit-urgente td:first-child{box-shadow:inset 9px 0 0 var(--c-urgente)!important}
+#board .prod-table tbody tr.crit-urgente td:first-child{box-shadow:inset 8px 0 0 var(--c-urgente)!important}
 #board .prod-table tbody tr.crit-urgente td:first-child::before{content:'🚨 ';font-size:14px}
 #board .prod-table tbody tr.crit-urgente:hover td{background:rgba(255,23,68,.3)!important}
 @keyframes urgenteRow{0%,100%{background:rgba(255,23,68,.08)}50%{background:rgba(255,23,68,.28)}}
-.prod-card.crit-urgente{border:3px solid var(--c-urgente);animation:urgenteCard 1s ease-in-out infinite}
-@keyframes urgenteCard{0%,100%{box-shadow:0 0 0 0 rgba(255,23,68,.65)}50%{box-shadow:0 0 0 9px rgba(255,23,68,0)}}
-.board-wrap{display:flex;gap:16px;align-items:flex-start}
-.notas-dia{flex:0 0 250px;max-width:250px;position:sticky;top:12px;background:#FFF8E1;border:1px solid #FFE082;border-left:5px solid #FFB300;border-radius:var(--radius);padding:14px 16px;box-shadow:var(--elev-1);font-size:15px;line-height:1.55;color:#5D4037;white-space:pre-wrap;word-break:break-word}
-.notas-dia .notas-dia-tit{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;letter-spacing:1px;text-transform:uppercase;color:#F57F17;margin-bottom:8px;display:flex;align-items:center;gap:6px}
-@media(max-width:860px){.board-wrap{flex-direction:column}.notas-dia{position:static;flex-basis:auto;max-width:none;width:100%}}
+@media(prefers-reduced-motion:reduce){.chip-crit.urgente,#board .prod-table tbody tr.crit-urgente td{animation:none}}
 </style>
 </head>
 <body>
@@ -1134,8 +1045,6 @@ function packChips(pk){
 function envaseCelda(o){
   return `<td style="line-height:1.9">${packDeOrden(o).map(packChips).join('<br>')}</td>`;
 }
-// Chips para cards mobile.
-function envaseTexto(o){ return packDeOrden(o).map(packChips).join(' '); }
 // ¿El componente es un insumo de packaging (envase/tapa/etiqueta)? Se asume disponible al producir.
 function _pfEsPackaging(c){
   const ru = String((c && c.Rubro) || '').toUpperCase();
@@ -1709,35 +1618,7 @@ function renderBoard(){
         ${acc}</tr>`;
     }).join('');
 
-    const cards=prods.map(o=>{
-      const multi=Array.isArray(o.presentaciones)&&o.presentaciones.length>0;
-      const presBlock=multi
-        ? `<div style="margin-top:4px">${presPillHTML(o, 'c-'+o.id)}</div>
-           <div class="pres-detail" id="presdet-c-${o.id}" style="display:none;padding-left:0;margin-top:8px">${presItemsHTML(o)}</div>`
-        : `<div class="card-pres">${escEnv(o.presentacion)}</div>`;
-      return `<div class="prod-card estado-${o.estado} crit-${(o.criticidad||'media').toLowerCase()}">
-      <div class="card-top">
-        <div style="flex:1;min-width:0">
-          <div class="card-name">${escEnv(cleanNombre(o.producto))}${reservaChipsHTML(o)}</div>
-          ${presBlock}
-        </div>
-        <div style="display:flex;gap:4px;flex-wrap:wrap">
-          <button class="btn-formula" onclick="openProdFinalModal(${o.id})" title="Registrar carga de producción">📥 Cargar</button>
-            <button class="btn-formula" onclick="openFormula(${o.id})">🧪 Fórmula</button>
-          <button class="btn-del" onclick="openEditModal(${o.id})">✏️</button>
-          <button class="btn-del" onclick="deleteOrder(${o.id})">🗑</button>
-        </div>
-      </div>
-      <div class="card-chips">${critChip(o)}${estChip(o)}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}</div>
-      <div class="card-bottom">
-        <div><div class="card-qty-label">Cantidad</div><div class="card-qty">${o.cantidad}</div></div>
-        ${o.encargado?`<div style="font-size:12px;color:var(--text-muted)">👤 ${escEnv(o.encargado)}</div>`:''}
-        <div style="font-size:12px;color:var(--text-muted)">${envaseTexto(o)}</div>
-      </div>
-    </div>`;
-    }).join('');
-
-    html+=`<div class="section" style="animation-delay:${si*.05}s">
+    html+=`<div class="section">
       <div class="section-header">
         <span class="section-badge">${si+1}</span>
         <span class="section-title">${escEnv(sec)}</span>
@@ -1755,7 +1636,6 @@ function renderBoard(){
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <div class="prod-cards">${cards}</div>
     </div>`;
   });
   board.innerHTML=html;
@@ -1790,18 +1670,6 @@ function renderNotas(){
 }
 function renderAll(){buildSectionNav();renderBoard();renderStats();refreshSecList();renderNotas();}
 
-function openAddModal(){
-  document.getElementById('editId').value='';
-  document.getElementById('modalTitle').textContent='Nueva orden';
-  ['fCodigo','fCodigoInput','fSeccion','fProducto','fPresentacion','fCantidad','fEncargado'].forEach(id=>document.getElementById(id).value='');
-  document.getElementById('fEstado').value='pendiente';
-  document.getElementById('codigoStatus').textContent='';
-  document.getElementById('codigoMsg').textContent='';
-  document.querySelector('input[name=criticidad][value=Media]').checked=true;
-  onPresInput();
-  document.getElementById('addModal').classList.add('open');
-  setTimeout(()=>document.getElementById('fCodigoInput').focus(), 150);
-}
 function openEditModal(id){
   const o=ORDERS.find(o=>o.id===id); if(!o)return;
   document.getElementById('editId').value=id;
@@ -4134,7 +4002,7 @@ function renderEncargadosCheckboxes(selected=[]) {
   ).join('');
 }
 </script>
-<script>/*hdr-menu-init*/(function(){var b=document.getElementById("hdrMenuBtn"),l=document.getElementById("hdrMenuList");window.cerrarHdrMenu=function(){if(l)l.classList.remove("open");};if(b&&l){b.addEventListener("click",function(e){e.stopPropagation();l.classList.toggle("open");});document.addEventListener("click",function(e){if(!l.contains(e.target)&&e.target!==b)l.classList.remove("open");});}document.addEventListener("pointerdown",function(e){var t=e.target.closest(".filter-chip,.chip-estado,.btn-primary");if(!t||t.disabled)return;var r=t.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement("span");s.className="md-ripple";s.style.width=s.style.height=d+"px";s.style.left=(e.clientX-r.left-d/2)+"px";s.style.top=(e.clientY-r.top-d/2)+"px";t.appendChild(s);setTimeout(function(){s.remove();},500);});})();</script>
+<script>/*hdr-menu-init*/(function(){var b=document.getElementById("hdrMenuBtn"),l=document.getElementById("hdrMenuList");window.cerrarHdrMenu=function(){if(l)l.classList.remove("open");};if(b&&l){b.addEventListener("click",function(e){e.stopPropagation();l.classList.toggle("open");});document.addEventListener("click",function(e){if(!l.contains(e.target)&&e.target!==b)l.classList.remove("open");});}})();</script>
 </body>
 </html>
 
