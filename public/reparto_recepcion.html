@@ -224,6 +224,7 @@ function barra() {
   chk.addEventListener('change', () => { soloPend = chk.checked; render(); });
   lbl.append(chk, document.createTextNode('Solo pendientes'));
   b.appendChild(lbl);
+  if (r.faltan > 0) b.appendChild(boton('✓ Todos correctos', 'px-4 py-2 rounded-lg border border-ok text-ok font-semibold min-h-11 max-md:w-full', tildarTodos, 'Marcar como correctos todos los productos pendientes'));
   const cerrar = boton('Cerrar control', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
   cerrar.id = 'btn-cerrar';
   cerrar.disabled = r.faltan > 0;
@@ -405,6 +406,18 @@ async function abrir(comprobante) {
 
 const faltante = l => accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'faltante' })).linea));
 const tildar = l => accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea));
+
+// Tilda en bloque los pendientes: confirma el recibido actual de cada uno (facturado o lo escaneado).
+// ponytail: un POST por renglón en serie; endpoint en bloque si las facturaciones crecen mucho.
+async function tildarTodos() {
+  const pend = encargo.lineas.filter(l => !l.revisado);
+  if (!pend.length) return;
+  const ok = await apdConfirmar(`Se marcan ${pend.length} productos como recibidos con la cantidad que figura (facturado o lo escaneado). ¿Seguir?`, { titulo: 'Marcar todos como correctos', aceptar: 'Marcar todos' });
+  if (!ok) return enfocarScan();
+  await accion(async () => {
+    for (const l of pend) reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea);
+  });
+}
 
 async function corregir(l) {
   const v = await apdPedir(`${l.nombre}\nEnviado: ${fmt(l.enviado)}. ¿Cuánto recibiste?`, String(l.recibido), { titulo: 'Corregir cantidad', tipo: 'number' });
