@@ -142,7 +142,9 @@ module.exports = function crearRutasReparto(deps) {
     const recibido = b.accion === 'corregir' ? numero(b.recibido, 'recibido') : null;
     const store = rep.leer(RECEPCIONES_PATH);
     const c = controlDe(store, id, ctx);
-    const r = b.accion === 'corregir' ? rep.corregir(c, plu, recibido) : rep[b.accion](c, plu);
+    const cant = b.accion === 'faltante' && b.cant != null ? numero(b.cant, 'cant') : null;
+    const r = b.accion === 'corregir' ? rep.corregir(c, plu, recibido)
+      : b.accion === 'faltante' ? rep.faltante(c, plu, cant) : rep.tildar(c, plu);
     rep.escribir(RECEPCIONES_PATH, rep.conControl(store, r.control));
     return { linea: r.linea, resumen: rep.resumen(r.control) };
   }));

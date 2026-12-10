@@ -21,6 +21,13 @@ test('faltante por línea: recibido = lo controlado (escaneado o corregido, 0 si
   assert.strictEqual(rep.faltante(abrirUno().control, 100).linea.recibido, 0);
   assert.strictEqual(rep.faltante(rep.corregir(abrirUno().control, 100, 1.5).control, 100).linea.recibido, 1.5);
   assert.strictEqual(rep.resumen(r.control).difs, 1);
+  assert.strictEqual(rep.faltante(c, 100, 0.5).linea.recibido, 1.5);   // con cant: facturado − cant
+  assert.strictEqual(rep.faltante(c, 100, 5).linea.recibido, 0);       // piso 0
+  const sobra = rep.corregir(abrirUno().control, 100, 3).control;     // facturado 2, corregido 3
+  assert.throws(() => rep.faltante(sobra, 100, 0), e => e.status === 400);
+  assert.throws(() => rep.faltante(sobra, 100), e => e.status === 400);
+  const f = rep.faltante(c, 100, 0.5).control;                          // re-tildar no pisa el origen
+  assert.deepStrictEqual(rep.tildar(f, 100).linea, f.lineas.find(l => l.plu === 100));
   assert.throws(() => rep.faltante(r.control, 999), e => e.status === 404);
   const todo = rep.faltante(r.control, 200).control;
   assert.throws(() => rep.faltante(rep.cerrar(todo), 100), e => e.status === 409);

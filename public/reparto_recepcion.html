@@ -224,7 +224,6 @@ function barra() {
   chk.addEventListener('change', () => { soloPend = chk.checked; render(); });
   lbl.append(chk, document.createTextNode('Solo pendientes'));
   b.appendChild(lbl);
-  if (r.faltan > 0) b.appendChild(boton('✓ Todos correctos', 'px-4 py-2 rounded-lg border border-ok text-ok font-semibold min-h-11 max-md:w-full', tildarTodos, 'Marcar como correctos todos los productos pendientes'));
   const cerrar = boton('Cerrar control', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
   cerrar.id = 'btn-cerrar';
   cerrar.disabled = r.faltan > 0;
@@ -294,7 +293,7 @@ function tabla(editable) {
 
 function acciones(l) {
   const g = [];
-  if (l.enviado > 0 && l.origen !== 'faltante') g.push(boton('Faltante', 'px-3 py-2 rounded-lg border border-borde text-crit text-sm min-h-11 hover:border-crit', () => faltante(l), `Marcar faltante lo no controlado: ${l.nombre}`));
+  if (l.enviado > 0 && l.origen !== 'faltante' && correcto(l) <= l.enviado) g.push(boton('Faltante', 'px-3 py-2 rounded-lg border border-borde text-crit text-sm min-h-11 hover:border-crit', () => faltante(l), `Ingresar cantidad faltante: ${l.nombre}`));
   g.push(boton('Corregir', 'px-3 py-2 rounded-lg border border-borde text-sm min-h-11', () => corregir(l), `Corregir cantidad de ${l.nombre}`));
   const ok = boton(l.revisado ? '✓ Revisado' : 'Tildar',
     'px-3 py-2 rounded-lg text-sm font-semibold min-h-11 md:min-w-[104px] ' + (l.revisado ? 'bg-[#e8f3df] text-ok border border-ok' : 'bg-verde text-white'),
@@ -404,19 +403,21 @@ async function abrir(comprobante) {
   }
 }
 
-const faltante = l => accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'faltante' })).linea));
 const tildar = l => accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea));
 
-// Tilda en bloque los pendientes: confirma el recibido actual de cada uno (facturado o lo escaneado).
-// ponytail: un POST por renglón en serie; endpoint en bloque si las facturaciones crecen mucho.
-async function tildarTodos() {
-  const pend = encargo.lineas.filter(l => !l.revisado);
-  if (!pend.length) return;
-  const ok = await apdConfirmar(`Se marcan ${pend.length} productos como recibidos con la cantidad que figura (facturado o lo escaneado). ¿Seguir?`, { titulo: 'Marcar todos como correctos', aceptar: 'Marcar todos' });
-  if (!ok) return enfocarScan();
-  await accion(async () => {
-    for (const l of pend) reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'tildar' })).linea);
-  });
+// Faltante: pide cuánto faltó; por defecto facturado − lo controlado (corregido o escaneado).
+// Con sobrante (correcto > facturado) el botón no aparece: no hay faltante.
+const correcto = l => (l.origen === 'corregir' ? l.recibido : (l.escaneado || 0));
+async function faltante(l) {
+  const sugerido = Math.max(0, Math.round((l.enviado - correcto(l)) * 1000) / 1000);
+  const v = await apdPedir(`${l.nombre}\nFacturado: ${fmt(l.enviado)}. ¿Cuánto faltó?`, String(sugerido), { titulo: 'Cantidad faltante', tipo: 'number' });
+  if (v == null) return enfocarScan();
+  const n = Number(String(v).replace(',', '.'));
+  if (v.trim() === '' || !Number.isFinite(n) || n < 0 || n > l.enviado) {
+    await apdAvisar(`Ingresá un número entre 0 y ${fmt(l.enviado)}.`, { titulo: 'Cantidad inválida' });
+    return enfocarScan();
+  }
+  await accion(async () => reemplazar((await post('/api/reparto/control/linea', { id: encargo.id, plu: l.plu, accion: 'faltante', cant: n })).linea));
 }
 
 async function corregir(l) {
