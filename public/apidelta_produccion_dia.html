@@ -8,6 +8,7 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="/css/apidelta-theme.js"></script>
 <link rel="stylesheet" href="/css/apidelta-theme.css">
+<script src="/js/apd-dialogo.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -206,22 +207,17 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 .bb-label{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.7)}
 .bb-val{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:24px;color:var(--yellow)}
 .bb-actions{margin-left:auto;display:flex;gap:8px}
-.btn-secondary{background:transparent;color:rgba(255,255,255,.85);border:1px solid rgba(255,255,255,.35);padding:8px 16px;border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;font-weight:600;font-size:14px;cursor:pointer;transition:.15s}
-.btn-secondary:hover{border-color:rgba(255,255,255,.6);color:#fff;background:rgba(255,255,255,.05)}
 
 /* MODAL */
-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:400;align-items:flex-end;justify-content:center}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(26,28,24,.4);z-index:400;align-items:center;justify-content:center;padding:20px}
 .modal-overlay.open{display:flex}
-.modal{background:var(--surface);border-radius:28px 28px 0 0;width:100%;max-width:560px;max-height:92vh;overflow:hidden;display:flex;flex-direction:column;animation:slideUp .3s ease}
-@media(min-width:600px){.modal-overlay{align-items:center;padding:20px}.modal{border-radius:var(--radius);max-height:90vh}}
-@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
-.modal-handle{display:flex;justify-content:center;padding:12px 0 4px;cursor:grab}
-.modal-handle-bar{width:32px;height:4px;background:#E0E0E0;border-radius:2px}
-@media(min-width:600px){.modal-handle{display:none}}
-.modal-head{background:var(--green);padding:16px 20px;display:flex;align-items:center;gap:12px}
-.modal-head h2{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:20px;color:var(--yellow)}
-.modal-close{margin-left:auto;background:none;border:none;color:rgba(255,255,255,.8);font-size:22px;cursor:pointer;line-height:1;padding:4px}
-.modal-stripe{height:3px;background:var(--yellow);flex-shrink:0}
+.modal{background:#fff;border:1px solid var(--border);border-radius:12px;width:100%;max-width:560px;max-height:calc(100vh - 40px);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 25.6px 57.6px rgba(26,28,24,.22),0 4.8px 14.4px rgba(26,28,24,.18);animation:modalIn 180ms ease}
+@keyframes modalIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.modal{animation:none}}
+.modal-head{background:#fff;border-bottom:1px solid var(--border);padding:14px 20px;display:flex;align-items:center;gap:12px}
+.modal-head h2{font-weight:700;font-size:18px;color:var(--text)}
+.modal-close{margin-left:auto;background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;line-height:1;padding:4px 8px;border-radius:6px}
+.modal-close:hover{background:#f5f8f1;color:var(--text)}
 .modal-body{padding:20px;overflow-y:auto;flex:1}
 
 /* FORM */
@@ -239,8 +235,8 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 .crit-opt input[type=radio]:checked + label.baja{background:var(--s-done-bg);border-color:var(--c-baja);color:var(--c-baja)}
 .crit-opt label.urgente{border-color:var(--c-urgente);color:var(--c-urgente)}
 .crit-opt input[type=radio]:checked + label.urgente{background:var(--c-urgente);border-color:var(--c-urgente);color:#fff}
-.btn-primary{width:100%;padding:14px;border:none;border-radius:var(--radius-sm);background:var(--yellow);color:#111;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:16px;letter-spacing:.5px;cursor:pointer;transition:.2s;margin-top:4px}
-.btn-primary:hover{background:#E6B800}
+.btn-primary{width:100%;padding:11px;border:none;border-radius:8px;background:var(--green);color:#fff;font-weight:600;font-size:15px;cursor:pointer;transition:background 140ms ease;margin-top:4px}
+.btn-primary:hover{background:var(--green-mid)}
 
 /* SHEETS MODAL */
 .sheets-input{display:flex;gap:8px;margin-top:4px}
@@ -317,8 +313,6 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 .prod-card{box-shadow:var(--elev-1);border:none;border-radius:var(--radius)}
 .section-count{border-radius:var(--radius-chip)}
 .chip-crit{border-radius:var(--radius-chip)}
-.modal{border-radius:var(--radius-xl)}
-.btn-primary{border-radius:var(--radius-chip)}
 .snackbar{border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;box-shadow:var(--elev-3)}
 .btn-del{border-radius:50%}
 .filter-chip,.chip-estado,.btn-primary{position:relative;overflow:hidden}
@@ -463,8 +457,6 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL NUEVA ORDEN -->
 <div class="modal-overlay" id="addModal">
   <div class="modal">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📋</span>
       <h2 id="modalTitle">Nueva orden</h2>
@@ -562,8 +554,6 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
      módulo y no deja formatear el detalle de lo que se va a escribir en SiGA. -->
 <div class="modal-overlay" id="confirmProdModal">
   <div class="modal">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px" id="confirmProdIcono">⚠</span>
       <h2 id="confirmProdTitulo">Confirmar</h2>
@@ -581,8 +571,6 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 
 <div class="modal-overlay" id="sheetsModal">
   <div class="modal">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📊</span>
       <h2>Importar desde Google Sheets</h2>
@@ -669,13 +657,11 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL FÓRMULA -->
 <div class="modal-overlay" id="formulaModal">
   <div class="modal" style="max-width:680px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">🧪</span>
       <div>
         <h2 id="formulaTitle">Fórmula</h2>
-        <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px" id="formulaSubtitle"></div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px" id="formulaSubtitle"></div>
       </div>
       <span id="formulaTambor" style="margin-left:auto"></span>
       <button class="modal-close" onclick="closeFormulaModal()">✕</button>
@@ -689,13 +675,11 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL TAMBOR (solo para MIEL) -->
 <div class="modal-overlay" id="tamborModal">
   <div class="modal" style="max-width:400px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">🍯</span>
       <div>
         <h2>Número de tambor</h2>
-        <div id="tamborProducto" style="font-size:12px;color:rgba(255,255,255,.7);margin-top:2px"></div>
+        <div id="tamborProducto" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeTamborModal()">✕</button>
     </div>
@@ -714,8 +698,6 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL CALENDARIO -->
 <div class="modal-overlay" id="calModal">
   <div class="modal" style="max-width:500px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📅</span>
       <h2>Calendario de producción</h2>
@@ -743,37 +725,13 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 </div>
 
 <!-- MODAL CONFIRMACIÓN GENÉRICO -->
-<div class="modal-overlay" id="confirmModal">
-  <div class="modal" style="max-width:460px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
-    <div class="modal-head">
-      <span id="confirmIcon" style="font-size:22px">❓</span>
-      <h2 id="confirmTitle">Confirmar</h2>
-      <button class="modal-close" onclick="resolveConfirm(false)">✕</button>
-    </div>
-    <div class="modal-body">
-      <p id="confirmMsg" style="font-size:15px;line-height:1.65;color:var(--text);margin-bottom:24px"></p>
-      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
-        <button id="confirmCancelBtn" onclick="resolveConfirm(false)"
-          style="padding:11px 20px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:transparent;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
-<button id="confirmOkBtn" onclick="resolveConfirm(true)"
-          style="padding:11px 22px;border-radius:var(--radius-chip);border:none;background:var(--yellow);color:#111;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:14px;cursor:pointer;letter-spacing:.3px">Confirmar</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL EDITAR REGISTRO TERMINADO -->
 <div class="modal-overlay" id="rcEditModal">
   <div class="modal" style="max-width:460px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">✏️</span>
       <div>
         <h2 id="rcEditTitle">Editar registro</h2>
-        <div id="rcEditSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px"></div>
+        <div id="rcEditSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeRcEditModal()">✕</button>
     </div>
@@ -784,13 +742,11 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL COMPONENTES CARGADOS -->
 <div class="modal-overlay" id="rcCompModal">
   <div class="modal" style="max-width:460px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📦</span>
       <div>
         <h2 id="rcCompTitle">Componentes</h2>
-        <div id="rcCompSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px"></div>
+        <div id="rcCompSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeRcCompModal()">✕</button>
     </div>
@@ -801,13 +757,11 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL TAREA EXTRA -->
 <div class="modal-overlay" id="tareaExtraModal">
   <div class="modal" style="max-width:400px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe" style="background:#7c3aed"></div>
-    <div class="modal-head" style="background:#7c3aed">
+    <div class="modal-head">
       <span style="font-size:20px">⚡</span>
       <div>
         <h2>Tarea extra</h2>
-        <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px">No se exporta al CSV</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">No se exporta al CSV</div>
       </div>
       <button class="modal-close" onclick="cerrarTareaExtraModal()">✕</button>
     </div>
@@ -834,13 +788,11 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL CARGA MANUAL -->
 <div class="modal-overlay" id="cargaManualModal">
   <div class="modal" style="max-width:460px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe" style="background:#1d4ed8"></div>
-    <div class="modal-head" style="background:#1d4ed8">
+    <div class="modal-head">
       <span style="font-size:20px">📦</span>
       <div>
         <h2>Carga manual</h2>
-        <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px">Buscá el producto por nombre o código</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Buscá el producto por nombre o código</div>
       </div>
       <button class="modal-close" onclick="cerrarCargaManualModal()">✕</button>
     </div>
@@ -861,13 +813,11 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL DETALLE DEL MOVIMIENTO EN SIGA (sólo lectura) -->
 <div class="modal-overlay" id="movSigaModal" style="z-index:400">
   <div class="modal" style="max-width:620px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe" style="background:#37474F"></div>
-    <div class="modal-head" style="background:#37474F">
+    <div class="modal-head">
       <span style="font-size:20px">🔍</span>
       <div>
         <h2 id="msTitle">Movimiento en SiGA</h2>
-        <div id="msSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px">Detalle real del comprobante</div>
+        <div id="msSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px">Detalle real del comprobante</div>
       </div>
       <button class="modal-close" onclick="cerrarMovSigaModal()">✕</button>
     </div>
@@ -878,13 +828,11 @@ body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothin
 <!-- MODAL CARGAR PRODUCCIÓN FINAL -->
 <div class="modal-overlay" id="prodFinalModal">
   <div class="modal" style="max-width:540px">
-    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
-    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">✅</span>
       <div>
         <h2 id="pfTitle">Cargar producción</h2>
-        <div id="pfSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px"></div>
+        <div id="pfSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeProdFinalModal()">✕</button>
     </div>
@@ -1929,7 +1877,6 @@ document.addEventListener('click',e=>{
   if(e.target.id==='addModal')closeAddModal();
   if(e.target.id==='sheetsModal')closeSheetsModal();
   if(e.target.id==='tamborModal')closeTamborModal();
-  if(e.target.id==='confirmModal')resolveConfirm(false);
   if(e.target.id==='calModal')closeCalModal();
 });
 
@@ -1943,23 +1890,12 @@ function refreshSecList(){
 }
 
 // ── MODAL CONFIRM ─────────────────────────────────────────────────────────────
-let _confirmResolve = null;
+// Diálogo compartido (apd-dialogo.js). Los mensajes llegan armados con <b>/<br> y con los textos
+// de SiGA ya escapados: DOMParser los pasa a texto plano sin cargar ni ejecutar nada.
 function showConfirm({ icon='❓', title, msg, ok='Confirmar', cancel='Cancelar', danger=false }) {
-  return new Promise(resolve => {
-    _confirmResolve = resolve;
-    document.getElementById('confirmIcon').textContent = icon;
-    document.getElementById('confirmTitle').textContent = title;
-    document.getElementById('confirmMsg').innerHTML = msg;
-    document.getElementById('confirmOkBtn').textContent = ok;
-    document.getElementById('confirmOkBtn').style.background = danger ? 'var(--c-alta)' : 'var(--yellow)';
-    document.getElementById('confirmOkBtn').style.color = danger ? '#fff' : '#111';
-    document.getElementById('confirmCancelBtn').textContent = cancel;
-    document.getElementById('confirmModal').classList.add('open');
-  });
-}
-function resolveConfirm(val) {
-  document.getElementById('confirmModal').classList.remove('open');
-  if (_confirmResolve) { _confirmResolve(val); _confirmResolve = null; }
+  const html = String(msg || '').replace(/<br\s*\/?>/gi, '\n');
+  const texto = new DOMParser().parseFromString(html, 'text/html').body.textContent;
+  return apdConfirmar(texto, { titulo: `${icon} ${title}`, aceptar: ok, cancelar: cancel, peligro: danger });
 }
 
 let snkT;

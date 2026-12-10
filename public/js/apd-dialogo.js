@@ -20,7 +20,7 @@ function apdNodo(tag, estilo, texto) {
 
 // Resuelve true/false (o, con `campo`, el texto escrito / null) según cómo se cerró.
 function apdAbrir(mensaje, { titulo, aceptar = 'Aceptar', cancelar = null, peligro = false, campo = null } = {}) {
-  const d = apdNodo('dialog', 'border:1px solid rgba(26,28,24,.16);border-radius:12px;padding:20px;width:420px;max-width:92vw;'
+  const d = apdNodo('dialog', 'margin:auto;border:1px solid rgba(26,28,24,.16);border-radius:12px;padding:20px;width:420px;max-width:92vw;'
     + 'background:var(--card, #fff);color:var(--ink, #242423);font:14px system-ui,"Segoe UI",sans-serif;'
     + 'box-shadow:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1);');
   if (titulo) d.appendChild(apdNodo('h3', 'margin:0 0 8px;font-size:16px;font-weight:600', titulo));
