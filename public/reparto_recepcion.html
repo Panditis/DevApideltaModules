@@ -11,7 +11,7 @@
 <script src="/js/apd-dialogo.js"></script>
 </head>
 <body class="font-body text-ink">
-<header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
+<header class="acrylic md:sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
   <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
     <h1 class="font-disp text-lg md:text-2xl font-bold">RECEPCIÓN DE MERCADERÍA</h1>
     <span id="h-suc" class="text-sm"></span>
@@ -49,6 +49,7 @@ const signo = n => (n > 0 ? '+' : '') + fmt(n);
 const dif = l => Math.round((l.recibido - l.enviado) * 1000) / 1000;
 const conDif = l => l.revisado && dif(l) !== 0;
 const abierto = () => encargo && encargo.estado === 'abierto';
+const sinControlar = l => !l.revisado && !(l.escaneado > 0);   // recibido = facturado precargado, nadie lo confirmó
 // Celular/tablet: enfocar el input abre el teclado en pantalla → solo se re-enfoca si ya tenía el foco (lector BT).
 const MOVIL = window.matchMedia('(pointer: coarse)').matches;
 
@@ -181,8 +182,8 @@ function vistaLista() {
     const [txt, cls] = ESTADO_FACT[f.estado] || [f.estado, ''];
     li.append(el('span', 'font-semibold tabular-nums', f.comprobante), el('span', 'text-sm text-gris', String(f.fecha || '').replace('T', ' ').slice(0, 16)),
       el('span', 'text-sm', `${fmt(f.productos)} productos`), el('span', 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls, txt));
-    if (f.resumen && f.estado !== 'sin_controlar') li.appendChild(el('span', 'text-xs ' + (f.resumen.difs ? 'text-crit' : 'text-gris'),
-      f.estado === 'cerrado' ? `${f.resumen.difs} diferencias` : `${f.resumen.revisadas}/${f.resumen.total} revisados`));
+    if (f.resumen && f.estado === 'abierto') li.appendChild(el('span', 'text-xs text-gris', `${f.resumen.revisadas}/${f.resumen.total} revisados`));
+    if (f.resumen && f.estado !== 'sin_controlar') li.appendChild(el('span', 'text-xs ' + (f.resumen.difs ? 'text-crit font-semibold' : 'text-gris'), `${f.resumen.difs} diferencias`));
     const btn = f.estado === 'sin_controlar' ? boton('Controlar', 'ml-auto px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full', () => abrir(f.comprobante))
       : boton(f.estado === 'abierto' ? 'Seguir control' : 'Ver', 'ml-auto px-4 py-2 rounded-lg border border-borde text-sm min-h-11 max-md:w-full', () => verControl(f.controlId));
     li.appendChild(btn);
@@ -193,7 +194,7 @@ function vistaLista() {
 }
 
 function vistaAbierto() {
-  const w = el('div', 'space-y-3');
+  const w = el('div', 'flex flex-col gap-3');
   w.appendChild(volver());
   w.appendChild(barra());
   w.appendChild(escaneo());
@@ -202,13 +203,15 @@ function vistaAbierto() {
 }
 
 function volver() {
-  return boton('← Facturaciones', 'text-sm text-gris underline', cargar);
+  const b = boton('← Facturaciones', 'self-start text-sm text-gris underline', cargar);
+  if (encargo) b.appendChild(el('span', 'md:hidden no-underline text-ink font-semibold', ` · ${encargo.comprobante}`));
+  return b;
 }
 
 function barra() {
   const r = resumen();
-  const b = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap max-md:sticky max-md:bottom-2 max-md:z-10');
-  b.appendChild(el('span', 'font-semibold', `Facturación ${encargo.comprobante}`));
+  const b = el('div', 'rounded-xl border border-borde bg-card shadow-fluent max-md:shadow-lg px-4 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap max-md:order-last max-md:sticky max-md:bottom-2 max-md:z-10');
+  b.appendChild(el('span', 'font-semibold max-md:hidden', `Facturación ${encargo.comprobante}`));
   const cont = el('span', 'text-sm');
   cont.setAttribute('aria-live', 'polite');
   cont.id = 'contador';
@@ -231,8 +234,8 @@ function barra() {
 
 function escaneo() {
   const w = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3');
-  const f = el('form', 'flex items-center gap-3 flex-wrap');
-  const lab = el('label', 'text-sm font-semibold', 'Código de barras, PLU o balanza');
+  const f = el('form', 'flex items-center gap-x-3 gap-y-2 flex-wrap');
+  const lab = el('label', 'text-sm font-semibold max-md:w-full', 'Código de barras, PLU o balanza');
   lab.htmlFor = 'scan';
   const inp = el('input', 'flex-1 min-w-0 md:min-w-[220px] px-3 py-2 rounded-lg border border-borde text-base min-h-11');
   Object.assign(inp, { id: 'scan', type: 'text', autocomplete: 'off', placeholder: 'Escaneá o tipeá el PLU y Enter' });
@@ -290,7 +293,7 @@ function tabla(editable) {
 
 function acciones(l) {
   const g = [];
-  if (l.enviado > 0 && l.origen !== 'faltante') g.push(boton('Faltante', 'px-3 py-2 rounded-lg border border-crit text-crit text-sm min-h-11', () => faltante(l), `Marcar faltante lo no controlado: ${l.nombre}`));
+  if (l.enviado > 0 && l.origen !== 'faltante') g.push(boton('Faltante', 'px-3 py-2 rounded-lg border border-borde text-crit text-sm min-h-11 hover:border-crit', () => faltante(l), `Marcar faltante lo no controlado: ${l.nombre}`));
   g.push(boton('Corregir', 'px-3 py-2 rounded-lg border border-borde text-sm min-h-11', () => corregir(l), `Corregir cantidad de ${l.nombre}`));
   const ok = boton(l.revisado ? '✓ Revisado' : 'Tildar',
     'px-3 py-2 rounded-lg text-sm font-semibold min-h-11 md:min-w-[104px] ' + (l.revisado ? 'bg-[#e8f3df] text-ok border border-ok' : 'bg-verde text-white'),
@@ -312,7 +315,7 @@ function tarjetaLinea(l, editable) {
   const li = el('li', 'rounded-xl border border-borde shadow-fluent p-3 ' + (conDif(l) ? 'bg-[#fff4ce]' : l.revisado ? 'bg-[#e8f3df]' : 'bg-card'));
   const top = el('div', 'flex items-start gap-2');
   const nom = el('p', 'font-semibold leading-snug flex-1', l.nombre);
-  if (l.enviado === 0) nom.appendChild(el('span', 'ml-2 text-xs font-semibold text-crit', 'NO VENÍA'));
+  if (l.enviado === 0) nom.appendChild(el('span', 'block text-xs font-semibold text-crit', 'NO VENÍA'));
   top.append(nom, el('span', 'text-xs text-gris tabular-nums', 'PLU ' + l.plu));
   li.appendChild(top);
   const dato = (t, v, cls = '') => {
@@ -323,7 +326,7 @@ function tarjetaLinea(l, editable) {
     return d;
   };
   const nums = el('dl', 'grid grid-cols-3 gap-2 mt-2 text-center');
-  nums.append(dato('Facturado', fmt(l.enviado)), dato('Recibido', fmt(l.recibido), 'font-semibold'), dato('Dif.', difNodo(l)));
+  nums.append(dato('Facturado', fmt(l.enviado)), dato('Recibido', fmt(l.recibido), sinControlar(l) ? 'text-gris' : 'font-semibold'), dato('Dif.', difNodo(l)));
   li.appendChild(nums);
   if (!l.revisado && l.escaneado > 0) li.appendChild(el('p', 'text-xs text-gris text-center mt-1', `escaneado ${fmt(l.escaneado)}/${fmt(l.enviado)}`));
   if (editable) {
@@ -343,7 +346,8 @@ function fila(l, editable) {
   if (l.enviado === 0) nom.appendChild(el('span', 'ml-2 text-xs font-semibold text-crit', 'NO VENÍA'));
   tr.appendChild(nom);
   tr.appendChild(el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.enviado)));
-  const rec = el('td', 'px-3 py-2 text-right tabular-nums font-semibold', fmt(l.recibido));
+  const rec = el('td', 'px-3 py-2 text-right tabular-nums ' + (sinControlar(l) ? 'text-gris' : 'font-semibold'), fmt(l.recibido));
+  if (sinControlar(l)) rec.title = 'Precargado con lo facturado: falta controlar';
   if (!l.revisado && l.escaneado > 0) rec.appendChild(el('span', 'block text-xs font-normal text-gris', `escaneado ${fmt(l.escaneado)}/${fmt(l.enviado)}`));
   tr.appendChild(rec);
   const dtd = el('td', 'px-3 py-2 text-right tabular-nums');
@@ -461,12 +465,41 @@ function avisoFlagCamara() {
 const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
 const PAUSA_MISMO_CODIGO_MS = 2500;   // el mismo código frente a la cámara no se registra dos veces seguidas
 
+// Celulares con varias cámaras traseras: facingMode puede caer en la gran angular o el tele (enfocan mal de cerca).
+// Se elige la trasera guardada o la principal (número más bajo en la etiqueta, "camera 0"); "Cambiar cámara" rota.
+const CLAVE_CAMARA = 'recepcion.camara';
+const VIDEO_BASE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+const numCamara = d => { const m = d.label.match(/\d+/); return m ? Number(m[0]) : 99; };
+
+async function traseras() {
+  const vs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  const back = vs.filter(d => /back|rear|trasera|environment/i.test(d.label));
+  return (back.length ? back : vs).sort((a, b) => numCamara(a) - numCamara(b));
+}
+
+async function abrirStream(deviceId) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+    video: deviceId ? { ...VIDEO_BASE, deviceId: { exact: deviceId } } : { ...VIDEO_BASE, facingMode: 'environment' } });
+  const [track] = stream.getVideoTracks();
+  try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) { /* sin control de foco */ }
+  return stream;
+}
+
 async function abrirCamara() {
   if (!CAMARA_LISTA) return avisoFlagCamara();
-  let stream;
+  let stream, camaras = [];
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    stream = await abrirStream(null);   // primero con facingMode: da el permiso y habilita las etiquetas
+    camaras = await traseras();
+    const guardada = localStorage.getItem(CLAVE_CAMARA);
+    const elegida = camaras.find(c => c.deviceId === guardada) || camaras[0];
+    const actual = stream.getVideoTracks()[0].getSettings().deviceId;
+    if (elegida && elegida.deviceId !== actual) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = await abrirStream(elegida.deviceId);
+    }
   } catch (e) {
+    if (stream) stream.getTracks().forEach(t => t.stop());
     return apdAvisar('No se pudo abrir la cámara: ' + (e.name === 'NotAllowedError' ? 'falta el permiso.' : e.message), { titulo: 'Cámara' });
   }
   const soportados = await BarcodeDetector.getSupportedFormats().catch(() => FORMATOS);
@@ -478,7 +511,22 @@ async function abrirCamara() {
   msg.setAttribute('aria-live', 'assertive');
   let activo = true, ultimo = '', ultimoAt = 0;
   const cerrar = () => { if (!activo) return; activo = false; stream.getTracks().forEach(t => t.stop()); dlg.close(); dlg.remove(); render(); };
-  dlg.append(video, msg, boton('Terminar', 'w-full py-3 bg-verde text-white font-semibold', cerrar));
+  const pie = el('div', 'flex');
+  if (camaras.length > 1) pie.appendChild(boton('Cambiar cámara', 'flex-1 py-3 bg-[#2b2b2b] text-white font-semibold', async () => {
+    const actual = stream.getVideoTracks()[0].getSettings().deviceId;
+    const i = camaras.findIndex(c => c.deviceId === actual);
+    const sig = camaras[(i + 1) % camaras.length];
+    try {
+      const nuevo = await abrirStream(sig.deviceId);
+      stream.getTracks().forEach(t => t.stop());
+      stream = nuevo; video.srcObject = nuevo;
+      localStorage.setItem(CLAVE_CAMARA, sig.deviceId);
+      msg.className = 'text-sm font-semibold text-white text-center px-3 py-2 min-h-9';
+      msg.textContent = `Cámara ${(camaras.indexOf(sig) + 1)} de ${camaras.length}`;
+    } catch (e) { msg.textContent = 'No se pudo cambiar: ' + e.message; }
+  }, 'Usar otra cámara trasera'));
+  pie.appendChild(boton('Terminar', 'flex-1 py-3 bg-verde text-white font-semibold', cerrar));
+  dlg.append(video, msg, pie);
   dlg.addEventListener('cancel', e => { e.preventDefault(); cerrar(); });
   document.body.appendChild(dlg);
   dlg.showModal();
