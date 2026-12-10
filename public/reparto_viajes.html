@@ -11,13 +11,30 @@
 <script src="/js/apd-dialogo.js"></script>
 <style>
   input[type=time] { min-height: 36px; }
+  /* Celular: la ruta pasa de tabla a una tarjeta por parada (etiqueta de cada dato via data-label). */
+  @media (max-width: 767px) {
+    .ruta thead, .ruta .manija { display: none; }
+    .ruta, .ruta tbody { display: block; }
+    .ruta tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; margin-bottom: 8px;
+      border: 1px solid rgba(26,28,24,.16); border-radius: 12px; }
+    .ruta td { padding: 0; }
+    .ruta td:empty { display: none; }
+    .ruta td[data-label="Punto"] { flex: 1; }
+    .ruta td[data-label="Llegada"], .ruta td[data-label="Salida"] { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+    .ruta td[data-label="Viaje"], .ruta td[data-label="En el punto"] { width: calc(50% - 4px); font-size: 14px; }
+    .ruta td[data-label="Llegada"]::before, .ruta td[data-label="Salida"]::before,
+    .ruta td[data-label="Viaje"]::before, .ruta td[data-label="En el punto"]::before { content: attr(data-label); color: #5c5f52; font-size: 13px; margin-right: 6px; }
+    .ruta td[data-label]:empty { display: none; }   /* después de los display:flex, con más especificidad */
+    .ruta td:last-child { width: 100%; text-align: right; }
+    .ruta button { min-height: 40px; min-width: 40px; }
+  }
 </style>
 </head>
 <body class="font-body text-ink">
 <header class="acrylic sticky top-0 z-20 border-b border-borde shadow-fluent filo-amarillo">
   <div class="max-w-[1500px] mx-auto px-4 py-3 flex items-center gap-3 flex-wrap">
     <h1 class="font-disp text-2xl font-bold">VIAJES DE REPARTO</h1>
-    <span class="text-sm">Ruta, horarios y personal de cada viaje</span>
+    <span class="text-sm max-md:hidden">Ruta, horarios y personal de cada viaje</span>
     <div class="ml-auto flex items-center gap-3">
       <a href="/reparto/envios" class="text-sm">Control de envíos</a>
       <a href="/" class="text-sm">← Inicio</a>
@@ -31,7 +48,7 @@
     <input id="fecha" type="date" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11" aria-label="Fecha">
     <button id="dia-sig" type="button" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11" aria-label="Día siguiente">›</button>
     <button id="dia-hoy" type="button" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11">Hoy</button>
-    <button id="btn-nuevo" type="button" class="ml-auto px-4 py-2 rounded-lg bg-verde text-white text-sm font-semibold min-h-11">+ Nuevo viaje</button>
+    <button id="btn-nuevo" type="button" class="ml-auto px-4 py-2 rounded-lg bg-verde text-white text-sm font-semibold min-h-11 max-md:w-full">+ Nuevo viaje</button>
   </section>
   <div id="estado" role="status" aria-live="polite"></div>
   <div id="lista" class="space-y-4"></div>
@@ -131,7 +148,7 @@ function campoHora(etiqueta, valor, alCambiar) {
 // Cambios de hora/texto: actualizan solo los cálculos (no se pierde el foco). Agregar/quitar/mover
 // paradas o acompañantes: se rearma la tarjeta.
 function tarjeta(v, nro) {
-  const card = el('article', 'rounded-xl border border-borde bg-card p-4 space-y-3 shadow-fluent');
+  const card = el('article', 'rounded-xl border border-borde bg-card p-4 max-md:p-3 space-y-3 shadow-fluent');
   const refrescos = [];
   const marca = el('span', 'text-xs text-gris', v.actualizadoAt ? 'Guardado ' + v.actualizadoAt.slice(11, 16) : '');
   card.marca = marca;
@@ -155,20 +172,20 @@ function tarjeta(v, nro) {
   // Personal
   const pers = el('div', 'flex items-center gap-2 flex-wrap');
   const lc = el('label', 'text-sm text-gris', 'Conductor');
-  const conductor = el('input', INPUT + ' w-48');
+  const conductor = el('input', INPUT + ' w-48 max-md:flex-1');
   conductor.id = 'cond-' + v.id;
   lc.htmlFor = conductor.id;
   conductor.setAttribute('list', 'dl-personas');
   conductor.maxLength = 80;
   conductor.value = v.conductor || '';
   conductor.addEventListener('change', () => { v.conductor = conductor.value.trim(); cambio(); });
-  pers.append(lc, conductor, el('span', 'text-sm text-gris ml-3', 'Acompañantes'));
+  pers.append(lc, conductor, el('span', 'text-sm text-gris md:ml-3 max-md:w-full', 'Acompañantes'));
   (v.acompanantes || []).forEach((a, i) => {
     const c = el('span', 'inline-flex items-center gap-1 pl-3 pr-1 py-1 rounded-full bg-[#efefea] text-sm', a);
     c.appendChild(boton('×', 'text-gris px-1', () => { v.acompanantes = v.acompanantes.filter((_, j) => j !== i); reconstruir(); }, 'Quitar ' + a));
     pers.appendChild(c);
   });
-  const nuevoAc = el('input', INPUT + ' w-44');
+  const nuevoAc = el('input', INPUT + ' w-44 max-md:w-full');
   nuevoAc.placeholder = '+ agregar (Enter)';
   nuevoAc.maxLength = 80;
   nuevoAc.setAttribute('list', 'dl-personas');
@@ -182,18 +199,18 @@ function tarjeta(v, nro) {
   card.appendChild(pers);
 
   // Ruta en tabla: Central sale → paradas → Central vuelve. "Viaje" = desde la salida del punto anterior.
-  const tabla = el('table', 'w-full text-sm border-collapse');
+  const tabla = el('table', 'ruta w-full text-sm border-collapse');
   const thead = el('thead');
   const hr = el('tr', 'text-left text-xs text-gris border-b border-borde');
   ['#', 'Punto', 'Tipo', 'Llegada', 'Salida', 'Viaje', 'En el punto', ''].forEach(t => hr.appendChild(el('th', 'py-1.5 px-2 font-semibold', t)));
   thead.appendChild(hr);
   const tbody = el('tbody');
-  const td = (hijo, cls = '') => { const c = el('td', 'py-1.5 px-2 align-middle ' + cls); if (hijo) c.append(hijo); return c; };
+  const td = (hijo, cls = '', label = '') => { const c = el('td', 'py-1.5 px-2 align-middle ' + cls); c.dataset.label = label; if (hijo) c.append(hijo); return c; };
   const calc = f => { const s = el('span', 'tabular-nums'); refrescos.push(() => { s.textContent = dur(f()); }); return s; };
   const fila = ({ nro, nombre, tipo, llegada, salida, viaje, enPunto, acciones, cls = '' }) => {
     const tr = el('tr', 'border-b border-borde ' + cls);
-    tr.append(td(nro, 'text-gris'), td(nombre, 'font-semibold'), td(tipo), td(llegada), td(salida),
-      td(viaje && calc(viaje)), td(enPunto && calc(enPunto)), td(acciones, 'whitespace-nowrap text-right'));
+    tr.append(td(nro, 'text-gris'), td(nombre, 'font-semibold', 'Punto'), td(tipo), td(llegada, '', 'Llegada'), td(salida, '', 'Salida'),
+      td(viaje && calc(viaje), '', 'Viaje'), td(enPunto && calc(enPunto), '', 'En el punto'), td(acciones, 'whitespace-nowrap text-right'));
     tbody.appendChild(tr);
     return tr;
   };
@@ -242,7 +259,7 @@ function tarjeta(v, nro) {
       boton('↓', BTN_MINI, () => mover(v, i, 1, reconstruir), 'Bajar ' + p.nombre),
       boton('×', BTN_MINI + ' text-crit', () => { v.paradas = v.paradas.filter((_, j) => j !== i); reconstruir(); }, 'Quitar ' + p.nombre));
     const nro = el('span', 'inline-flex items-center gap-1');
-    const manija = el('span', 'cursor-grab select-none text-gris text-base px-1', '⠿');
+    const manija = el('span', 'manija cursor-grab select-none text-gris text-base px-1', '⠿');
     manija.title = 'Arrastrar para ordenar';
     manija.setAttribute('aria-hidden', 'true');   // teclado/lector: ↑ ↓
     nro.append(manija, String(i + 1));
@@ -259,7 +276,7 @@ function tarjeta(v, nro) {
     llegada: campoHora('Llegada a Central', v.llegadaCentral, h => { v.llegadaCentral = h; cambio(); }),
     viaje: () => entre(ultima(), v.llegadaCentral) });
   tabla.append(thead, tbody);
-  const scroll = el('div', 'overflow-x-auto');
+  const scroll = el('div', 'overflow-x-auto max-md:overflow-visible');
   scroll.appendChild(tabla);
   card.appendChild(scroll);
 
@@ -270,7 +287,7 @@ function tarjeta(v, nro) {
   sucursales.forEach(s => add.appendChild(boton('+ ' + s.nombre,
     'px-3 py-1.5 rounded-full border text-sm ' + (enRuta.has(s.suc) ? 'border-borde text-gris bg-card' : 'border-verde text-verde bg-white'),
     () => { v.paradas = [...v.paradas, { tipo: 'fija', suc: s.suc, nombre: s.nombre, llegada: null, salida: null }]; reconstruir(); })));
-  const ev = el('input', INPUT + ' w-56');
+  const ev = el('input', INPUT + ' w-56 max-md:flex-1');
   ev.placeholder = 'Punto eventual (lugar)';
   ev.maxLength = 80;
   ev.setAttribute('list', 'dl-lugares');
