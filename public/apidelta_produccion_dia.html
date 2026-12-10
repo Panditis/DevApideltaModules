@@ -943,7 +943,7 @@ function tapasDeOrden(o){
   }
   return [o.tapa || ''];
 }
-function escEnv(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escEnv(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
 // ══════════════════ SUCURSAL DE TRABAJO ══════════════════
 // Define a qué sucursal ingresan los productos terminados y contra qué sucursal se concilia
@@ -1347,7 +1347,7 @@ function buildSectionNav(){
     const btn=document.createElement('button');
     btn.className='sec-tab'+(activeSection===key?' active':'');
     btn.onclick=()=>setSection(key);
-    btn.innerHTML=`${label} <span class="sec-badge">${count}</span>`;
+    btn.innerHTML=`${escEnv(label)} <span class="sec-badge">${count}</span>`;
     c.appendChild(btn);
   };
 
@@ -1533,7 +1533,7 @@ async function deleteOrder(id) {
   const o = ORDERS.find(o=>o.id===id); if (!o) return;
   const ok = await showConfirm({
     icon: '🗑', title: 'Eliminar orden',
-    msg: `¿Eliminar <b>${cleanNombre(o.producto)}</b>?`,
+    msg: `¿Eliminar <b>${escEnv(cleanNombre(o.producto))}</b>?`,
     ok: 'Eliminar', cancel: 'Cancelar', danger: true
   });
   if (!ok) return;
@@ -1698,7 +1698,7 @@ function presItemsHTML(o){
       : `<button class="pi-btn-load" onclick="openProdFinalModal(${o.id},${pi})" title="Cargar esta presentación">📥 Cargar</button>`;
     return `<div class="pres-item${cargado?' done':''}">
       <span class="pi-num">${pi+1}</span>
-      <span class="pi-nom">${p.presentacion}</span>
+      <span class="pi-nom">${escEnv(p.presentacion)}</span>
       <span class="pi-cant">${p.cantidad}<small> u.</small></span>
       <span class="pi-env">${packChips({envase:String(p.envase||''), tapa:String(p.tapa||'')})}</span>
       ${right}
@@ -1772,22 +1772,22 @@ function renderBoard(){
       if(multi){
         const det=presItemsHTML(o);
         return `<tr class="crit-${(o.criticidad||'media').toLowerCase()}">
-          <td style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px">${cleanNombre(o.producto)}${o.tambor?`<span class="tambor-chip">🥁 ${o.tambor}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${o.cliente}</span>`:''}${reservaChipsHTML(o)}</td>
+          <td style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px">${escEnv(cleanNombre(o.producto))}${o.tambor?`<span class="tambor-chip">🥁 ${escEnv(o.tambor)}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}${reservaChipsHTML(o)}</td>
           <td>${presPillHTML(o, o.id)}</td>
           ${env}
           ${qtyTd}
           <td style="text-align:center">${estChip(o)} ${critChip(o)}</td>
-          <td style="font-size:13px;color:var(--text-muted)">${o.encargado||'—'}</td>
+          <td style="font-size:13px;color:var(--text-muted)">${escEnv(o.encargado||'—')}</td>
           ${acc}</tr>
           <tr class="pres-detail-row" id="presdet-${o.id}" style="display:none"><td colspan="7"><div class="pres-detail">${det}</div></td></tr>`;
       }
       return `<tr class="crit-${(o.criticidad||'media').toLowerCase()}">
-        <td style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px">${cleanNombre(o.producto)}${o.tambor?`<span class="tambor-chip">🥁 ${o.tambor}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${o.cliente}</span>`:''}${reservaChipsHTML(o)}</td>
-        <td style="color:var(--text-muted)">${o.presentacion}</td>
+        <td style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px">${escEnv(cleanNombre(o.producto))}${o.tambor?`<span class="tambor-chip">🥁 ${escEnv(o.tambor)}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}${reservaChipsHTML(o)}</td>
+        <td style="color:var(--text-muted)">${escEnv(o.presentacion)}</td>
         ${env}
         ${qtyTd}
         <td style="text-align:center">${estChip(o)} ${critChip(o)}</td>
-        <td style="font-size:13px;color:var(--text-muted)">${o.encargado||'—'}</td>
+        <td style="font-size:13px;color:var(--text-muted)">${escEnv(o.encargado||'—')}</td>
         ${acc}</tr>`;
     }).join('');
 
@@ -1796,11 +1796,11 @@ function renderBoard(){
       const presBlock=multi
         ? `<div style="margin-top:4px">${presPillHTML(o, 'c-'+o.id)}</div>
            <div class="pres-detail" id="presdet-c-${o.id}" style="display:none;padding-left:0;margin-top:8px">${presItemsHTML(o)}</div>`
-        : `<div class="card-pres">${o.presentacion}</div>`;
+        : `<div class="card-pres">${escEnv(o.presentacion)}</div>`;
       return `<div class="prod-card estado-${o.estado} crit-${(o.criticidad||'media').toLowerCase()}">
       <div class="card-top">
         <div style="flex:1;min-width:0">
-          <div class="card-name">${cleanNombre(o.producto)}${reservaChipsHTML(o)}</div>
+          <div class="card-name">${escEnv(cleanNombre(o.producto))}${reservaChipsHTML(o)}</div>
           ${presBlock}
         </div>
         <div style="display:flex;gap:4px;flex-wrap:wrap">
@@ -1810,10 +1810,10 @@ function renderBoard(){
           <button class="btn-del" onclick="deleteOrder(${o.id})">🗑</button>
         </div>
       </div>
-      <div class="card-chips">${critChip(o)}${estChip(o)}${o.cliente?`<span class="cliente-chip">👤 ${o.cliente}</span>`:''}</div>
+      <div class="card-chips">${critChip(o)}${estChip(o)}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}</div>
       <div class="card-bottom">
         <div><div class="card-qty-label">Cantidad</div><div class="card-qty">${o.cantidad}</div></div>
-        ${o.encargado?`<div style="font-size:12px;color:var(--text-muted)">👤 ${o.encargado}</div>`:''}
+        ${o.encargado?`<div style="font-size:12px;color:var(--text-muted)">👤 ${escEnv(o.encargado)}</div>`:''}
         <div style="font-size:12px;color:var(--text-muted)">${envaseTexto(o)}</div>
       </div>
     </div>`;
@@ -1822,7 +1822,7 @@ function renderBoard(){
     html+=`<div class="section" style="animation-delay:${si*.05}s">
       <div class="section-header">
         <span class="section-badge">${si+1}</span>
-        <span class="section-title">${sec}</span>
+        <span class="section-title">${escEnv(sec)}</span>
         <span class="section-count">${prods.length} orden${prods.length!==1?'es':''} · ${totalSec} u.</span>
       </div>
       <table class="prod-table">
@@ -1966,7 +1966,7 @@ document.addEventListener('click',e=>{
 function refreshSecList(){
   const dl=document.getElementById('seccionList');
   const secs=[...new Set(ORDERS.map(o=>o.seccion))].sort();
-  dl.innerHTML=secs.map(s=>`<option value="${s}">`).join('');
+  dl.innerHTML=secs.map(s=>`<option value="${escEnv(s)}">`).join('');
   // poblar checkboxes con todos los responsables conocidos
   const allEncs=[...new Set(ORDERS.flatMap(o=>o.encargados?.length?o.encargados:(o.encargado?o.encargado.split('/').map(s=>s.trim()).filter(Boolean):[])))].sort();
   window._allEncargados=allEncs;
@@ -2205,7 +2205,7 @@ function renderHistorial(registros) {
                 <td style="padding:7px 10px;color:var(--text-muted)">${c.presentacion||'—'}</td>
                 <td style="padding:7px 10px;color:var(--text-muted)">${escEnv(c.seccion||'—')}</td>
                 <td style="padding:7px 10px;text-align:center">${c.cantFraccionada??'—'}</td>
-                <td style="padding:7px 10px;color:var(--text-muted)">${resp}</td>
+                <td style="padding:7px 10px;color:var(--text-muted)">${escEnv(resp)}</td>
                 <td style="padding:7px 10px;text-align:center;color:var(--text-muted)">${hora}</td>
               </tr>${filaComp}`;
             }).join('')}</tbody>
@@ -2408,7 +2408,7 @@ async function openFormula(id) {
       ⚠ No se pudo conectar al servidor SIGA.<br>
       <span style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block">
         Asegurate de que el servidor esté corriendo en <strong>${SERVER_URL}</strong><br>
-        Error: ${err.message}
+        Error: ${escEnv(err.message)}
       </span>
     </div>`;
   }
@@ -2416,7 +2416,7 @@ async function openFormula(id) {
 
 function renderFormula(body, data, cantidad) {
   if (data.error) {
-    body.innerHTML = `<div class="formula-aviso">⚠ ${data.error}</div>`;
+    body.innerHTML = `<div class="formula-aviso">⚠ ${escEnv(data.error)}</div>`;
     return;
   }
   const comps = data.componentes || [];
@@ -2431,7 +2431,7 @@ function renderFormula(body, data, cantidad) {
   </div>`;
 
   if (data.aviso) {
-    html += `<div class="formula-aviso">ℹ ${data.aviso}</div>`;
+    html += `<div class="formula-aviso">ℹ ${escEnv(data.aviso)}</div>`;
   }
 
   if (!comps.length) {
@@ -2452,9 +2452,9 @@ function renderFormula(body, data, cantidad) {
   comps.forEach(c => {
     const needed = parseFloat(c.CantTotal) || 0;
     html += `<tr>
-      <td style="font-weight:500">${c.Componente}</td>
-      <td style="text-align:right;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${c.Unidad}</td>
-      <td style="text-align:right;font-weight:700;color:var(--green-dark)">${fmtN(needed)} ${c.Unidad}</td>
+      <td style="font-weight:500">${escEnv(c.Componente)}</td>
+      <td style="text-align:right;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${escEnv(c.Unidad)}</td>
+      <td style="text-align:right;font-weight:700;color:var(--green-dark)">${fmtN(needed)} ${escEnv(c.Unidad)}</td>
     </tr>`;
   });
 
@@ -2580,7 +2580,7 @@ function _pfLeerRoles() {
 function _pfGranelRowHTML(nombre, cant, unidad) {
   const s = 'font-family:inherit;background:var(--surface,#f8f8f8);border:1px solid var(--border,#ddd);color:var(--text);padding:5px 8px;border-radius:6px;font-size:13px;outline:none';
   return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-    <span style="flex:1;font-size:13px">${nombre}</span>
+    <span style="flex:1;font-size:13px">${escEnv(nombre)}</span>
     <input class="pf-grn-cant" type="number" step="any" min="0" value="${cant}" style="${s};width:90px">
     <span style="font-size:12px;color:var(--text-muted);width:28px">${unidad||'kg'}</span>
   </div>`;
@@ -2615,7 +2615,7 @@ function _pfElemBlockHTML(el, eidx, multi) {
   const disEnv = bloqEnv ? ' disabled data-bloq="1" title="La fórmula del producto no tiene envase"' : disPack;
   const disTap = bloqTap ? ' disabled data-bloq="1" title="La fórmula del producto no tiene tapa"' : disPack;
   const head = multi ? `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-    <span style="font-weight:800;font-family:system-ui,'Segoe UI',sans-serif;font-size:16px">${el.presentacion||'—'}</span>
+    <span style="font-weight:800;font-family:system-ui,'Segoe UI',sans-serif;font-size:16px">${escEnv(el.presentacion||'—')}</span>
     ${el.cargado ? '<span style="font-size:11px;font-weight:700;color:var(--green-dark)">✅ ya cargado</span>' : ''}
   </div>` : '';
   const pres = String(el.presentacion || '').replace(/"/g, '&quot;');
@@ -2787,9 +2787,9 @@ async function openProdFinalModal(id, presIndex = null) {
             const factor = parseFloat(c.CantPorUnidad) || 0;
             const isGranel = /granel|tambor/i.test(c.Componente);
             return `<tr style="border-bottom:1px solid #F0F0F0">
-              <td style="padding:5px 6px${isGranel ? ';font-weight:600;color:var(--green-dark)' : ''}">${c.Componente}</td>
-              <td style="text-align:right;padding:5px 6px;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${c.Unidad}</td>
-              <td class="pf-fc-total" style="text-align:right;padding:5px 6px;font-weight:700;color:var(--green-dark)" data-factor="${factor}" data-unit="${c.Unidad}">${fmtN(+(factor*o.cantidad).toFixed(3))} ${c.Unidad}</td>
+              <td style="padding:5px 6px${isGranel ? ';font-weight:600;color:var(--green-dark)' : ''}">${escEnv(c.Componente)}</td>
+              <td style="text-align:right;padding:5px 6px;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${escEnv(c.Unidad)}</td>
+              <td class="pf-fc-total" style="text-align:right;padding:5px 6px;font-weight:700;color:var(--green-dark)" data-factor="${factor}" data-unit="${escEnv(c.Unidad)}">${fmtN(+(factor*o.cantidad).toFixed(3))} ${escEnv(c.Unidad)}</td>
             </tr>`;
           }).join('')}</tbody>
         </table>
@@ -2981,7 +2981,7 @@ async function loadRegistrosCargados() {
     (ordenes || []).forEach(o => { if (o && o.id != null) ordenesById[o.id] = o; });
     renderRegistrosCargados(lista, ordenesById);
   } catch(e) {
-    el.innerHTML = `<div class="formula-aviso">⚠ Error al cargar registros: ${e.message}</div>`;
+    el.innerHTML = `<div class="formula-aviso">⚠ Error al cargar registros: ${escEnv(e.message)}</div>`;
   }
 }
 
@@ -3035,15 +3035,15 @@ function renderRegistrosCargados(registros, ordenesById = {}) {
 
       return `<tr>
         <td>
-          <strong style="font-family:system-ui,'Segoe UI',sans-serif;font-size:16px">${nombre}</strong>
-          ${r.presentacion ? `<span class="envase-chip${r.presentacion === 'Granel' ? ' granel' : ''}" style="margin-left:6px">${r.presentacion === 'Granel' ? '🛢️ Granel' : r.presentacion}</span>` : ''}
+          <strong style="font-family:system-ui,'Segoe UI',sans-serif;font-size:16px">${escEnv(nombre)}</strong>
+          ${r.presentacion ? `<span class="envase-chip${r.presentacion === 'Granel' ? ' granel' : ''}" style="margin-left:6px">${r.presentacion === 'Granel' ? '🛢️ Granel' : escEnv(r.presentacion)}</span>` : ''}
           ${r.tambor ? `<span class="tambor-chip">🛢️ Tambor ${escEnv(String(r.tambor))}</span>` : ''}
           ${badgeSinConciliar}
-          ${r.seccion ? `<div style="font-size:11px;color:var(--text-muted);margin-top:1px">${r.seccion}</div>` : ''}
-          ${r.plu === 'ACT' && r.observacion ? `<div style="font-size:12px;color:#7c3aed;margin-top:2px;font-style:italic">${r.observacion}</div>` : ''}
+          ${r.seccion ? `<div style="font-size:11px;color:var(--text-muted);margin-top:1px">${escEnv(r.seccion)}</div>` : ''}
+          ${r.plu === 'ACT' && r.observacion ? `<div style="font-size:12px;color:#7c3aed;margin-top:2px;font-style:italic">${escEnv(r.observacion)}</div>` : ''}
         </td>
         <td style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:24px;color:var(--green-dark)">${cant}</td>
-        <td style="font-size:14px">${resp}</td>
+        <td style="font-size:14px">${escEnv(resp)}</td>
         <td style="font-size:13px;color:var(--text-muted)">${hora}</td>
         <td style="text-align:center;white-space:nowrap">
           <button onclick="openRcCompModal(${idx})" ${r.plu==='ACT'?'disabled':''} style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:var(--text-muted);${r.plu==='ACT'?'opacity:0.3;cursor:not-allowed':''}">📦 Componentes</button>
@@ -3101,7 +3101,7 @@ async function abrirTareaExtraModal() {
   try {
     const resp = await fetch(`${SERVER_URL}/api/responsables`).then(r => r.json()).catch(() => []);
     const empleados = (Array.isArray(resp) ? resp : []).map(r => typeof r === 'string' ? r : r.nombre || '').filter(Boolean);
-    empSel.innerHTML = '<option value="">— seleccionar —</option>' + empleados.map(e => `<option value="${e}">${e}</option>`).join('');
+    empSel.innerHTML = '<option value="">— seleccionar —</option>' + empleados.map(e => `<option value="${escEnv(e)}">${escEnv(e)}</option>`).join('');
   } catch(_) {}
   document.getElementById('tareaExtraModal').classList.add('open');
 }
@@ -3182,8 +3182,8 @@ async function buscarProductoManual() {
     resEl.innerHTML = '<div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">' +
       _cmResultados.map((p, i) => `<button onclick="seleccionarProductoManual(${i})"
         style="background:#F8F8F8;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;cursor:pointer;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;width:100%">
-        <strong style="font-size:15px">${p.nombre}</strong>
-        <span style="font-size:11px;color:var(--text-muted);margin-left:8px">${p.codigo}</span>
+        <strong style="font-size:15px">${escEnv(p.nombre)}</strong>
+        <span style="font-size:11px;color:var(--text-muted);margin-left:8px">${escEnv(p.codigo)}</span>
       </button>`).join('') + '</div>';
   } catch(err) {
     errEl.textContent = 'Error al buscar: ' + err.message;
@@ -3256,9 +3256,9 @@ async function openProdFinalModalManual(nombre, codigo, tambor) {
             const factor = parseFloat(c.CantPorUnidad) || 0;
             const isGranel = /granel|tambor/i.test(c.Componente);
             return `<tr style="border-bottom:1px solid #F0F0F0">
-              <td style="padding:5px 6px${isGranel ? ';font-weight:600;color:var(--green-dark)' : ''}">${c.Componente}</td>
-              <td style="text-align:right;padding:5px 6px;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${c.Unidad}</td>
-              <td class="pf-fc-total" style="text-align:right;padding:5px 6px;font-weight:700;color:var(--green-dark)" data-factor="${factor}" data-unit="${c.Unidad}">0 ${c.Unidad}</td>
+              <td style="padding:5px 6px${isGranel ? ';font-weight:600;color:var(--green-dark)' : ''}">${escEnv(c.Componente)}</td>
+              <td style="text-align:right;padding:5px 6px;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${escEnv(c.Unidad)}</td>
+              <td class="pf-fc-total" style="text-align:right;padding:5px 6px;font-weight:700;color:var(--green-dark)" data-factor="${factor}" data-unit="${escEnv(c.Unidad)}">0 ${escEnv(c.Unidad)}</td>
             </tr>`;
           }).join('')}</tbody>
         </table>
@@ -3979,7 +3979,7 @@ function openRcEditModal(idx) {
   } else {
     const rows = d.graneles.map((g, i) => `
       <div class="form-group" style="margin-bottom:12px">
-        <label class="form-label">${g.nombreGranel||'Granel'}</label>
+        <label class="form-label">${escEnv(g.nombreGranel||'Granel')}</label>
         <div style="display:flex;align-items:center;gap:8px">
           <input class="form-input rc-edit-cant" type="number" step="any" min="0"
             value="${g.granelConsumido}" data-i="${i}" style="flex:1">
@@ -4035,7 +4035,7 @@ async function deleteRcRegistro(idx) {
   if (!d || !d.id) return;
   const ok = await showConfirm({
     icon: '🗑', title: 'Eliminar registro',
-    msg: `¿Eliminar el registro de <b>${d.nombre}</b>?`,
+    msg: `¿Eliminar el registro de <b>${escEnv(d.nombre)}</b>?`,
     ok: 'Eliminar', cancel: 'Cancelar', danger: true,
   });
   if (!ok) return;
@@ -4191,7 +4191,7 @@ function renderCalPreview(fecha){
   const comp=orders.filter(o=>o.estado==='listo').length;
   const rows=orders.map(o=>`<div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:var(--radius-sm);background:var(--bg);margin-bottom:3px">
     <span style="font-size:13px">${ico[o.estado]||'⬜'}</span>
-    <span style="flex:1;font-size:13px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${cleanNombre(o.producto)}</span>
+    <span style="flex:1;font-size:13px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${escEnv(cleanNombre(o.producto))}</span>
     <span style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:16px;color:var(--green-dark)">${o.cantidad}</span>
   </div>`).join('');
   preview.innerHTML=`
@@ -4222,8 +4222,8 @@ function renderEncargadosCheckboxes(selected=[]) {
   }
   container.innerHTML = all.map(e =>
     `<label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;background:#f3f4f6;border-radius:14px;padding:3px 10px 3px 6px">
-      <input type="checkbox" value="${e.replace(/"/g,'&quot;')}" ${selected.includes(e)?'checked':''} style="accent-color:#405936">
-      ${e}
+      <input type="checkbox" value="${escEnv(e)}" ${selected.includes(e)?'checked':''} style="accent-color:#405936">
+      ${escEnv(e)}
     </label>`
   ).join('');
 }
