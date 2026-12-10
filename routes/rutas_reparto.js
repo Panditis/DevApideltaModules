@@ -245,6 +245,9 @@ module.exports = function crearRutasReparto(deps) {
   // ── Viajes: ruta y horarios de cada viaje (Central, permiso reparto-central) ──
   const VIAJES_PATH = path.join(DATA_DIR, 'viajes.json');
   const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+  // En vivo: cada alta/cambio/baja avisa la fecha tocada; las pantallas abiertas en ese día la vuelven a pedir.
+  const viajesSubs = new Set();
+  const avisarViajes = fecha => { for (const r of viajesSubs) r.write(`data: ${JSON.stringify({ fecha })}\n\n`); };
 
   router.get('/reparto/viajes', (req, res, next) => (esCentral(req) ? next()
     : res.status(403).send('Sin permiso para los viajes de reparto.')), enviar('reparto_viajes.html'));
@@ -257,6 +260,16 @@ module.exports = function crearRutasReparto(deps) {
     return { fecha, viajes: viajes.delDia(store, fecha), sucursales: await listaSucursales(), ...viajes.sugerencias(store) };
   }));
 
+  router.get('/api/reparto/viajes/stream', (req, res) => {
+    if (!esCentral(req)) return res.status(403).end();
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.flushHeaders();
+    viajesSubs.add(res);
+    // Sin tráfico, un proxy o el navegador cortan la conexión a los pocos minutos.
+    const latido = setInterval(() => res.write(': latido\n\n'), 25000);
+    req.on('close', () => { clearInterval(latido); viajesSubs.delete(res); });
+  });
+
   router.post('/api/reparto/viajes/guardar', api(async (req, b) => {
     const ctx = exigirCentral(req);
     const id = b.id == null ? null : enteroPositivo(b.id, 'id');
@@ -264,12 +277,16 @@ module.exports = function crearRutasReparto(deps) {
     const datos = viajes.normalizar(b, { esSuc, nombreSuc: k => nombres[k] || k });
     const r = viajes.guardar(viajes.leer(VIAJES_PATH), datos, { id, usuario: quien(ctx) });
     viajes.escribir(VIAJES_PATH, r.store);
+    avisarViajes(r.viaje.fecha);
     return { viaje: r.viaje };
   }));
 
   router.post('/api/reparto/viajes/borrar', api(async (req, b) => {
     exigirCentral(req);
-    viajes.escribir(VIAJES_PATH, viajes.borrar(viajes.leer(VIAJES_PATH), enteroPositivo(b.id, 'id')));
+    const id = enteroPositivo(b.id, 'id');
+    const store = viajes.leer(VIAJES_PATH);
+    viajes.escribir(VIAJES_PATH, viajes.borrar(store, id));
+    avisarViajes(store.viajes.find(v => v.id === id).fecha);
     return {};
   }));
 

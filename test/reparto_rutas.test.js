@@ -36,7 +36,7 @@ function montar({ idSucursal = 5, esAdmin = false, central = false, facturas = {
       session: { user: { id: 1, usuario: 'ana', esAdmin } } }, res, () => { res.siguio = true; });
     return res;
   };
-  return { llamar, desdes, leer: () => rep.leer(path.join(dir, 'recepciones.json')), limpiar: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return { router, llamar, desdes, leer: () => rep.leer(path.join(dir, 'recepciones.json')), limpiar: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('sucursal: lista sus facturaciones desde el último REC-SUC; ajena 403; sin sucursal 403; admin elige', async (t) => {
@@ -178,4 +178,23 @@ test('historial: solo reparto-central; sucursal inválida 400; lista y búsqueda
   const b = await m.llamar('get', '/api/reparto/envios/historial', { query: { q: 'yerba' } });
   assert.deepStrictEqual(b.body.lineas.map(l => [l.plu, l.suc, l.comprobante]), [[100, 'riv', F1.comprobante]]);
   assert.deepStrictEqual((await m.llamar('get', '/api/reparto/envios/historial', { query: { suc: 'urq' } })).body.comprobantes, []);
+});
+
+test('viajes en vivo: el stream avisa la fecha al guardar y al borrar; sin permiso 403', async (t) => {
+  const m = montar({ central: true }); t.after(m.limpiar);
+  const capa = m.router.stack.find(l => l.route && l.route.methods.get && l.match('/api/reparto/viajes/stream'));
+  const escrito = [];
+  let cerrar;
+  const res = { code: 200, set() { return this; }, flushHeaders() {}, write(x) { escrito.push(x); }, status(c) { this.code = c; return this; }, end() {} };
+  capa.route.stack[0].handle({ session: { user: { id: 1, usuario: 'ana' } }, on: (ev, fn) => { cerrar = fn; } }, res);
+  t.after(() => cerrar());
+  const g = await m.llamar('post', '/api/reparto/viajes/guardar', { body: { fecha: '2026-12-10', conductor: 'Juan', acompanantes: [], paradas: [] } });
+  assert.strictEqual(g.code, 200);
+  await m.llamar('post', '/api/reparto/viajes/borrar', { body: { id: g.body.viaje.id } });
+  assert.deepStrictEqual(escrito, ['data: {"fecha":"2026-12-10"}\n\n', 'data: {"fecha":"2026-12-10"}\n\n']);
+  const sin = montar(); t.after(sin.limpiar);
+  const capa2 = sin.router.stack.find(l => l.route && l.route.methods.get && l.match('/api/reparto/viajes/stream'));
+  const res2 = { ...res, code: 200 };
+  capa2.route.stack[0].handle({ session: { user: { id: 1, usuario: 'ana' } }, on() {} }, res2);
+  assert.strictEqual(res2.code, 403);
 });

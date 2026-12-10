@@ -48,6 +48,9 @@
     <input id="fecha" type="date" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11" aria-label="Fecha">
     <button id="dia-sig" type="button" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11" aria-label="Día siguiente">›</button>
     <button id="dia-hoy" type="button" class="px-3 py-2 rounded-lg border border-borde bg-card text-sm min-h-11">Hoy</button>
+    <label class="flex items-center gap-2 px-3 rounded-lg border border-borde bg-card text-sm min-h-11 cursor-pointer">
+      <input id="modo-chofer" type="checkbox" role="switch" class="w-5 h-5 accent-verde"> Vista chofer
+    </label>
     <button id="btn-nuevo" type="button" class="ml-auto px-4 py-2 rounded-lg bg-verde text-white text-sm font-semibold min-h-11 max-md:w-full">+ Nuevo viaje</button>
   </section>
   <div id="estado" role="status" aria-live="polite"></div>
@@ -61,6 +64,9 @@
 const $ = id => document.getElementById(id);
 let viajes = [];          // los del día; se editan en memoria y cada cambio se autoguarda
 let sucursales = [];      // [{suc, nombre}] = puntos fijos
+// Vista chofer: solo marcar horarios. Default en celular; si se tocó el switch, se recuerda en este dispositivo.
+const CLAVE_CHOFER = 'viajes.chofer';
+let chofer = localStorage.getItem(CLAVE_CHOFER) != null ? localStorage.getItem(CLAVE_CHOFER) === '1' : matchMedia('(max-width: 767px)').matches;
 
 const BTN = 'px-3 py-1.5 rounded-lg border border-borde bg-card text-sm disabled:opacity-40';
 const BTN_MINI = 'px-2 py-1 rounded-md border border-borde bg-card text-xs';
@@ -121,6 +127,7 @@ function programarGuardado(v, marca) {
   timers.set(v.id, setTimeout(() => guardar(v, marca), 500));
 }
 async function guardar(v, marca) {
+  timers.delete(v.id);   // ya no está pendiente: el refresco en vivo puede repintarlo
   try {
     const j = await post('/api/reparto/viajes/guardar', v);
     v.actualizadoAt = j.viaje.actualizadoAt;
@@ -315,6 +322,81 @@ function tarjeta(v, nro) {
   return card;
 }
 
+/* ── Vista chofer ── */
+// El recorrido como secuencia de marcas de hora, en el orden en que pasan.
+function pasosViaje(v) {
+  const ps = [{ titulo: 'Salida de Central', get: () => v.salidaCentral, set: h => { v.salidaCentral = h; } }];
+  v.paradas.forEach(p => ps.push(
+    { titulo: 'Llegada a ' + p.nombre, get: () => p.llegada, set: h => { p.llegada = h; } },
+    { titulo: 'Salida de ' + p.nombre, get: () => p.salida, set: h => { p.salida = h; } }));
+  ps.push({ titulo: 'Llegada a Central', get: () => v.llegadaCentral, set: h => { v.llegadaCentral = h; } });
+  return ps;
+}
+
+// Un botón grande para la próxima marca + la lista de horas para corregir. Sin editar ruta ni personal.
+function tarjetaChofer(v, nro) {
+  const card = el('article', 'rounded-xl border border-borde bg-card p-4 space-y-4 shadow-fluent');
+  card.dataset.id = v.id;
+  const marca = el('span', 'text-xs text-gris', v.actualizadoAt ? 'Guardado ' + v.actualizadoAt.slice(11, 16) : '');
+  card.marca = marca;
+  const rehacer = () => { const n = tarjetaChofer(v, nro); card.replaceWith(n); programarGuardado(v, n.marca); };
+
+  // La nota es una instrucción para el chofer: va primero y bien visible.
+  if (v.nota) {
+    const n = el('p', 'rounded-lg border border-[#d9a400] bg-[#fff4ce] px-3 py-2 text-base font-semibold text-ink');
+    n.append(el('span', 'text-warn', 'Nota: '), v.nota);
+    card.appendChild(n);
+  }
+  const [estado, cls] = estadoViaje(v);
+  const cab = el('div', 'flex items-center gap-2 flex-wrap');
+  cab.append(el('h2', 'font-disp text-xl font-bold', 'Viaje ' + nro), el('span', 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls, estado), el('span', 'ml-auto'), marca);
+  card.appendChild(cab);
+  const gente = [v.conductor, ...(v.acompanantes || [])].filter(Boolean).join(' · ');
+  if (gente) card.appendChild(el('p', 'text-sm text-gris', gente));
+
+  const pasos = pasosViaje(v);
+  const prox = pasos.find(p => !p.get());
+  const panel = el('div', 'rounded-xl p-4 text-center ' + (prox ? 'bg-[#f3f7ef] border border-verde' : 'bg-[#e8f3df]'));
+  if (prox) {
+    panel.append(el('p', 'text-sm text-gris', 'Próximo'), el('p', 'text-xl font-bold mt-1', prox.titulo));
+    panel.appendChild(boton('Marcar ahora', 'mt-3 w-full px-4 py-4 rounded-xl bg-verde text-white text-lg font-bold min-h-14 active:opacity-80',
+      async () => {
+        const h = ahora();
+        const ok = await apdConfirmar(`${prox.titulo} a las ${h}.`, { titulo: '¿Marcar horario?', aceptar: 'Marcar ' + h });
+        if (!ok) return;
+        // Mientras el modal estaba abierto pudo llegar un cambio en vivo y repintar: se marca sobre la copia actual.
+        const actual = viajes.find(x => x.id === v.id);
+        const vivo = actual && $('lista').querySelector(`article[data-id="${v.id}"]`);
+        const paso = actual && pasosViaje(actual).find(p => p.titulo === prox.titulo);
+        if (!vivo || !paso || paso.get()) return;   // borrado, cambió la ruta o ya lo marcó otro
+        paso.set(h);
+        const n = tarjetaChofer(actual, nro);
+        vivo.replaceWith(n);
+        programarGuardado(actual, n.marca);
+      }, prox.titulo + ': marcar la hora actual'));
+  } else {
+    panel.append(el('p', 'text-lg font-bold text-ok', '✓ Viaje terminado'), el('p', 'text-sm mt-1', 'Total: ' + dur(entre(v.salidaCentral, v.llegadaCentral))));
+  }
+  card.appendChild(panel);
+
+  const ol = el('ol', 'divide-y divide-borde');
+  pasos.forEach(p => {
+    const hecho = !!p.get();
+    const li = el('li', 'flex items-center gap-3 py-2' + (p === prox ? ' font-semibold' : ''));
+    const icono = el('span', 'w-5 text-center ' + (hecho ? 'text-ok' : 'text-gris'), hecho ? '✓' : '○');
+    icono.setAttribute('aria-hidden', 'true');
+    const inp = el('input', INPUT + ' w-32 min-h-11 text-base');
+    inp.type = 'time';
+    inp.value = p.get() || '';
+    inp.setAttribute('aria-label', p.titulo);
+    inp.addEventListener('change', () => { p.set(inp.value || null); rehacer(); });
+    li.append(icono, el('span', 'flex-1 text-sm', p.titulo), inp);
+    ol.appendChild(li);
+  });
+  card.appendChild(ol);
+  return card;
+}
+
 // Lleva la parada `desde` a la posición `hasta` (↑/↓ y arrastre).
 function moverA(v, desde, hasta, reconstruir) {
   if (hasta < 0 || hasta >= v.paradas.length || hasta === desde) return;
@@ -348,10 +430,12 @@ async function borrarViaje(v) {
 }
 
 function pintar() {
-  $('lista').replaceChildren(...viajes.map((v, i) => tarjeta(v, i + 1)));
+  $('btn-nuevo').hidden = chofer;
+  $('lista').className = 'space-y-4' + (chofer ? ' max-w-xl mx-auto' : '');
+  $('lista').replaceChildren(...viajes.map((v, i) => (chofer ? tarjetaChofer : tarjeta)(v, i + 1)));
   $('estado').replaceChildren();
   if (!viajes.length) $('estado').appendChild(el('div', 'rounded-xl border border-borde bg-card p-6 text-center text-sm text-gris',
-    'No hay viajes este día. Creá uno con “+ Nuevo viaje”.'));
+    chofer ? 'No hay viajes cargados este día.' : 'No hay viajes este día. Creá uno con “+ Nuevo viaje”.'));
 }
 const llenarDatalist = (id, valores) => $(id).replaceChildren(...valores.map(x => new Option(x)));
 
@@ -378,7 +462,36 @@ $('dia-ant').addEventListener('click', () => moverDia(-1));
 $('dia-sig').addEventListener('click', () => moverDia(1));
 $('dia-hoy').addEventListener('click', () => { $('fecha').value = hoyISO(); cargar(); });
 $('btn-nuevo').addEventListener('click', nuevoViaje);
+$('modo-chofer').checked = chofer;
+$('modo-chofer').addEventListener('change', e => {
+  chofer = e.target.checked;
+  localStorage.setItem(CLAVE_CHOFER, chofer ? '1' : '0');
+  pintar();
+});
 cargar();
+
+/* ── En vivo ── */
+// El server avisa qué fecha cambió; si es la que se ve, se vuelve a pedir el día y se repinta.
+// No se repinta encima de algo a medio editar o sin guardar: se reintenta en un rato.
+const REINTENTO_VIVO_MS = 2000;
+let reintentoVivo = null;
+async function refrescarVivo() {
+  clearTimeout(reintentoVivo);
+  const editando = timers.size > 0 || ($('lista').contains(document.activeElement) && document.activeElement.tagName === 'INPUT');
+  if (editando) { reintentoVivo = setTimeout(refrescarVivo, REINTENTO_VIVO_MS); return; }
+  const fecha = $('fecha').value;
+  let j;
+  try { j = await api('/api/reparto/viajes?fecha=' + encodeURIComponent(fecha)); }
+  catch { reintentoVivo = setTimeout(refrescarVivo, REINTENTO_VIVO_MS * 5); return; }
+  if (fecha !== $('fecha').value) return;   // se cambió de día mientras tanto
+  const firma = vs => vs.map(v => v.id + '@' + v.actualizadoAt).join('|');
+  if (firma(j.viajes || []) === firma(viajes)) return;   // nada nuevo (o era el propio guardado)
+  viajes = j.viajes || [];
+  pintar();
+}
+const vivo = new EventSource('/api/reparto/viajes/stream');
+vivo.onmessage = ev => { try { if (JSON.parse(ev.data).fecha === $('fecha').value) refrescarVivo(); } catch { /* aviso cortado */ } };
+vivo.onopen = refrescarVivo;   // al reconectar (celular dormido, wifi) se trae lo que se perdió
 </script>
 </body>
 </html>
