@@ -25,7 +25,7 @@ Dashboards recargados, gradientes, tarjetas decorativas, métricas "hero" gigant
 1. El dato manda: la cantidad es lo primero que se lee, el resto la sostiene.
 2. Consistencia con el sistema Apidelta (verde y amarillo, theme compartido): ningún módulo inventa su propio estilo.
 3. Color con significado: rojo solo para faltantes, verde para la marca, nunca decorativo.
-4. Solo escritorio: se optimiza para pantalla ancha y teclado/mouse, sin vista mobile.
+4. Escritorio primero: por defecto se optimiza para pantalla ancha y teclado/mouse, sin vista mobile. Solo las páginas en las que se pida explícitamente llevan vista mobile (hoy: recepción de sucursal y viajes de reparto), que se usan en el celular. Ahí la tabla pasa a tarjetas debajo de 768px, con botones táctiles de al menos 44px, y la vista de escritorio no cambia.
 5. Densidad media: tablas compactas pero con aire suficiente para recorrer filas y columnas sin perderse.
 
 ## Accessibility & Inclusion
