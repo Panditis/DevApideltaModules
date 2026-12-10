@@ -34,35 +34,39 @@
 html{scroll-behavior:smooth}
 body{font-family:system-ui,'Segoe UI',sans-serif;font-size:16px;background:var(--bg);color:var(--text);min-height:100vh}
 
-/* TOP APP BAR */
-header{background:var(--green);position:sticky;top:0;z-index:100;box-shadow:0 2px 4px rgba(0,0,0,.3)}
-.header-inner{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:0 16px;min-height:64px}
-.logo-wrap{display:flex;align-items:center;gap:10px;flex-shrink:0}
-.logo-svg{width:28px;height:44px;object-fit:contain}
-.logo-text{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:22px;color:var(--yellow);letter-spacing:-.5px}
-.logo-sub{font-size:10px;color:rgba(255,255,255,.6);letter-spacing:1.5px;text-transform:uppercase;margin-left:8px;padding-left:8px;border-left:1px solid rgba(255,255,255,.25)}
-.header-date{font-size:12px;color:rgba(255,255,255,.65);white-space:nowrap;display:none}
-@media(min-width:600px){.header-date{display:block}}
-.header-stats{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:system-ui,'Segoe UI',sans-serif;font-size:13px}
-.stat-chip{padding:4px 10px;border-radius:var(--radius-chip);font-weight:700}
-.stat-pend{background:var(--s-pend-bg);color:var(--s-pend-c);border:1px solid var(--s-pend-border)}
-.stat-prog{background:var(--s-prog-bg);color:var(--s-prog-c);border:1px solid var(--s-prog-border)}
-.stat-done{background:var(--s-done-bg);color:var(--s-done-c);border:1px solid var(--s-done-border)}
-
-.stripe{height:4px;background:var(--yellow)}
-.stripe-green{height:2px;background:var(--green-dark)}
-
-/* SECTION NAV */
-.section-nav{background:var(--green);position:sticky;top:64px;z-index:95;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-bottom:2px solid rgba(255,204,0,.4)}
-.section-nav::-webkit-scrollbar{display:none}
-.section-inner{max-width:1200px;margin:0 auto;display:flex;gap:2px;padding:8px 16px}
-.sec-tab{display:flex;align-items:center;gap:7px;padding:9px 16px;background:transparent;border:none;border-radius:8px;color:rgba(255,255,255,.55);font-family:system-ui,'Segoe UI',sans-serif;font-size:15px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;cursor:pointer;white-space:nowrap;transition:.12s}
-.sec-tab:hover{color:#fff;background:rgba(255,255,255,.08)}
-.sec-tab.active{background:var(--yellow);color:#111;font-weight:900}
-.sec-tab .sec-badge{font-size:10px;background:rgba(0,0,0,.15);color:inherit;padding:1px 6px;border-radius:8px;font-weight:800}
+/* NAVBAR: header.acrylic + .navtab + .filo-amarillo vienen del theme compartido.
+   Acá sólo lo propio de Producción. Los selectores con `header.acrylic` le ganan a
+   `header.acrylic span/button` del theme (que pintaría todo de blanco). */
+.hdr-fecha{display:flex;align-items:center;gap:4px;white-space:nowrap}
+header.acrylic #headerDate{color:#fff;font-weight:600;cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.5);transition:border-color 140ms ease}
+header.acrylic #headerDate:hover{border-bottom-color:#fff}
+header.acrylic #headerDate.fecha-futura{color:#FFCC00}
+header.acrylic .dia-nav-btn{background:none;border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:1px 8px;font-size:11px;line-height:1.6;cursor:pointer}
+.header-stats{display:flex;align-items:center;gap:6px}
+header.acrylic .stat-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat-chip::before{content:'';width:8px;height:8px;border-radius:50%}
+.stat-pend::before{background:#FFCC00}
+.stat-prog::before{background:#90CAF9}
+.stat-done::before{background:#9fd99f}
+.hdr-total{font-size:13px;white-space:nowrap}
+.hdr-total b{color:#FFCC00;font-weight:700;font-size:16px;margin-left:3px;font-variant-numeric:tabular-nums}
+.sec-badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.16);font-variant-numeric:tabular-nums}
+header.acrylic .navtab.on .sec-badge{background:rgba(255,204,0,.2);color:#FFCC00}
+.nav-toggle{display:flex;background:rgba(0,0,0,.18);border-radius:8px;padding:3px;gap:2px;flex-shrink:0}
+header.acrylic .nav-toggle-btn{background:none;border:0;font-weight:600;font-size:13px;padding:5px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+header.acrylic .nav-toggle-btn.active,header.acrylic .nav-toggle-btn.active:hover{background:rgba(255,255,255,.18);color:#FFCC00}
+.nav-divider{width:1px;align-self:stretch;background:rgba(255,255,255,.22);margin:12px 0}
+.sec-chips{display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;min-width:0}
+.sec-chips::-webkit-scrollbar{display:none}
+.hdr-menu{position:relative;flex-shrink:0}
+header.acrylic .hdr-menu-btn{width:34px;height:34px;background:none;border:1px solid rgba(255,255,255,.35);border-radius:8px;font-size:20px;line-height:1;cursor:pointer}
+.hdr-menu-list{display:none;position:absolute;right:0;top:42px;background:#fff;border:1px solid rgba(26,28,24,.16);border-radius:8px;box-shadow:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1);min-width:210px;padding:6px;z-index:300;flex-direction:column;gap:2px}
+.hdr-menu-list.open{display:flex}
+header.acrylic .hdr-menu-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:9px 12px;border-radius:6px;font-size:14px;color:#242423;cursor:pointer}
+header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 
 /* FILTER BAR */
-.filter-bar{background:var(--bg);border-bottom:1px solid var(--border);position:sticky;top:113px;z-index:90;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.filter-bar{background:var(--bg);border-bottom:1px solid var(--border);overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .filter-bar::-webkit-scrollbar{display:none}
 .filter-inner{max-width:1200px;margin:0 auto;display:flex;gap:6px;padding:8px 16px}
 .filter-chip{display:flex;align-items:center;gap:5px;padding:5px 12px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:var(--surface);color:var(--text-muted);font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:.5px;cursor:pointer;white-space:nowrap;transition:.12s}
@@ -247,15 +251,12 @@ header{background:var(--green);position:sticky;top:0;z-index:100;box-shadow:0 2p
 
 /* RESPONSIVE */
 @media(max-width:768px){
-  .logo-sub{display:none}
-  .header-stats .stat-chip{font-size:11px;padding:3px 8px}
   .main-layout{padding:16px 10px 40px}
   .prod-table{display:none}
   .prod-cards{display:block}
   .fab{bottom:80px;right:14px;padding:12px 16px;font-size:14px}
   .section-title{font-size:17px}
 }
-@media(max-width:480px){.header-stats{display:none}}
 
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
 .chip-estado.en_proceso{animation:none}
@@ -264,7 +265,7 @@ header{background:var(--green);position:sticky;top:0;z-index:100;box-shadow:0 2p
 .snackbar.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 @media print{
-  header,.section-nav,.filter-bar,.fab,.bottom-bar,
+  header,.filter-bar,.fab,.bottom-bar,
   .modal-overlay,.snackbar,.btn-del,.btn-formula,
   .progress-card,.prod-cards{display:none!important}
   body{background:#fff;font-size:12px}
@@ -300,9 +301,6 @@ header{background:var(--green);position:sticky;top:0;z-index:100;box-shadow:0 2p
 .stock-bar-wrap{width:80px;height:6px;background:#E0E0E0;border-radius:3px;display:inline-block;vertical-align:middle;margin-left:6px}
 .stock-bar-fill{height:100%;border-radius:3px;transition:.3s}
 .formula-aviso{background:var(--s-pend-bg);border:1px solid var(--s-pend-border);border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;color:var(--s-pend-c);margin-top:8px}
-.dia-nav-btn{background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:4px;padding:2px 7px;cursor:pointer;font-size:11px;font-weight:700;line-height:1.6}
-.dia-nav-btn:hover{background:rgba(255,255,255,.3)}
-.fecha-futura{color:var(--yellow)!important}
 .formula-spinner{text-align:center;padding:32px;color:var(--text-muted);font-size:14px}
 .registros-table{width:100%;border-collapse:collapse;border-radius:var(--radius);overflow:hidden;box-shadow:var(--elev-1)}
 .registros-table th{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-muted);background:#F8F8F8;padding:10px 16px;text-align:left;border-bottom:1px solid var(--border)}
@@ -313,8 +311,7 @@ header{background:var(--green);position:sticky;top:0;z-index:100;box-shadow:0 2p
 .formula-info-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;padding:4px 10px;border-radius:var(--radius-chip);background:var(--green-light);color:var(--green-dark);border:1px solid rgba(64,89,54,.2)}
 /* ═══ MD3 PATCH (match planificación) ═══ */
 body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-.logo-text,.logo-sub,.section-title,.section-badge,.section-count,.sec-tab,.stat-chip,.progress-label,.progress-pct,.chip-estado,.chip-crit,.card-name,.card-qty,.card-qty-label,.modal-head h2,.form-label,.btn-primary,.filter-chip,.empty-title,.prod-table th,.formula-table th,.formula-info-chip,.dia-nav-btn{font-family:system-ui,'Segoe UI',sans-serif}
-header{box-shadow:var(--elev-2)}
+.section-title,.section-badge,.section-count,.progress-label,.progress-pct,.chip-estado,.chip-crit,.card-name,.card-qty,.card-qty-label,.modal-head h2,.form-label,.btn-primary,.filter-chip,.empty-title,.prod-table th,.formula-table th,.formula-info-chip{font-family:system-ui,'Segoe UI',sans-serif}
 .progress-card{box-shadow:var(--elev-1);border:none;border-radius:var(--radius-lg)}
 .prod-table{box-shadow:var(--elev-1);border:none}
 .prod-card{box-shadow:var(--elev-1);border:none;border-radius:var(--radius)}
@@ -324,19 +321,10 @@ header{box-shadow:var(--elev-2)}
 .btn-primary{border-radius:var(--radius-chip)}
 .snackbar{border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;box-shadow:var(--elev-3)}
 .btn-del{border-radius:50%}
-.sec-tab,.filter-chip,.chip-estado,.btn-primary,.hdr-menu-btn,.dia-nav-btn,.hdr-menu-list button{position:relative;overflow:hidden}
+.filter-chip,.chip-estado,.btn-primary{position:relative;overflow:hidden}
 .md-ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.22;transform:scale(0);animation:md-ripple .5s ease-out;pointer-events:none}
 @keyframes md-ripple{to{transform:scale(2.2);opacity:0}}
-.hdr-menu{position:relative;flex-shrink:0}
-.hdr-menu-btn{background:rgba(255,255,255,.12);border:none;color:#fff;width:40px;height:40px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer;transition:background .15s}
-.hdr-menu-btn:hover{background:rgba(255,255,255,.22)}
-.hdr-menu-list{display:none;position:absolute;right:0;top:48px;background:var(--surface);border-radius:var(--radius-sm);box-shadow:var(--elev-3);min-width:210px;padding:8px;z-index:300;flex-direction:column;gap:2px}
-.hdr-menu-list.open{display:flex;animation:md-menu .15s ease}
 @keyframes md-menu{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-.hdr-menu-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;padding:11px 14px;border-radius:8px;font-family:system-ui,'Segoe UI',sans-serif;font-size:14px;color:var(--text);cursor:pointer;transition:background .12s}
-.hdr-menu-list button:hover{background:rgba(64,89,54,.08)}
-.hdr-total{font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;color:rgba(255,255,255,.85);white-space:nowrap;letter-spacing:.5px}
-.hdr-total b{color:var(--yellow);font-weight:800;font-size:17px;margin-left:3px}
 @media(max-width:480px){.hdr-total{display:none}}
 /* Sucursal destino de los terminados. Vive en el pie del modal de conciliación, sobre
    fondo claro, justo antes de los botones que disparan los movimientos finales. */
@@ -348,15 +336,6 @@ header{box-shadow:var(--elev-2)}
 @media(max-width:640px){.hdr-suc-select{max-width:150px}}
 
 /* ═══ FILTROS + VISIBILIDAD (monitor grande) ═══ */
-.section-inner{align-items:center;gap:10px}
-.nav-toggle{display:flex;background:rgba(0,0,0,.20);border-radius:999px;padding:3px;gap:2px;flex-shrink:0}
-.nav-toggle-btn{background:none;border:none;color:rgba(255,255,255,.72);font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;letter-spacing:.5px;text-transform:uppercase;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:.15s}
-.nav-toggle-btn:hover{color:#fff}
-.nav-toggle-btn.active{background:var(--yellow);color:#111}
-.nav-divider{width:1px;align-self:stretch;background:rgba(255,255,255,.22);margin:6px 0}
-.sec-chips{display:flex;gap:3px;align-items:center;overflow-x:auto;scrollbar-width:none}
-.sec-chips::-webkit-scrollbar{display:none}
-.sec-tab{font-size:15px}
 .filter-bar{background:var(--surface);box-shadow:var(--elev-1);border-bottom:none}
 .filter-inner{padding:12px 16px;gap:10px}
 .filter-chip{font-size:15px;font-weight:700;padding:10px 18px;border-radius:999px;border:2px solid var(--border);color:var(--text-muted);gap:8px}
@@ -393,8 +372,6 @@ header{box-shadow:var(--elev-2)}
 .cal-day.today{outline:2px solid var(--green);outline-offset:-2px;color:var(--green-dark)}
 .cal-day.selected{background:var(--green)!important;color:#fff!important}
 .cal-day.selected::after{background:#fff!important}
-#headerDate{cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.5);transition:.12s}
-#headerDate:hover{border-bottom-color:#fff;opacity:.9}
 /* ── Color de fila por criticidad ── */
 #board .prod-table tbody tr.crit-alta td{background:rgba(186,26,26,.06)}
 #board .prod-table tbody tr.crit-alta td:first-child{box-shadow:inset 5px 0 0 var(--c-alta)}
@@ -419,54 +396,46 @@ header{box-shadow:var(--elev-2)}
 </head>
 <body>
 
-<header>
-  <div class="header-inner">
-    <div class="logo-wrap">
-      <img src="/favicon.png" class="logo-svg" alt="Apidelta">
-      <div style="display:flex;align-items:baseline">
-        <span class="logo-text">Apidelta</span>
-        <span class="logo-sub">Producción del Día</span>
-      </div>
-    </div>
-    <span class="header-date" style="display:flex;align-items:center;gap:4px">
-      <button class="dia-nav-btn" onclick="cambiarDiaFiltro(-1)" title="Día anterior">◀</button>
-      <span id="headerDate" onclick="openCalModal()" title="Ver calendario"></span>
-      <button class="dia-nav-btn" onclick="cambiarDiaFiltro(1)" title="Día siguiente">▶</button>
-    </span>
-    <div class="header-stats" id="headerStats"></div>
-    <span class="hdr-total">Total <b id="bbTotal">—</b></span>
-    <div class="hdr-menu">
-      <button class="hdr-menu-btn" id="hdrMenuBtn" title="Opciones" aria-label="Opciones">⋮</button>
-      <div class="hdr-menu-list" id="hdrMenuList">
-        <button onclick="openHistorial();cerrarHdrMenu()">📋 Historial</button>
-        <button onclick="printOrders();cerrarHdrMenu()">🖨 Imprimir</button>
-        <button onclick="confirmCerrarDia();cerrarHdrMenu()">✅ Cerrar día</button>
-        <button onclick="confirmClearDay();cerrarHdrMenu()">🗑 Limpiar día</button>
+<div class="sticky top-0 z-20">
+<header class="acrylic border-b border-borde shadow-fluent">
+  <div class="filo-amarillo">
+    <div class="max-w-[1500px] mx-auto px-4 py-2.5 flex items-center gap-4">
+      <h1 class="font-disp text-xl font-bold whitespace-nowrap">PRODUCCIÓN DEL DÍA</h1>
+      <span class="hdr-fecha text-sm">
+        <button type="button" class="dia-nav-btn" onclick="cambiarDiaFiltro(-1)" title="Día anterior" aria-label="Día anterior">◀</button>
+        <span id="headerDate" onclick="openCalModal()" title="Ver calendario"></span>
+        <button type="button" class="dia-nav-btn" onclick="cambiarDiaFiltro(1)" title="Día siguiente" aria-label="Día siguiente">▶</button>
+      </span>
+      <div class="header-stats" id="headerStats"></div>
+      <span class="hdr-total">Total <b id="bbTotal">—</b></span>
+      <div class="ml-auto flex items-center gap-2">
+        <button type="button" class="px-3 py-1.5 rounded-lg border text-sm whitespace-nowrap" onclick="abrirTareaExtraModal()">⚡ Tarea extra</button>
+        <button type="button" class="px-3 py-1.5 rounded-lg border text-sm whitespace-nowrap" onclick="abrirCargaManualModal()">📦 Carga manual</button>
+        <div class="hdr-menu">
+          <button type="button" class="hdr-menu-btn" id="hdrMenuBtn" title="Opciones" aria-label="Opciones">⋮</button>
+          <div class="hdr-menu-list" id="hdrMenuList">
+            <button type="button" onclick="openHistorial();cerrarHdrMenu()">📋 Historial</button>
+            <button type="button" onclick="printOrders();cerrarHdrMenu()">🖨 Imprimir</button>
+            <button type="button" onclick="confirmCerrarDia();cerrarHdrMenu()">✅ Cerrar día</button>
+            <button type="button" onclick="confirmClearDay();cerrarHdrMenu()">🗑 Limpiar día</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
-</header>
-<div class="stripe"></div>
-<div class="stripe-green"></div>
-
-<nav class="section-nav" id="sectionNav">
-  <div class="section-inner">
-    <button class="nav-toggle-btn" style="background:#7c3aed;color:#fff;border-color:#7c3aed" onclick="abrirTareaExtraModal()">⚡ Tarea extra</button>
-    <button class="nav-toggle-btn" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8" onclick="abrirCargaManualModal()">📦 Carga manual</button>
-    <div class="nav-divider"></div>
+  <nav id="sectionNav" class="max-w-[1500px] mx-auto px-4 flex items-center gap-3">
     <div class="nav-toggle">
-      <button class="nav-toggle-btn active" data-mode="categoria" onclick="setNavMode('categoria')">📦 Categoría</button>
-      <button class="nav-toggle-btn" data-mode="responsable" onclick="setNavMode('responsable')">👤 Responsable</button>
+      <button type="button" class="nav-toggle-btn active" data-mode="categoria" onclick="setNavMode('categoria')">📦 Categoría</button>
+      <button type="button" class="nav-toggle-btn" data-mode="responsable" onclick="setNavMode('responsable')">👤 Responsable</button>
     </div>
-    <div class="nav-divider"></div>
-    <button class="nav-toggle-btn" id="btnViewCargadas" onclick="switchView('cargadas')">✅ Terminados</button>
     <div class="nav-divider" id="navDividerChips"></div>
     <div class="sec-chips" id="sectionChips"></div>
-  </div>
-</nav>
-
+    <button type="button" class="navtab ml-auto shrink-0" id="btnViewCargadas" onclick="switchView('cargadas')">✅ Terminados</button>
+  </nav>
+</header>
 <div class="filter-bar">
   <div class="filter-inner" id="filterChips"></div>
+</div>
 </div>
 
 <div id="print-header">
@@ -1345,7 +1314,8 @@ function buildSectionNav(){
 
   const makeTab=(key,label,count)=>{
     const btn=document.createElement('button');
-    btn.className='sec-tab'+(activeSection===key?' active':'');
+    btn.type='button';
+    btn.className='navtab'+(activeSection===key?' on':'');
     btn.onclick=()=>setSection(key);
     btn.innerHTML=`${escEnv(label)} <span class="sec-badge">${count}</span>`;
     c.appendChild(btn);
@@ -2957,7 +2927,7 @@ function switchView(mode) {
   if (filterBar) filterBar.style.display = inCargadas ? 'none' : '';
   if (secChips) secChips.style.display = inCargadas ? 'none' : '';
   if (divChips) divChips.style.display = inCargadas ? 'none' : '';
-  btnCargadas.classList.toggle('active', inCargadas);
+  btnCargadas.classList.toggle('on', inCargadas);
   if (!inCargadas) {
     document.querySelectorAll('.nav-toggle-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === navMode));
   } else {
@@ -4228,7 +4198,7 @@ function renderEncargadosCheckboxes(selected=[]) {
   ).join('');
 }
 </script>
-<script>/*hdr-menu-init*/(function(){var b=document.getElementById("hdrMenuBtn"),l=document.getElementById("hdrMenuList");window.cerrarHdrMenu=function(){if(l)l.classList.remove("open");};if(b&&l){b.addEventListener("click",function(e){e.stopPropagation();l.classList.toggle("open");});document.addEventListener("click",function(e){if(!l.contains(e.target)&&e.target!==b)l.classList.remove("open");});}document.addEventListener("pointerdown",function(e){var t=e.target.closest(".sec-tab,.filter-chip,.chip-estado,.btn-primary,.hdr-menu-btn,.hdr-menu-list button,.dia-nav-btn");if(!t||t.disabled)return;var r=t.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement("span");s.className="md-ripple";s.style.width=s.style.height=d+"px";s.style.left=(e.clientX-r.left-d/2)+"px";s.style.top=(e.clientY-r.top-d/2)+"px";t.appendChild(s);setTimeout(function(){s.remove();},500);});})();</script>
+<script>/*hdr-menu-init*/(function(){var b=document.getElementById("hdrMenuBtn"),l=document.getElementById("hdrMenuList");window.cerrarHdrMenu=function(){if(l)l.classList.remove("open");};if(b&&l){b.addEventListener("click",function(e){e.stopPropagation();l.classList.toggle("open");});document.addEventListener("click",function(e){if(!l.contains(e.target)&&e.target!==b)l.classList.remove("open");});}document.addEventListener("pointerdown",function(e){var t=e.target.closest(".filter-chip,.chip-estado,.btn-primary");if(!t||t.disabled)return;var r=t.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement("span");s.className="md-ripple";s.style.width=s.style.height=d+"px";s.style.left=(e.clientX-r.left-d/2)+"px";s.style.top=(e.clientY-r.top-d/2)+"px";t.appendChild(s);setTimeout(function(){s.remove();},500);});})();</script>
 </body>
 </html>
 
