@@ -53,9 +53,17 @@ header.acrylic .stat-chip{display:inline-flex;align-items:center;gap:6px;padding
 .hdr-total b{color:#FFCC00;font-weight:700;font-size:16px;margin-left:3px;font-variant-numeric:tabular-nums}
 .sec-badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.16);font-variant-numeric:tabular-nums}
 header.acrylic .navtab.on .sec-badge{background:rgba(255,204,0,.2);color:#FFCC00}
-.nav-toggle{display:flex;background:rgba(0,0,0,.18);border-radius:8px;padding:3px;gap:2px;flex-shrink:0}
-header.acrylic .nav-toggle-btn{background:none;border:0;font-weight:600;font-size:13px;padding:5px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
-header.acrylic .nav-toggle-btn.active,header.acrylic .nav-toggle-btn.active:hover{background:rgba(255,255,255,.18);color:#FFCC00}
+.nav-acciones{display:flex;gap:6px;flex-shrink:0}
+header.acrylic .nav-accion-btn{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.25);font-weight:600;font-size:13px;padding:5px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+header.acrylic .nav-accion-btn:hover{background:rgba(255,255,255,.18)}
+/* Terminados / Historial: alto contraste sobre el verde del header. */
+header.acrylic .hdr-vista-btn{background:#FFCC00;color:#1a1c18;border:0;font-weight:700;font-size:13px;padding:6px 14px;border-radius:8px;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+header.acrylic .hdr-vista-btn:hover{background:#ffd633}
+header.acrylic .hdr-vista-btn.sec{background:#fff}
+header.acrylic .hdr-vista-btn.sec:hover{background:#f1f1f1}
+header.acrylic .hdr-vista-btn.on{background:#1a1c18;color:#FFCC00;box-shadow:inset 0 0 0 2px #FFCC00}
+.hist-buscar{font-family:inherit;font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--text);width:280px}
+.hist-buscar:focus{outline:none;border-color:var(--green)}
 .nav-divider{width:1px;align-self:stretch;background:rgba(255,255,255,.22);margin:12px 0}
 .sec-chips{display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;min-width:0}
 .sec-chips::-webkit-scrollbar{display:none}
@@ -311,15 +319,14 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
         <span id="headerDate" onclick="openCalModal()" title="Ver calendario"></span>
         <button type="button" class="dia-nav-btn" onclick="cambiarDiaFiltro(1)" title="Día siguiente" aria-label="Día siguiente">▶</button>
       </span>
+      <button type="button" class="hdr-vista-btn" id="btnViewCargadas" onclick="switchView(viewMode==='cargadas'?'board':'cargadas')">✅ Terminados</button>
+      <button type="button" class="hdr-vista-btn sec" onclick="openHistorial()">📋 Historial</button>
       <div class="header-stats" id="headerStats"></div>
       <span class="hdr-total">Total <b id="bbTotal">—</b></span>
       <div class="ml-auto flex items-center gap-2">
-        <button type="button" class="px-3 py-1.5 rounded-lg border text-sm whitespace-nowrap" onclick="abrirTareaExtraModal()">⚡ Tarea extra</button>
-        <button type="button" class="px-3 py-1.5 rounded-lg border text-sm whitespace-nowrap" onclick="abrirCargaManualModal()">📦 Carga manual</button>
         <div class="hdr-menu">
           <button type="button" class="hdr-menu-btn" id="hdrMenuBtn" title="Opciones" aria-label="Opciones">⋮</button>
           <div class="hdr-menu-list" id="hdrMenuList">
-            <button type="button" onclick="openHistorial();cerrarHdrMenu()">📋 Historial</button>
             <button type="button" onclick="printOrders();cerrarHdrMenu()">🖨 Imprimir</button>
             <button type="button" onclick="confirmCerrarDia();cerrarHdrMenu()">✅ Cerrar día</button>
             <button type="button" onclick="confirmClearDay();cerrarHdrMenu()">🗑 Limpiar día</button>
@@ -329,13 +336,12 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
     </div>
   </div>
   <nav id="sectionNav" class="max-w-[1500px] mx-auto px-4 flex items-center gap-3">
-    <div class="nav-toggle">
-      <button type="button" class="nav-toggle-btn active" data-mode="categoria" onclick="setNavMode('categoria')">📦 Categoría</button>
-      <button type="button" class="nav-toggle-btn" data-mode="responsable" onclick="setNavMode('responsable')">👤 Responsable</button>
+    <div class="nav-acciones">
+      <button type="button" class="nav-accion-btn" onclick="abrirTareaExtraModal()">⚡ Tarea extra</button>
+      <button type="button" class="nav-accion-btn" onclick="abrirCargaManualModal()">📦 Carga manual</button>
     </div>
     <div class="nav-divider" id="navDividerChips"></div>
     <div class="sec-chips" id="sectionChips"></div>
-    <button type="button" class="navtab ml-auto shrink-0" id="btnViewCargadas" onclick="switchView('cargadas')">✅ Terminados</button>
   </nav>
 </header>
 <div class="filter-bar">
@@ -517,7 +523,9 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;padding-bottom:14px;border-bottom:2px solid var(--border)">
       <button onclick="closeHistorial()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:700;font-size:14px;color:var(--text-muted)">← Volver</button>
       <h2 style="font-size:22px;font-weight:700;color:var(--text)">Historial de producción</h2>
-      <span id="historialCount" style="margin-left:auto;font-size:12px;color:var(--text-muted)"></span>
+      <input type="search" id="histBuscar" class="hist-buscar" placeholder="🔍 Buscar producto…" oninput="renderHistorial(_histRegistros)" style="margin-left:auto">
+      <input type="search" id="histBuscarTambor" class="hist-buscar" placeholder="🛢️ N° tambor" oninput="renderHistorial(_histRegistros)" style="width:140px">
+      <span id="historialCount" style="font-size:12px;color:var(--text-muted)"></span>
     </div>
     <div id="historialBody"><div style="text-align:center;padding:48px;color:var(--text-muted)">Cargando...</div></div>
   </div>
@@ -1146,7 +1154,7 @@ function _pfSyncTapaBloque(blk){
   if (tapSel.value && _marcaDe(TAPAS_MAP[tapSel.value] || '') !== marcaEnv) tapSel.value = '';
 }
 const SECCION_UNICA='PRODUCCIÓN';   // todas las órdenes viven en una sola sección
-let ORDERS=[], activeFilters=new Set(['all']), activeSection='all', navMode='categoria', viewMode='board';
+let ORDERS=[], activeFilters=new Set(['all']), activeSection='all', viewMode='board';
 
 // Secciones predefinidas de la sala
 const SECTION_DEFS=[
@@ -1179,17 +1187,6 @@ function buildSectionNav(){
   };
 
   makeTab('all','Todo',ORDERS.length);
-  if(navMode==='responsable'){
-    const counts={}; let sin=0;
-    ORDERS.forEach(o=>{
-      const encs=o.encargados?.length?o.encargados:(o.encargado?o.encargado.split('/').map(s=>s.trim()).filter(Boolean):[]);
-      if(!encs.length){sin++;}else{encs.forEach(e=>{counts[e]=(counts[e]||0)+1;});}
-    });
-    Object.keys(counts).sort().forEach(e=>makeTab(e,'\uD83D\uDC64 '+e,counts[e]));
-    if(sin)makeTab('__none__','Sin asignar',sin);
-    return;
-  }
-
   // Secciones predefinidas con órdenes
   const cubiertasPorDef=new Set();
   SECTION_DEFS.forEach(def=>{
@@ -1206,13 +1203,6 @@ function buildSectionNav(){
 }
 
 function setSection(k){activeSection=k;buildSectionNav();buildFilterBar();renderBoard();}
-function setNavMode(m){
-  if(viewMode==='cargadas') switchView('board');
-  if(navMode===m)return;
-  navMode=m; activeSection='all';
-  document.querySelectorAll('.nav-toggle-btn[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
-  buildSectionNav(); buildFilterBar(); renderBoard();
-}
 
 function buildFilterBar(){
   const c=document.getElementById('filterChips'); c.innerHTML='';
@@ -1536,15 +1526,9 @@ function presItemsHTML(o){
 function baseBySection(){
   let base=ORDERS;
   if(activeSection!=='all'){
-    if(navMode==='responsable'){
-      const getEncs=o=>o.encargados?.length?o.encargados:(o.encargado?o.encargado.split('/').map(s=>s.trim()).filter(Boolean):[]);
-      if(activeSection==='__none__') base=base.filter(o=>!getEncs(o).length);
-      else base=base.filter(o=>getEncs(o).includes(activeSection));
-    }else{
-      const def=SECTION_DEFS.find(d=>d.key===activeSection);
-      if(def) base=base.filter(o=>def.match(o.seccion));
-      else base=base.filter(o=>o.seccion===activeSection);
-    }
+    const def=SECTION_DEFS.find(d=>d.key===activeSection);
+    if(def) base=base.filter(o=>def.match(o.seccion));
+    else base=base.filter(o=>o.seccion===activeSection);
   }
   return base;
 }
@@ -1837,9 +1821,8 @@ async function loadHistorial() {
   const body = document.getElementById('historialBody');
   body.innerHTML = '<div style="text-align:center;padding:48px;color:var(--text-muted)">⏳ Cargando...</div>';
   try {
-    const registros = await api('GET', '/api/registros');
-    document.getElementById('historialCount').textContent = registros.length + ' registro' + (registros.length!==1?'s':'');
-    renderHistorial(registros);
+    _histRegistros = await api('GET', '/api/registros');
+    renderHistorial(_histRegistros);
   } catch(e) {
     body.innerHTML = '<div style="text-align:center;padding:48px;color:var(--c-alta)">⚠ Error al cargar historial</div>';
   }
@@ -1887,11 +1870,25 @@ function renderHistorial(registros) {
     (_histCargasPorDia[diaReg] = _histCargasPorDia[diaReg] || []).push(...(reg.cargas || []));
   }
 
-  const bloques = [...grupos.values()].sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
+  // Buscador: filtra sólo lo que se muestra; _histPorDia/_histCargasPorDia quedan completos
+  // para que "Borrar día" y el CSV sigan tomando el día entero.
+  const q = _normBusq(document.getElementById('histBuscar')?.value || '');
+  const qt = _normBusq(document.getElementById('histBuscarTambor')?.value || '');
+  const filtrando = !!(q || qt);
+  const coincide = c => _normBusq(`${c.nombre || c.producto || ''} ${c.codigo || ''}`).includes(q)
+    && (!qt || (c.tambor != null && _normBusq(c.tambor).includes(qt)));
+  const bloques = [...grupos.values()]
+    .map(g => filtrando ? { ...g, cargas: g.cargas.filter(coincide) } : g)
+    .filter(g => !filtrando || g.cargas.length)
+    .sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
 
   const cnt = document.getElementById('historialCount');
   if (cnt) {
     cnt.textContent = `${bloques.length} día${bloques.length !== 1 ? 's' : ''}`;
+  }
+  if (filtrando && !bloques.length) {
+    body.innerHTML = '<div style="text-align:center;padding:48px;color:var(--text-muted)">Ningún día tiene productos que coincidan con la búsqueda.</div>';
+    return;
   }
 
   let html = '';
@@ -1930,7 +1927,7 @@ function renderHistorial(registros) {
         </div>
       </div>
       <!-- Detalle (oculto por defecto) -->
-      <div id="${detId}" style="display:none">
+      <div id="${detId}" style="display:${filtrando ? '' : 'none'}">
         <div style="padding:14px 18px">
           ${cargas.length ? `<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin:0 0 6px">Productos producidos</div>
           <table style="width:100%;border-collapse:collapse;font-size:13px">
@@ -2015,6 +2012,8 @@ function toggleDetalle(id) {
 
 let _histPorDia = {};
 let _histCargasPorDia = {};
+let _histRegistros = [];
+const _normBusq = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 async function exportHistorialCSV(dia) {
   const cargas = _histCargasPorDia[dia] || [];
@@ -2732,12 +2731,9 @@ function switchView(mode) {
   if (secChips) secChips.style.display = inCargadas ? 'none' : '';
   if (divChips) divChips.style.display = inCargadas ? 'none' : '';
   btnCargadas.classList.toggle('on', inCargadas);
-  if (!inCargadas) {
-    document.querySelectorAll('.nav-toggle-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === navMode));
-  } else {
-    document.querySelectorAll('.nav-toggle-btn[data-mode]').forEach(b => b.classList.remove('active'));
-    loadRegistrosCargados();
-  }
+  // Mismo botón entra y sale de Terminados.
+  btnCargadas.textContent = inCargadas ? '← Órdenes' : '✅ Terminados';
+  if (inCargadas) loadRegistrosCargados();
 }
 
 async function loadRegistrosCargados() {
