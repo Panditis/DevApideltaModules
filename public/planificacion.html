@@ -631,6 +631,7 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   <button class="tab-btn"        data-tab="agenda" hidden style="display:none">⏱ Agenda</button>
   <button class="tab-btn"        data-tab="calendario">Calendario semanal</button>
   <button class="tab-btn"        data-tab="catalogo">Catálogo</button>
+  <button class="tab-btn"        data-tab="procesos">⚙ Procesos</button>
   <button class="tab-btn"        data-tab="envases">📦 Envases</button>
   <button class="tab-btn"        data-tab="tapas">⭕ Tapas</button>
   <button class="tab-btn"        data-tab="clientes">👤 Clientes</button>
@@ -725,6 +726,21 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
     <div class="card-header"><span>Bloques por producto</span></div>
     <div id="agTabla"></div>
     <div id="agSinPlantilla" class="text-sm" style="padding:8px 12px;color:var(--muted)"></div>
+  </div>
+</div>
+
+<!-- TAB: PROCESOS — los procesos de cada producto son las plantillas de tareas (mismo editor que
+     la Agenda, que está oculta). Producción arma con ellos las tareas de la carga. -->
+<div class="tab-panel" id="tab-procesos">
+  <div class="filter-bar no-print">
+    <button class="btn btn-primary btn-sm" id="btnProcesosAbrir">📋 Editar procesos por producto</button>
+  </div>
+  <div class="text-sm" style="padding:12px 16px;color:var(--muted);max-width:760px;line-height:1.55">
+    Cada plantilla define los procesos de un producto (por PLU) o de un rubro, en orden. En
+    <b>Producción</b>, al cargar ese producto aparece una fila por proceso para anotar responsables,
+    inicio y fin. En <b>Consume</b> se marca qué proceso descuenta los insumos (da de alta el
+    producto), el envase y tapa, y la etiqueta: cada uno va en un solo proceso. Los productos sin
+    plantilla siguen con Etiquetado, Envasado y Empaquetado.
   </div>
 </div>
 

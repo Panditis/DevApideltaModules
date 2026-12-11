@@ -321,7 +321,7 @@ function renderPlantillas() {
       <summary>${escHtml(p.nombre || p.clave)} · ${escHtml(p.alcance)} ${escHtml(p.clave)} · ${p.tareas.length} tareas</summary>
       <div style="padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <select class="pl-alcance">
-          <option value="producto" ${p.alcance === 'producto' ? 'selected' : ''}>Producto (idProducto)</option>
+          <option value="producto" ${p.alcance === 'producto' ? 'selected' : ''}>Producto (PLU)</option>
           <option value="rubro"    ${p.alcance === 'rubro'    ? 'selected' : ''}>Rubro</option>
         </select>
         <input class="pl-clave"  value="${escHtml(p.clave)}"  placeholder="4039 o Miel acacia" style="width:180px">
@@ -381,6 +381,9 @@ document.getElementById('btnAgPlantillas').addEventListener('click', async () =>
   renderPlantillas();
   document.getElementById('overlayPlantillas').classList.add('open');
 });
+// La pestaña Procesos abre el mismo editor (la Agenda, que también lo tiene, está oculta).
+document.getElementById('btnProcesosAbrir').addEventListener('click', () =>
+  document.getElementById('btnAgPlantillas').click());
 document.getElementById('btnPlCerrar').addEventListener('click', () =>
   document.getElementById('overlayPlantillas').classList.remove('open'));
 document.getElementById('overlayPlantillas').addEventListener('click', e => {
