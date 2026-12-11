@@ -3982,7 +3982,7 @@ async function cargarProduccion() {
   } catch(e) { st.className='state err'; st.innerHTML=errHTML(e.message); }
 }
 // Componentes de un registro guardado: graneles[] cuando la fórmula tiene varios, y si no el
-// campo simple de siempre. Mismo criterio que usa carga-produccion.html.
+// campo simple de siempre.
 function _grnList(r) {
   if (Array.isArray(r.graneles) && r.graneles.length) return r.graneles;
   if (r.granel || r.nombreGranel || r.granelConsumido) return [{ granel: r.granel, nombreGranel: r.nombreGranel, granelConsumido: r.granelConsumido }];

@@ -380,4 +380,4 @@ Sin cambios — la migración al theme compartido tocó solo `<head>` y presenta
 `insumos.html`, `fraccionado_externo.html`, `productividad.html`, `planificacion.html`,
 `inicio.html`, `rrhh.html`, `diagnostico_quiebre.html`, `rrhh_ausencias_dashboard.html`,
 `analisis.html`, `rrhh_relevamiento_ropa.html`, `ventas_hora.html`, `precios_proveedores.html`,
-`a8020.html`. El resto de los módulos sigue con su paleta previa hasta que se migren a pedido.
+`a8020.html`, `apidelta_produccion_dia.html` (`/produccion`, solo PC a 1366×768, sin vista mobile). El resto de los módulos sigue con su paleta previa hasta que se migren a pedido.
