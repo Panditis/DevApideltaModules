@@ -62,6 +62,28 @@ header.acrylic .hdr-vista-btn:hover{background:#ffd633}
 header.acrylic .hdr-vista-btn.sec{background:#fff}
 header.acrylic .hdr-vista-btn.sec:hover{background:#f1f1f1}
 header.acrylic .hdr-vista-btn.on{background:#1a1c18;color:#FFCC00;box-shadow:inset 0 0 0 2px #FFCC00}
+.hist-band{position:sticky;top:0;z-index:2;background:var(--green);border-bottom:3px solid #FFCC00;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.hist-band-inner{max-width:900px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.hist-band h2{font-size:21px;font-weight:700;color:#fff}
+.hist-volver{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:700;font-size:14px;color:#fff}
+.hist-volver:hover{background:rgba(255,255,255,.18)}
+.hist-count{font-size:12px;font-weight:700;color:#1a1c18;background:#FFCC00;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.hist-count:empty{display:none}
+.hist-card{background:#fff;border:1px solid var(--border);border-left:5px solid var(--green);border-radius:var(--radius);margin-bottom:16px;overflow:hidden;box-shadow:0 1.6px 3.6px rgba(26,28,24,.13)}
+.hist-card-hdr{padding:14px 18px;background:var(--green-light);border-bottom:1px solid rgba(64,89,54,.2);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hist-fecha{font-size:17px;font-weight:700;color:var(--green-dark)}
+.hist-num{font-size:24px;font-weight:700;color:var(--green)}
+.hist-btn{background:#fff;border:1px solid var(--border);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text)}
+.hist-btn:hover{background:#f5f8f1}
+.hist-btn.prim{background:var(--green);border-color:var(--green);color:#fff}
+.hist-btn.prim:hover{background:var(--green-dark)}
+.hist-btn.peligro{border-color:rgba(164,38,44,.45);color:#a4262c}
+.hist-btn.peligro:hover{background:#fdf0f0}
+.hist-tabla{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.hist-tabla thead th{background:var(--green-dark)!important;color:#fff!important;border-bottom:0!important}
+.hist-tabla tbody tr.hist-fila:nth-of-type(4n+1) td{background:#f7f9f4}
+.hist-tabla tbody tr.hist-fila:hover td{background:#eef4ea}
+.hist-cant{font-weight:700;font-size:15px;color:var(--green-dark)}
 .hist-buscar{font-family:inherit;font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--text);width:280px}
 .hist-buscar:focus{outline:none;border-color:var(--green)}
 .nav-divider{width:1px;align-self:stretch;background:rgba(255,255,255,.22);margin:12px 0}
@@ -519,14 +541,14 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 
 <!-- HISTORIAL OVERLAY (pantalla completa) -->
 <div id="historialOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:300;overflow-y:auto">
-  <div style="max-width:900px;margin:0 auto;padding:20px 16px 80px">
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;padding-bottom:14px;border-bottom:2px solid var(--border)">
-      <button onclick="closeHistorial()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:700;font-size:14px;color:var(--text-muted)">← Volver</button>
-      <h2 style="font-size:22px;font-weight:700;color:var(--text)">Historial de producción</h2>
+  <div class="hist-band"><div class="hist-band-inner">
+      <button onclick="closeHistorial()" class="hist-volver">← Volver</button>
+      <h2>Historial de producción</h2>
       <input type="search" id="histBuscar" class="hist-buscar" placeholder="🔍 Buscar producto…" oninput="renderHistorial(_histRegistros)" style="margin-left:auto">
       <input type="search" id="histBuscarTambor" class="hist-buscar" placeholder="🛢️ N° tambor" oninput="renderHistorial(_histRegistros)" style="width:140px">
-      <span id="historialCount" style="font-size:12px;color:var(--text-muted)"></span>
-    </div>
+      <span id="historialCount" class="hist-count"></span>
+  </div></div>
+  <div style="max-width:900px;margin:0 auto;padding:20px 16px 80px">
     <div id="historialBody"><div style="text-align:center;padding:48px;color:var(--text-muted)">Cargando...</div></div>
   </div>
 </div>
@@ -1904,34 +1926,34 @@ function renderHistorial(registros) {
       id, hora: fh ? new Date(fh).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}) : null
     }));
 
-    html += `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:16px;overflow:hidden">
+    html += `<div class="hist-card">
       <!-- Header del día -->
-      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div class="hist-card-hdr">
         <div>
-          <div style="font-size:17px;font-weight:700;color:var(--text)">
+          <div class="hist-fecha">
             ${escEnv(fechaDisplay.charAt(0).toUpperCase()+fechaDisplay.slice(1))}
           </div>
         </div>
         <!-- Contadores -->
         <div style="flex:1;min-width:140px;display:flex;gap:22px;flex-wrap:wrap">
           <div>
-            <div style="font-size:24px;font-weight:700;color:var(--text)">${cargas.length}</div>
+            <div class="hist-num">${cargas.length}</div>
             <div style="font-size:11px;color:var(--text-muted)">productos · ${unidadesCargadas} u.</div>
           </div>
         </div>
         <!-- Botones -->
         <div style="display:flex;gap:8px;margin-left:auto">
-          <button onclick="toggleDetalle('${detId}')" style="background:none;border:1px solid var(--border);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text-muted)">Ver detalle</button>
-          <button onclick="exportHistorialCSV('${grupo.dia}')" title="Genera el CSV de producción de este día para subirlo a mano a SiGA" style="background:none;border:1px solid var(--border);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text-muted)">⬇ CSV</button>
-          <button onclick="deleteDiaHistorial('${grupo.dia}')" title="Borra del historial todos los cierres de este día" style="background:none;border:1px solid rgba(164,38,44,.35);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;color:#a4262c">🗑 Borrar día</button>
+          <button onclick="toggleDetalle('${detId}')" class="hist-btn prim">Ver detalle</button>
+          <button onclick="exportHistorialCSV('${grupo.dia}')" title="Genera el CSV de producción de este día para subirlo a mano a SiGA" class="hist-btn">⬇ CSV</button>
+          <button onclick="deleteDiaHistorial('${grupo.dia}')" title="Borra del historial todos los cierres de este día" class="hist-btn peligro">🗑 Borrar día</button>
         </div>
       </div>
       <!-- Detalle (oculto por defecto) -->
       <div id="${detId}" style="display:${filtrando ? '' : 'none'}">
         <div style="padding:14px 18px">
           ${cargas.length ? `<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin:0 0 6px">Productos producidos</div>
-          <table style="width:100%;border-collapse:collapse;font-size:13px">
-            <thead><tr style="background:#f7f9f4">
+          <table class="hist-tabla">
+            <thead><tr>
               <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Fecha carga</th>
               <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Producto</th>
               <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Presentación</th>
@@ -1967,7 +1989,7 @@ function renderHistorial(registros) {
                   ${c.observacion ? `<div style="margin-top:8px;font-size:12.5px;color:#7c3aed;font-style:italic">📝 ${escEnv(c.observacion)}</div>` : ''}
                 </td>
               </tr>`;
-              return `<tr style="border-bottom:1px solid #eef1ea">
+              return `<tr class="hist-fila" style="border-bottom:1px solid #eef1ea">
                 <td style="padding:7px 10px;color:var(--text-muted);white-space:nowrap">${fechaC}</td>
                 <td style="padding:7px 10px;font-weight:500">
                   <button onclick="toggleDetalle('${compId}')" title="Ver componentes y observaciones" style="background:none;border:1px solid var(--border);border-radius:5px;padding:1px 6px;margin-right:6px;cursor:pointer;font-size:11px;color:var(--text-muted)">▾</button>
@@ -1975,7 +1997,7 @@ function renderHistorial(registros) {
                 </td>
                 <td style="padding:7px 10px;color:var(--text-muted)">${c.presentacion||'—'}</td>
                 <td style="padding:7px 10px;color:var(--text-muted)">${escEnv(c.seccion||'—')}</td>
-                <td style="padding:7px 10px;text-align:center">${c.cantFraccionada??'—'}</td>
+                <td class="hist-cant" style="padding:7px 10px;text-align:center">${c.cantFraccionada??'—'}</td>
                 <td style="padding:7px 10px;color:var(--text-muted)">${escEnv(resp)}</td>
                 <td style="padding:7px 10px;text-align:center;color:var(--text-muted)">${hora}</td>
               </tr>${filaComp}`;
