@@ -309,75 +309,107 @@ document.getElementById('agTabla').addEventListener('change', e => {
   }
 });
 
-// ── Agenda: ABM de plantillas de tareas ──────────────────────────
-// Todo el texto de la plantilla lo escribe el usuario, así que cada dato pasa por escHtml()
-// antes de entrar al innerHTML.
+// ── Procesos (plantillas de tareas): ABM ─────────────────────────
+// Un proceso = productos del catálogo + lista de ítems con lo que consume cada uno. Todo el
+// texto lo escribe el usuario, así que cada dato pasa por escHtml() antes del innerHTML.
+let catalogoProcesos = [];   // [{ plu, producto }] de /api/catalogo, para el selector
+const nombreCatalogo = plu => (catalogoProcesos.find(c => String(c.plu) === String(plu)) || {}).producto || '';
+
+// Las plantillas viejas de un producto puntual (alcance producto + clave) pasan a la lista de
+// productos al abrirlas; las de rubro quedan como están hasta que se les elija algún producto.
+function normalizarParaEditar(p) {
+  if (!Array.isArray(p.tareas)) p.tareas = [];
+  if (p.alcance === 'producto' && /^\d+$/.test(String(p.clave || '').trim())) {
+    p.alcance = 'productos';
+    p.productos = [{ plu: String(p.clave).trim(), nombre: nombreCatalogo(p.clave) }];
+  }
+  if (p.alcance === 'productos' && !Array.isArray(p.productos)) p.productos = [];
+}
+
 function renderPlantillas() {
-  // Una plantilla cargada a mano en el JSON puede venir sin tareas: normalizar acá evita
-  // tener que guardar contra null en cada handler de más abajo.
-  plantillasTareas.forEach(p => { if (!Array.isArray(p.tareas)) p.tareas = []; });
-  document.getElementById('plLista').innerHTML = plantillasTareas.map((p, i) => `
-    <details class="ag-grupo" data-pl="${i}">
-      <summary>${escHtml(p.nombre || p.clave)} · ${escHtml(p.alcance)} ${escHtml(p.clave)} · ${p.tareas.length} tareas</summary>
+  plantillasTareas.forEach(normalizarParaEditar);
+  document.getElementById('plLista').innerHTML = plantillasTareas.map((p, i) => {
+    const prods = p.alcance === 'productos' ? p.productos : [];
+    const titulo = p.nombre || (prods[0] && (prods[0].nombre || prods[0].plu)) || 'Proceso sin nombre';
+    const chips = prods.map(pr => `<span class="chip" style="display:inline-flex;align-items:center;gap:4px;margin:2px 4px 2px 0;padding:2px 8px;border-radius:12px;background:var(--md-secondary-container,#e8efe3);font-size:12px">
+        ${escHtml(pr.plu)} · ${escHtml(pr.nombre || nombreCatalogo(pr.plu) || '')}
+        <button class="pl-prod-quitar" data-plu="${escHtml(pr.plu)}" title="Quitar" style="border:0;background:none;cursor:pointer;font-size:13px;line-height:1">✕</button></span>`).join('');
+    const rubro = p.alcance === 'rubro'
+      ? `<div class="text-sm" style="color:var(--muted);margin-bottom:4px">Hoy asociado al rubro «${escHtml(p.clave)}». Al elegir productos pasa a ser por producto.</div>` : '';
+    return `
+    <details class="ag-grupo" data-pl="${i}" ${p._abierto ? 'open' : ''}>
+      <summary>${escHtml(titulo)} · ${prods.length || (p.alcance === 'rubro' ? 'rubro' : 0)} productos · ${p.tareas.length} ítems</summary>
       <div style="padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <select class="pl-alcance">
-          <option value="producto" ${p.alcance === 'producto' ? 'selected' : ''}>Producto (PLU)</option>
-          <option value="rubro"    ${p.alcance === 'rubro'    ? 'selected' : ''}>Rubro</option>
-        </select>
-        <input class="pl-clave"  value="${escHtml(p.clave)}"  placeholder="4039 o Miel acacia" style="width:180px">
-        <input class="pl-nombre" value="${escHtml(p.nombre)}" placeholder="Nombre visible" style="width:200px">
+        <input class="pl-nombre" value="${escHtml(p.nombre)}" placeholder="Nombre del proceso (ej. Pepas)" style="width:240px">
         <button class="btn btn-secondary btn-sm pl-duplicar">Duplicar</button>
-        <button class="btn btn-danger btn-sm pl-borrar">🗑 Plantilla</button>
+        <button class="btn btn-danger btn-sm pl-borrar">🗑 Proceso</button>
+      </div>
+      <div style="padding:0 8px 8px">
+        <div class="form-label" style="font-size:11px;margin-bottom:4px">Productos</div>
+        ${rubro}<div>${chips || '<span class="text-sm" style="color:var(--muted)">Ninguno todavía.</span>'}</div>
+        <input class="pl-prod-add" list="plCatalogo" placeholder="Buscar en el catálogo por nombre o PLU y elegir…" style="width:360px;margin-top:6px">
       </div>
       <table class="ag-tabla">
-        <thead><tr><th>Tarea</th><th>Min fijos</th><th>Min × cantidad</th><th>Base</th><th>Responsables</th><th title="Qué descuenta la carga de producción cuando hay alguien en esta tarea. Cada uno va en una sola tarea.">Consume</th><th></th></tr></thead>
+        <thead><tr><th>Ítem</th>${BT.CONSUMOS.map(c => `<th style="text-align:center">${BT.ETIQUETA_CONSUMO[c]}</th>`).join('')}<th></th></tr></thead>
         <tbody>${p.tareas.map((t, j) => `
           <tr data-t="${j}">
-            <td><input class="pl-t-nombre" value="${escHtml(t.nombre)}" style="width:180px"></td>
-            <td><input type="number" min="0" step="5"   class="pl-t-fijos" value="${Number(t.minFijos) || 0}"></td>
-            <td><input type="number" min="0" step="0.1" class="pl-t-var"   value="${Number(t.minVar) || 0}"></td>
-            <td><select class="pl-t-base">
-                  <option value="unidad" ${t.base === 'unidad' ? 'selected' : ''}>por unidad</option>
-                  <option value="kg"     ${t.base === 'kg'     ? 'selected' : ''}>por kg de granel</option>
-                </select></td>
-            <td><input class="pl-t-resp" value="${escHtml((t.responsables || []).join(', '))}" placeholder="MICA, JUAN" style="width:140px"></td>
-            <td style="white-space:nowrap;font-size:12px">${BT.CONSUMOS.map(c => `<label style="margin-right:8px;cursor:pointer">
-                <input type="checkbox" class="pl-t-consume" value="${c}" ${BT.consumosDe(t).includes(c) ? 'checked' : ''}> ${BT.ETIQUETA_CONSUMO[c]}</label>`).join('')}</td>
+            <td><input class="pl-t-nombre" value="${escHtml(t.nombre)}" style="width:220px"></td>
+            ${BT.CONSUMOS.map(c => `<td style="text-align:center"><input type="checkbox" class="pl-t-consume" value="${c}" ${BT.consumosDe(t).includes(c) ? 'checked' : ''}></td>`).join('')}
             <td style="white-space:nowrap">
                 <button class="btn btn-secondary btn-sm pl-t-sube">↑</button>
                 <button class="btn btn-secondary btn-sm pl-t-baja">↓</button>
                 <button class="btn btn-danger btn-sm pl-t-borra">🗑</button></td>
           </tr>`).join('')}</tbody>
       </table>
-      <div style="padding:6px 8px"><button class="btn btn-secondary btn-sm pl-t-nueva">+ tarea</button></div>
-    </details>`).join('') || '<div class="loading">Sin plantillas. Creá la primera.</div>';
+      <div style="padding:6px 8px"><button class="btn btn-secondary btn-sm pl-t-nueva">+ ítem</button></div>
+    </details>`;
+  }).join('') || '<div class="loading">Sin procesos. Creá el primero.</div>';
 }
 
 // Lee del DOM al modelo antes de cualquier acción que redibuje: si no, lo tipeado se pierde.
+// Los productos no se leen acá: se agregan y quitan directo sobre el modelo.
 function leerPlantillasDelDom() {
   document.querySelectorAll('#plLista details[data-pl]').forEach(det => {
     const p = plantillasTareas[Number(det.dataset.pl)];
     if (!p) return;
-    p.alcance = det.querySelector('.pl-alcance').value;
-    p.clave   = det.querySelector('.pl-clave').value.trim();
-    p.nombre  = det.querySelector('.pl-nombre').value.trim();
+    p._abierto = det.open;
+    p.nombre = det.querySelector('.pl-nombre').value.trim();
     det.querySelectorAll('tr[data-t]').forEach(tr => {
       const t = p.tareas[Number(tr.dataset.t)];
       if (!t) return;
-      t.nombre   = tr.querySelector('.pl-t-nombre').value.trim();
-      t.minFijos = Number(tr.querySelector('.pl-t-fijos').value) || 0;
-      t.minVar   = Number(tr.querySelector('.pl-t-var').value) || 0;
-      t.base     = tr.querySelector('.pl-t-base').value;
-      t.responsables = tr.querySelector('.pl-t-resp').value.split(',').map(s => s.trim()).filter(Boolean);
-      t.consume  = [...tr.querySelectorAll('.pl-t-consume:checked')].map(cb => cb.value);
+      t.nombre  = tr.querySelector('.pl-t-nombre').value.trim();
+      t.consume = [...tr.querySelectorAll('.pl-t-consume:checked')].map(cb => cb.value);
     });
   });
 }
 
+// Elegir del datalist deja "PLU · nombre" en el input: se toma el PLU del principio.
+document.getElementById('plLista').addEventListener('change', e => {
+  if (!e.target.classList.contains('pl-prod-add')) return;
+  const det = e.target.closest('details[data-pl]');
+  const plu = (String(e.target.value).match(/^\s*(\d+)/) || [])[1];
+  if (!det || !plu) return;
+  if (!nombreCatalogo(plu)) return toast(`El PLU ${plu} no está en el catálogo`, true);
+  leerPlantillasDelDom();
+  const p = plantillasTareas[Number(det.dataset.pl)];
+  const otro = plantillasTareas.find(x => x !== p && x.alcance === 'productos' && (x.productos || []).some(pr => String(pr.plu) === plu));
+  if (otro) return toast(`Ese producto ya está en el proceso «${otro.nombre || 'sin nombre'}»`, true);
+  if (p.alcance !== 'productos') { p.alcance = 'productos'; p.productos = []; }
+  if (!p.productos.some(pr => String(pr.plu) === plu)) p.productos.push({ plu, nombre: nombreCatalogo(plu) });
+  p._abierto = true;
+  renderPlantillas();
+});
+
 document.getElementById('btnAgPlantillas').addEventListener('click', async () => {
   // Se relee del server en cada apertura: otra pestaña pudo haber tocado las plantillas.
-  try { plantillasTareas = await api('GET', '/api/plantillas-tareas') || []; }
-  catch (e) { toast('No se pudieron cargar las plantillas: ' + e.message, true); }
+  try {
+    [plantillasTareas, catalogoProcesos] = await Promise.all([
+      api('GET', '/api/plantillas-tareas').then(r => r || []),
+      catalogoProcesos.length ? catalogoProcesos : api('GET', '/api/catalogo').then(r => r || []),
+    ]);
+  } catch (e) { toast('No se pudieron cargar los procesos: ' + e.message, true); }
+  document.getElementById('plCatalogo').innerHTML = catalogoProcesos
+    .map(c => `<option value="${escHtml(c.plu)} · ${escHtml(c.producto)}"></option>`).join('');
   renderPlantillas();
   document.getElementById('overlayPlantillas').classList.add('open');
 });
@@ -392,8 +424,8 @@ document.getElementById('overlayPlantillas').addEventListener('click', e => {
 
 document.getElementById('btnPlNueva').addEventListener('click', () => {
   leerPlantillasDelDom();
-  plantillasTareas.push({ id: Date.now(), alcance: 'rubro', clave: '', nombre: 'Plantilla nueva',
-    tareas: [{ nombre: 'Envasado', minFijos: 10, minVar: 0.5, base: 'unidad', responsables: [] }] });
+  plantillasTareas.push({ id: Date.now(), alcance: 'productos', clave: '', productos: [], nombre: '', _abierto: true,
+    tareas: [{ nombre: 'Preparación', minFijos: 0, minVar: 0, base: 'unidad', responsables: [], consume: [] }] });
   renderPlantillas();
 });
 
@@ -406,15 +438,21 @@ document.getElementById('plLista').addEventListener('click', e => {
   leerPlantillasDelDom();
 
   if (e.target.classList.contains('pl-borrar')) { plantillasTareas.splice(i, 1); return renderPlantillas(); }
+  if (e.target.classList.contains('pl-prod-quitar')) {
+    const p = plantillasTareas[i];
+    p.productos = (p.productos || []).filter(pr => String(pr.plu) !== e.target.dataset.plu);
+    return renderPlantillas();
+  }
   if (e.target.classList.contains('pl-duplicar')) {
-    // La copia arranca sin clave para que no compita con la original al resolver la plantilla.
+    // La copia arranca sin productos para que no compita con la original en Producción.
     const copia = JSON.parse(JSON.stringify(plantillasTareas[i]));
-    copia.id = Date.now(); copia.clave = ''; copia.nombre = (copia.nombre || '') + ' (copia)';
+    copia.id = Date.now(); copia.clave = ''; copia.alcance = 'productos'; copia.productos = [];
+    copia.nombre = (copia.nombre || '') + ' (copia)'; copia._abierto = true;
     plantillasTareas.splice(i + 1, 0, copia);
     return renderPlantillas();
   }
   if (e.target.classList.contains('pl-t-nueva')) {
-    plantillasTareas[i].tareas.push({ nombre: 'Tarea nueva', minFijos: 0, minVar: 0, base: 'unidad', responsables: [] });
+    plantillasTareas[i].tareas.push({ nombre: '', minFijos: 0, minVar: 0, base: 'unidad', responsables: [], consume: [] });
     return renderPlantillas();
   }
   if (j < 0) return;
@@ -437,7 +475,7 @@ document.getElementById('btnPlGuardar').addEventListener('click', async () => {
   try {
     plantillasTareas = await api('POST', '/api/plantillas-tareas', plantillasTareas);
     renderPlantillas();
-    toast('Plantillas guardadas');
+    toast('Procesos guardados');
     // La agenda muestra qué items quedaron sin plantilla: hay que refrescarla con las nuevas.
     if (fechaPlanActual) renderAgenda();
   } catch (e) {

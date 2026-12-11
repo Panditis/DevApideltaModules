@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { consume, esSoloEtiquetado, packagingDeRegistro } = require('../lib/produccion_packaging');
+const { consume, daAlta, esSoloEtiquetado, packagingDeRegistro } = require('../lib/produccion_packaging');
 
 // ── Rutas de Reservas del plan + Conciliación de producción con SiGA ───────────
 // El motor que ata movimientos de stock reales en SiGA con la planificación de
@@ -518,8 +518,8 @@ function plusDeRegistro(valor) {
   return String(valor ?? '').split(',').map(s => s.replace(/\D/g, '')).filter(Boolean);
 }
 
-// "Envasado" quedó como nombre histórico: es la tarea que consume insumos (alta + graneles).
-function tieneRolEnvasado(reg) { return consume(reg, 'insumos'); }
+// "Envasado" quedó como nombre histórico: es la carga que da de alta el producto (ver daAlta).
+function tieneRolEnvasado(reg) { return daAlta(reg); }
 
 // Carga manual: producción que se cargó a mano, sin orden del plan detrás (ordenId null). Por
 // motivos externos no se planifica, así que no hay reserva contra la cual conciliarla: se
@@ -595,8 +595,8 @@ function consumoRealDeRegistros(incluidos, formulas) {
     const comps    = (pluProd && formulas.get(pluProd)) || [];
     const etiqueta = String(reg.nombre || reg.plu || 'sin nombre');
 
-    // Sin Envasado (carga sólo de Etiquetado) no hay granel que consumir.
-    for (const g of (tieneRolEnvasado(reg) ? granelesDeRegistro(reg) : [])) {
+    // Sólo el ítem de "otros insumos" consume graneles (sin marcas: el rol Envasado).
+    for (const g of (consume(reg, 'insumos') ? granelesDeRegistro(reg) : [])) {
       const consumido    = Number(g && g.granelConsumido) || 0;
       const nombreGranel = String((g && g.nombreGranel) || '').trim();
       if (!consumido) continue;

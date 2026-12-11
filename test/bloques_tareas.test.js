@@ -194,7 +194,7 @@ test('validarPlantillas exige alcance, clave y tareas usables', () => {
   assert.ok(validarPlantillas('no soy array')[0].includes('array'));
   assert.ok(validarPlantillas([{ alcance: 'otro', clave: '1', tareas: [] }])[0].includes('alcance'));
   assert.ok(validarPlantillas([{ alcance: 'rubro', clave: '  ', tareas: [] }])[0].includes('clave'));
-  assert.ok(validarPlantillas([{ alcance: 'rubro', clave: 'Miel', tareas: 'x' }])[0].includes('tareas'));
+  assert.ok(validarPlantillas([{ alcance: 'rubro', clave: 'Miel', tareas: 'x' }])[0].includes('ítems'));
   assert.ok(validarPlantillas([{ alcance: 'rubro', clave: 'Miel', tareas: [{ nombre: '' }] }])[0].includes('nombre'));
   assert.ok(validarPlantillas([{ alcance: 'rubro', clave: 'Miel',
     tareas: [{ nombre: 'X', minFijos: 99999 }] }])[0].includes('minFijos'));
@@ -214,21 +214,39 @@ test('normalizarPlantillas sanea tipos y descarta campos desconocidos', () => {
     tareas: [{ nombre: 'T', base: 'kg' }] }])[0].tareas[0].base, 'kg');
 });
 
-// ── Consumos por tarea ────────────────────────────────────────────────────────
-const plantilla = tareas => [{ alcance: 'producto', clave: '500', nombre: 'Pepas', tareas }];
+// ── Procesos: productos del catálogo + consumos por ítem ──────────────────────
+const proceso = (tareas, productos = [{ plu: '500', nombre: 'Pepas 300g' }]) =>
+  [{ alcance: 'productos', nombre: 'Pepas', productos, tareas }];
 
-test('cada consumo va en una sola tarea y, si hay marcas, una tarea lleva insumos', () => {
-  assert.deepStrictEqual(validarPlantillas(plantilla([
-    { nombre: 'Cocción', consume: ['insumos'] }, { nombre: 'Envasado', consume: ['envase', 'etiqueta'] },
+test('cada consumo va en un solo ítem; sin "otros insumos" también vale', () => {
+  assert.deepStrictEqual(validarPlantillas(proceso([
+    { nombre: 'Cocción', consume: ['insumos'] }, { nombre: 'Envasado', consume: ['envase', 'tapa', 'etiqueta'] },
   ])), []);
-  assert.match(validarPlantillas(plantilla([
-    { nombre: 'A', consume: ['insumos', 'envase'] }, { nombre: 'B', consume: ['envase'] },
-  ]))[0], /Envase y tapa.*2 tareas/);
-  assert.match(validarPlantillas(plantilla([{ nombre: 'A', consume: ['etiqueta'] }]))[0], /insumos/);
-  assert.deepStrictEqual(validarPlantillas(plantilla([{ nombre: 'Sin marcas' }])), []);   // plantillas viejas
+  assert.deepStrictEqual(validarPlantillas(proceso([{ nombre: 'Envasado', consume: ['envase'] }])), []);
+  assert.match(validarPlantillas(proceso([
+    { nombre: 'A', consume: ['tapa'] }, { nombre: 'B', consume: ['tapa'] },
+  ]))[0], /"Tapa" está marcado en 2 ítems/);
+  assert.deepStrictEqual(validarPlantillas([{ alcance: 'rubro', clave: 'Miel', tareas: [{ nombre: 'Sin marcas' }] }]), []);
 });
 
-test('normalizar deja sólo consumos conocidos, sin repetir y en orden fijo', () => {
-  const [p] = normalizarPlantillas(plantilla([{ nombre: 'A', consume: ['etiqueta', 'x', 'insumos', 'etiqueta'] }]));
-  assert.deepStrictEqual(p.tareas[0].consume, ['insumos', 'etiqueta']);
+test('un proceso necesita productos y un producto no puede estar en dos procesos', () => {
+  assert.match(validarPlantillas(proceso([{ nombre: 'A' }], []))[0], /al menos un producto/);
+  const dos = [...proceso([{ nombre: 'A' }]), { alcance: 'productos', nombre: 'Otro', productos: [{ plu: '500' }], tareas: [] }];
+  assert.ok(validarPlantillas(dos).some(e => /500 está en más de un proceso/.test(e)));
+});
+
+test('normalizar: consumos conocidos en orden fijo y productos sólo con PLU válido, sin repetir', () => {
+  const [p] = normalizarPlantillas(proceso([{ nombre: 'A', consume: ['insumos', 'x', 'tapa', 'insumos'] }],
+    [{ plu: '500', nombre: 'Pepas' }, { plu: ' 500 ' }, { plu: 'abc' }, { plu: 501 }]));
+  assert.deepStrictEqual(p.tareas[0].consume, ['tapa', 'insumos']);
+  assert.deepStrictEqual(p.productos, [{ plu: '500', nombre: 'Pepas' }, { plu: '501', nombre: '' }]);
+});
+
+test('resolverPlantilla: el proceso del producto gana sobre la plantilla del rubro', () => {
+  const lista = normalizarPlantillas([
+    { alcance: 'rubro', clave: 'Pepas', nombre: 'Rubro', tareas: [] },
+    ...proceso([{ nombre: 'A' }]),
+  ]);
+  assert.strictEqual(resolverPlantilla(lista, { idProducto: '500', rubro: 'Pepas' }).nombre, 'Pepas');
+  assert.strictEqual(resolverPlantilla(lista, { idProducto: '999', rubro: 'Pepas' }).nombre, 'Rubro');
 });
