@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { RE_ROL_ENVASADO, tieneRol, esSoloEtiquetado, packagingDeRegistro } = require('../lib/produccion_packaging');
+const { consume, esSoloEtiquetado, packagingDeRegistro } = require('../lib/produccion_packaging');
 
 // ── Rutas de Reservas del plan + Conciliación de producción con SiGA ───────────
 // El motor que ata movimientos de stock reales en SiGA con la planificación de
@@ -518,7 +518,8 @@ function plusDeRegistro(valor) {
   return String(valor ?? '').split(',').map(s => s.replace(/\D/g, '')).filter(Boolean);
 }
 
-function tieneRolEnvasado(reg) { return tieneRol(reg, RE_ROL_ENVASADO); }
+// "Envasado" quedó como nombre histórico: es la tarea que consume insumos (alta + graneles).
+function tieneRolEnvasado(reg) { return consume(reg, 'insumos'); }
 
 // Carga manual: producción que se cargó a mano, sin orden del plan detrás (ordenId null). Por
 // motivos externos no se planifica, así que no hay reserva contra la cual conciliarla: se

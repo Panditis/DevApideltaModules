@@ -207,9 +207,28 @@ test('normalizarPlantillas sanea tipos y descarta campos desconocidos', () => {
   }]);
   assert.deepStrictEqual(salida, [{
     id: 9, alcance: 'rubro', clave: 'Miel acacia', nombre: 'Miel',
-    tareas: [{ nombre: 'Envasado', minFijos: 10, minVar: 0.5, base: 'unidad', responsables: ['MICA'] }],
+    tareas: [{ nombre: 'Envasado', minFijos: 10, minVar: 0.5, base: 'unidad', responsables: ['MICA'], consume: [] }],
   }]);
   // Una base desconocida cae a 'unidad'; 'kg' se respeta.
   assert.strictEqual(normalizarPlantillas([{ id: 1, alcance: 'rubro', clave: 'X',
     tareas: [{ nombre: 'T', base: 'kg' }] }])[0].tareas[0].base, 'kg');
+});
+
+// ── Consumos por tarea ────────────────────────────────────────────────────────
+const plantilla = tareas => [{ alcance: 'producto', clave: '500', nombre: 'Pepas', tareas }];
+
+test('cada consumo va en una sola tarea y, si hay marcas, una tarea lleva insumos', () => {
+  assert.deepStrictEqual(validarPlantillas(plantilla([
+    { nombre: 'Cocción', consume: ['insumos'] }, { nombre: 'Envasado', consume: ['envase', 'etiqueta'] },
+  ])), []);
+  assert.match(validarPlantillas(plantilla([
+    { nombre: 'A', consume: ['insumos', 'envase'] }, { nombre: 'B', consume: ['envase'] },
+  ]))[0], /Envase y tapa.*2 tareas/);
+  assert.match(validarPlantillas(plantilla([{ nombre: 'A', consume: ['etiqueta'] }]))[0], /insumos/);
+  assert.deepStrictEqual(validarPlantillas(plantilla([{ nombre: 'Sin marcas' }])), []);   // plantillas viejas
+});
+
+test('normalizar deja sólo consumos conocidos, sin repetir y en orden fijo', () => {
+  const [p] = normalizarPlantillas(plantilla([{ nombre: 'A', consume: ['etiqueta', 'x', 'insumos', 'etiqueta'] }]));
+  assert.deepStrictEqual(p.tareas[0].consume, ['insumos', 'etiqueta']);
 });

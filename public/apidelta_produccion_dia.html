@@ -9,6 +9,7 @@
 <script src="/css/apidelta-theme.js"></script>
 <link rel="stylesheet" href="/css/apidelta-theme.css">
 <script src="/js/apd-dialogo.js"></script>
+<script src="/bloques_tareas.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -2272,15 +2273,20 @@ let _pfOrden = null, _pfFactoresPorElem = [], _pfEncargados = [], _pfElementos =
 let _pfPackPorElem = [];
 function _pfFactoresDe(eidx){ return _pfFactoresPorElem[Number(eidx)] || []; }
 
-// Rol con alguien asignado (roles = clave nueva, responsables = la vieja). Envasado = alta +
-// graneles + envase/tapa; Etiquetado = etiqueta (con o sin Envasado).
-function _tieneRolCarga(r, re) {
-  return (Array.isArray(r && r.roles) ? r.roles : (Array.isArray(r && r.responsables) ? r.responsables : []))
-    .some(x => re.test((x && x.rol) || '') && String((x && x.nombre) || '').trim());
+// ¿La carga consume insumos (alta + graneles), envase (y tapa) o etiqueta? Copia de consume() en
+// lib/produccion_packaging.js: con marcas manda roles[].consume (sale de la plantilla del producto);
+// sin marcas, por nombre del rol (Envasado = insumos + envase, Etiquetado = etiqueta).
+const _RE_CONSUMO_LEGACY = { insumos: /envasad/i, envase: /envasad/i, etiqueta: /etiquetad/i };
+function _consumeCarga(r, tipo) {
+  const roles = Array.isArray(r && r.roles) ? r.roles : (Array.isArray(r && r.responsables) ? r.responsables : []);
+  const conMarcas = roles.some(x => x && Array.isArray(x.consume));
+  return roles.some(x => x && String(x.nombre || '').trim() && (conMarcas
+    ? Array.isArray(x.consume) && x.consume.includes(tipo)
+    : _RE_CONSUMO_LEGACY[tipo].test(x.rol || '')));
 }
 // Carga sólo de Etiquetado: consume la etiqueta y nada más. Misma regla que esSoloEtiquetado.
 const _esSoloEtiquetado = r => String((r && r.plu) || '').trim().toUpperCase() !== 'ACT'
-  && !_tieneRolCarga(r, /envasad/i) && _tieneRolCarga(r, /etiquetad/i);
+  && !_consumeCarga(r, 'insumos') && _consumeCarga(r, 'etiqueta');
 const _esEtiquetaComp = c => String((c && c.Rubro) || '').toUpperCase().includes('ETIQUET') || /^\s*etiquetas?\b/i.test(String((c && c.Componente) || ''));
 // Cantidades de packaging que se guardan en la carga. Factor = CantPorUnidad del componente de la
 // fórmula con ese código; si lo elegido no está en la fórmula, el del componente que reemplaza
@@ -2290,13 +2296,13 @@ function _pfPackagingGuardado(el, cant, roles) {
   const { comps = [], sugerido = null } = _pfPackPorElem[el.eidx] || {};
   const factorDe = cod => { const c = comps.find(x => String(x.IdComponente) === String(cod)); return c ? (parseFloat(c.CantPorUnidad) || 1) : null; };
   const out = {};
-  const conEnvasado = _tieneRolCarga({ roles }, /envasad/i);
+  const conEnvase = _consumeCarga({ roles }, 'envase');
   for (const [tipo, campo] of [['envase', 'cantEnvase'], ['tapa', 'cantTapa']]) {
-    if (!conEnvasado || !el[tipo]) continue;
+    if (!conEnvase || !el[tipo]) continue;
     const f = factorDe(el[tipo]) ?? (sugerido && sugerido[tipo] ? factorDe(sugerido[tipo].codigo) : null) ?? 1;
     out[campo] = +(cant * f).toFixed(4);
   }
-  const et = _tieneRolCarga({ roles }, /etiquetad/i) ? comps.find(_esEtiquetaComp) : null;
+  const et = _consumeCarga({ roles }, 'etiqueta') ? comps.find(_esEtiquetaComp) : null;
   if (et) Object.assign(out, { etiqueta: String(et.IdComponente), etiquetaNombre: et.Componente || '', cantEtiqueta: +(cant * (parseFloat(et.CantPorUnidad) || 1)).toFixed(4) });
   return out;
 }
@@ -2310,29 +2316,53 @@ function _packagingDeCarga(r) {
   if (conEnvTapa && (r.envase || r.envaseNombre)) out.push({ nom: r.envaseNombre || envaseLabel(r.envase), cant: r.cantEnvase ?? cant });
   if (conEnvTapa && (r.tapa || r.tapaNombre))     out.push({ nom: r.tapaNombre   || tapaLabel(r.tapa),     cant: r.cantTapa   ?? cant });
   if (r.cantEtiqueta != null) out.push({ nom: r.etiquetaNombre || `Etiqueta ${r.etiqueta || ''}`.trim(), cant: r.cantEtiqueta });
-  else if (_tieneRolCarga(r, /etiquetad/i)) out.push({ nom: 'Etiqueta', cant: null });
+  else if (_consumeCarga(r, 'etiqueta')) out.push({ nom: 'Etiqueta', cant: null });
   return out;
 }
 const _fmtPackCant = q => q == null ? 'no registrada' : `${fmtN(q)} u`;
 
 function closeProdFinalModal() {
   document.getElementById('prodFinalModal').classList.remove('open');
-  _pfOrden = null; _pfFactoresPorElem = []; _pfEncargados = []; _pfElementos = [];
+  _pfOrden = null; _pfFactoresPorElem = []; _pfEncargados = []; _pfElementos = []; _pfTareas = [];
 }
 
 // Tareas de la línea: cada una admite varios responsables que comparten un único horario.
+// Sin plantilla del producto en Planificación quedan las tres de siempre.
 const PF_ROLES = ['Etiquetado', 'Envasado', 'Empaquetado'];
+let _pfTareas = [];   // [{ rol, responsables, consume? }] del modal abierto
+// Plantilla de tareas del producto: primero por PLU (alcance producto), después por el nombre de
+// la orden contra el rubro (las órdenes multi-presentación se llaman como el rubro). Si falla
+// la lectura de plantillas se cae a las tres fijas: la carga no puede quedar bloqueada por esto.
+async function _pfTareasDe(plus, producto) {
+  let plantillas = [];
+  try { plantillas = await api('GET', '/api/plantillas-tareas') || []; } catch (_) {}
+  const pl = [...plus, ''].map(plu => BloquesTareas.resolverPlantilla(plantillas, { idProducto: plu, rubro: producto }))
+    .find(p => p && Array.isArray(p.tareas) && p.tareas.length);
+  if (!pl) return PF_ROLES.map(rol => ({ rol, responsables: [] }));
+  // Sólo si la plantilla marca consumos viajan en la carga; si no, rige la regla por nombre.
+  const conMarcas = pl.tareas.some(t => BloquesTareas.consumosDe(t).length);
+  return pl.tareas.map(t => ({ rol: t.nombre, responsables: t.responsables || [],
+    ...(conMarcas ? { consume: BloquesTareas.consumosDe(t) } : {}) }));
+}
+const _PF_ICONO_CONSUMO = { insumos: '🧪 insumos', envase: '📦 envase', etiqueta: '🏷 etiqueta' };
 function _pfRespRolesHTML() {
   const th = 'padding:6px 8px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)';
   const attr = s => escEnv(s).replace(/"/g, '&quot;');
-  const opts = _pfEncargados.map(n => `<label style="display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap">
-      <input type="checkbox" class="pf-rol-resp" value="${attr(n)}">${escEnv(n)}</label>`).join('')
-    || '<div style="padding:6px 10px;font-size:12px;color:var(--text-muted)">Sin responsables cargados</div>';
-  // ponytail: <details> hace de select múltiple sin librería; el texto del summary lo sincroniza _pfMsSync.
-  const multi = `<details class="pf-ms" ontoggle="_pfMsCerrarOtros(this)" onchange="_pfMsSync(this)" style="position:relative">
-      <summary class="form-select" style="padding:5px 8px;font-size:13px;cursor:pointer;list-style:none;min-width:160px"><span class="pf-ms-txt">— sin asignar —</span></summary>
+  const norm = s => String(s || '').trim().toLowerCase();
+  // Los responsables de la plantilla vienen tildados si existen en la lista de encargados.
+  const multi = pre => {
+    const preN = new Set(pre.map(norm));
+    const elegidos = _pfEncargados.filter(n => preN.has(norm(n)));
+    const opts = _pfEncargados.map(n => `<label style="display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap">
+      <input type="checkbox" class="pf-rol-resp" value="${attr(n)}"${preN.has(norm(n)) ? ' checked' : ''}>${escEnv(n)}</label>`).join('')
+      || '<div style="padding:6px 10px;font-size:12px;color:var(--text-muted)">Sin responsables cargados</div>';
+    // ponytail: <details> hace de select múltiple sin librería; el texto del summary lo sincroniza _pfMsSync.
+    return `<details class="pf-ms" ontoggle="_pfMsCerrarOtros(this)" onchange="_pfMsSync(this)" style="position:relative">
+      <summary class="form-select" style="padding:5px 8px;font-size:13px;cursor:pointer;list-style:none;min-width:160px"><span class="pf-ms-txt">${elegidos.length ? escEnv(elegidos.join(', ')) : '— sin asignar —'}</span></summary>
       <div style="position:absolute;z-index:20;left:0;top:100%;margin-top:2px;min-width:100%;max-height:220px;overflow:auto;background:var(--surface,#fff);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.12)">${opts}</div>
     </details>`;
+  };
+  const chips = t => (t.consume || []).map(c => `<span style="display:inline-block;margin:2px 4px 0 0;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:6px;background:var(--green-light);color:var(--green-dark)">${_PF_ICONO_CONSUMO[c] || escEnv(c)}</span>`).join('');
   return `<table style="width:100%;border-collapse:collapse;font-size:13px">
     <thead><tr style="background:#f7f9f4">
       <th style="${th};text-align:left">Tarea</th>
@@ -2340,9 +2370,9 @@ function _pfRespRolesHTML() {
       <th style="${th};text-align:center">Inicio</th>
       <th style="${th};text-align:center">Fin</th>
     </tr></thead>
-    <tbody>${PF_ROLES.map(rol => `<tr data-rol="${rol}" style="border-bottom:1px solid #eef1ea">
-      <td style="padding:6px 8px;font-weight:700;">${rol}</td>
-      <td style="padding:4px 8px">${multi}</td>
+    <tbody>${_pfTareas.map((t, i) => `<tr data-tarea="${i}" style="border-bottom:1px solid #eef1ea">
+      <td style="padding:6px 8px;font-weight:700;">${escEnv(t.rol)}<div>${chips(t)}</div></td>
+      <td style="padding:4px 8px">${multi(t.responsables || [])}</td>
       <td style="padding:4px 8px"><input type="time" class="form-input pf-rol-desde" style="padding:5px 8px;font-size:13px;width:100px"></td>
       <td style="padding:4px 8px"><input type="time" class="form-input pf-rol-hasta" style="padding:5px 8px;font-size:13px;width:100px"></td>
     </tr>`).join('')}</tbody>
@@ -2363,12 +2393,14 @@ document.addEventListener('click', e => {
 
 // Una entrada de roles[] por persona, todas con el horario de su tarea: productividad e
 // historial ya miden por persona, así que no necesitan saber que venían agrupadas.
+// consume (si la plantilla lo marca) va en cada entrada: es lo que lee la regla de packaging.
 function _pfLeerRoles() {
   return [...document.querySelectorAll('#pfRespRoles tbody tr')].flatMap(tr => {
+    const t = _pfTareas[Number(tr.dataset.tarea)] || {};
     const desde = tr.querySelector('.pf-rol-desde')?.value || '';
     const hasta = tr.querySelector('.pf-rol-hasta')?.value || '';
     return [...tr.querySelectorAll('.pf-rol-resp:checked')]
-      .map(cb => ({ rol: tr.dataset.rol || '', nombre: cb.value, desde, hasta }));
+      .map(cb => ({ rol: t.rol || '', nombre: cb.value, desde, hasta, ...(t.consume ? { consume: t.consume.slice() } : {}) }));
   });
 }
 
@@ -2553,6 +2585,7 @@ async function openProdFinalModal(id, presIndex = null) {
     _pfBloquearPackSinFormula(el, sugerido);
   });
   _pfEncargados = (Array.isArray(respData) ? respData : []).map(r => typeof r === 'string' ? r : r.nombre || '').filter(Boolean);
+  _pfTareas = await _pfTareasDe(plusElementos, o.producto);
   // Editables por elemento: todos los componentes salvo envase/tapa/etiqueta.
   const editablesDe = el => compsDe(el).filter(c => !_pfSeDescuentaAparte(c, packagingPorPlu[el.plu]));
   _pfPackPorElem = _pfElementos.map(el => ({ comps: compsDe(el), sugerido: packagingPorPlu[el.plu] || null }));
@@ -2625,8 +2658,9 @@ async function guardarProduccionFinal(ev) {
 
   // Datos compartidos (una sola vez para toda la orden).
   const roles = _pfLeerRoles();
-  // Sin Envasado (sólo Etiquetado) la carga no consume granel/envase/tapa: no se guardan.
-  const conEnvasado = _tieneRolCarga({ roles }, /envasad/i);
+  // Sin la tarea de insumos no se guardan graneles; sin la de envase, ni envase ni tapa.
+  const conInsumos = _consumeCarga({ roles }, 'insumos');
+  const conEnvase  = _consumeCarga({ roles }, 'envase');
   const desdeVals = roles.map(r => r.desde).filter(Boolean).sort();
   const hastaVals = roles.map(r => r.hasta).filter(Boolean).sort();
   const desde = desdeVals[0] || '';
@@ -2651,9 +2685,9 @@ async function guardarProduccionFinal(ev) {
       presentacion: blk.dataset.presentacion || '',
       plu: blk.dataset.plu || '',
       cargado: blk.dataset.cargado === '1',
-      envase: conEnvasado ? (blk.querySelector('.pf-elem-envase')?.value || '') : '',
-      tapa:   conEnvasado ? (blk.querySelector('.pf-elem-tapa')?.value || '') : '',
-      graneles: conEnvasado ? graneles : [],
+      envase: conEnvase ? (blk.querySelector('.pf-elem-envase')?.value || '') : '',
+      tapa:   conEnvase ? (blk.querySelector('.pf-elem-tapa')?.value || '') : '',
+      graneles: conInsumos ? graneles : [],
     };
   }).filter(e => !e.cargado && !isNaN(e.cant) && e.cant > 0);
 
@@ -3025,6 +3059,7 @@ async function openProdFinalModalManual(nombre, codigo, tambor) {
   const compsVisibles = allComps.filter(c => !_pfSeDescuentaAparte(c, sugerido));
   _pfEnriquecerNombres(allComps);
   _pfEncargados = (Array.isArray(respData) ? respData : []).map(r => typeof r === 'string' ? r : r.nombre || '').filter(Boolean);
+  _pfTareas = await _pfTareasDe(pluManual ? [pluManual] : [], nombre);
   // Editables: todos los componentes salvo packaging (envase/tapa/etiqueta), no solo los graneles.
   _pfPackPorElem = [{ comps: allComps, sugerido: sugerido || null }];
   _pfFactoresPorElem = [compsVisibles.map(c => ({ id: c.IdComponente, nombre: c.Componente, factorPorUnidad: parseFloat(c.CantPorUnidad) || 0, unidad: c.Unidad || 'kg' }))];
@@ -3142,7 +3177,7 @@ function _concFechaHora(s) {
   return escEnv(d.toLocaleString('es-AR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }));
 }
 
-const _CONC_MOTIVOS = { 'tarea-extra': 'tarea extra', 'sin-rol-envasado': 'sin rol Envasado' };
+const _CONC_MOTIVOS = { 'tarea-extra': 'tarea extra', 'sin-rol-envasado': 'sin tarea de insumos' };
 
 function closeConciliacion() {
   document.getElementById('conciliacionOverlay').style.display = 'none';
@@ -3643,12 +3678,10 @@ async function exportTerminadosCSV(fecha) {
 async function generarCSVProduccion(items, fecha) {
   if (!items.length) { showSnack('Sin registros para exportar'); return; }
 
-  // Rol con alguien asignado. Envasado = alta + graneles + envase/tapa; Etiquetado = etiqueta.
-  // Una carga sólo con Etiquetado entra al CSV pero sólo mueve la etiqueta.
-  const tieneRol = (r, re) => (Array.isArray(r.roles) ? r.roles : (Array.isArray(r.responsables) ? r.responsables : []))
-    .some(x => re.test((x && x.rol) || '') && String((x && x.nombre) || '').trim());
-  const exportables = items.filter(r => r.plu !== 'ACT' && (tieneRol(r, /envasad/i) || tieneRol(r, /etiquetad/i)));
-  if (!exportables.length) { showSnack('Sin órdenes con rol Envasado o Etiquetado cargado para exportar'); return; }
+  // Qué mueve cada carga: _consumeCarga (insumos = alta + graneles, envase = envase/tapa, etiqueta).
+  // Una carga que sólo consume la etiqueta entra al CSV pero sólo mueve la etiqueta.
+  const exportables = items.filter(r => r.plu !== 'ACT' && (_consumeCarga(r, 'insumos') || _consumeCarga(r, 'etiqueta')));
+  if (!exportables.length) { showSnack('Sin cargas con insumos o etiqueta para exportar'); return; }
 
   // Buscar IDs de componentes por PLU en SIGA para todos los productos únicos
   const plusUnicos = [...new Set(exportables.map(r => r.plu).filter(Boolean))];
@@ -3696,12 +3729,12 @@ async function generarCSVProduccion(items, fecha) {
     const cant = _parseNum(r.cantFraccionada ?? r.cantidad);
     // La etiqueta sólo se descuenta si la carga tiene la tarea Etiquetado con alguien asignado.
     // Cargas nuevas: la etiqueta y su cantidad quedaron guardadas; las viejas usan la fórmula actual.
-    const et = !tieneRol(r, /etiquetad/i) ? null
+    const et = !_consumeCarga(r, 'etiqueta') ? null
       : (r.cantEtiqueta != null && r.etiqueta) ? { id: r.etiqueta, nombre: r.etiquetaNombre, cant: _parseNum(r.cantEtiqueta) }
       : (etiquetaMap[plu] ? { ...etiquetaMap[plu], cant: _parseNum(cant * etiquetaMap[plu].factor) } : null);
     const filaEtiqueta = () => { if (et) rows.push([1, esc(et.id), esc(nom(et.id, et.nombre)), -et.cant, 1, esc(et.id)].join(SEP)); };
     // Sólo Etiquetado (sin Envasado): no hay alta ni consumo de granel/envase/tapa, sólo la etiqueta.
-    if (!tieneRol(r, /envasad/i)) { filaEtiqueta(); return; }
+    if (!_consumeCarga(r, 'insumos')) { filaEtiqueta(); return; }
     rows.push([1, esc(plu), esc(nombre), cant, 1, esc(plu)].join(SEP));
     const graneles = Array.isArray(r.graneles) && r.graneles.length
       ? r.graneles
@@ -3716,8 +3749,9 @@ async function generarCSVProduccion(items, fecha) {
     });
     // Insumos de packaging: envase/tapa (seleccionados en la carga) y etiqueta (de la fórmula).
     // Van como consumo (cantidad negativa): lo guardado en la carga, o 1 por unidad si es vieja.
-    if (r.envase) rows.push([1, esc(r.envase), esc(nom(r.envase, r.envaseNombre || envaseLabel(r.envase))), -_parseNum(r.cantEnvase ?? cant), 1, esc(r.envase)].join(SEP));
-    if (r.tapa)   rows.push([1, esc(r.tapa),   esc(nom(r.tapa,   r.tapaNombre   || tapaLabel(r.tapa))),       -_parseNum(r.cantTapa   ?? cant), 1, esc(r.tapa)].join(SEP));
+    const conEnv = _consumeCarga(r, 'envase');
+    if (conEnv && r.envase) rows.push([1, esc(r.envase), esc(nom(r.envase, r.envaseNombre || envaseLabel(r.envase))), -_parseNum(r.cantEnvase ?? cant), 1, esc(r.envase)].join(SEP));
+    if (conEnv && r.tapa)   rows.push([1, esc(r.tapa),   esc(nom(r.tapa,   r.tapaNombre   || tapaLabel(r.tapa))),       -_parseNum(r.cantTapa   ?? cant), 1, esc(r.tapa)].join(SEP));
     filaEtiqueta();
   });
 

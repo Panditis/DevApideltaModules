@@ -330,7 +330,7 @@ function renderPlantillas() {
         <button class="btn btn-danger btn-sm pl-borrar">🗑 Plantilla</button>
       </div>
       <table class="ag-tabla">
-        <thead><tr><th>Tarea</th><th>Min fijos</th><th>Min × cantidad</th><th>Base</th><th>Responsables</th><th></th></tr></thead>
+        <thead><tr><th>Tarea</th><th>Min fijos</th><th>Min × cantidad</th><th>Base</th><th>Responsables</th><th title="Qué descuenta la carga de producción cuando hay alguien en esta tarea. Cada uno va en una sola tarea.">Consume</th><th></th></tr></thead>
         <tbody>${p.tareas.map((t, j) => `
           <tr data-t="${j}">
             <td><input class="pl-t-nombre" value="${escHtml(t.nombre)}" style="width:180px"></td>
@@ -341,6 +341,8 @@ function renderPlantillas() {
                   <option value="kg"     ${t.base === 'kg'     ? 'selected' : ''}>por kg de granel</option>
                 </select></td>
             <td><input class="pl-t-resp" value="${escHtml((t.responsables || []).join(', '))}" placeholder="MICA, JUAN" style="width:140px"></td>
+            <td style="white-space:nowrap;font-size:12px">${BT.CONSUMOS.map(c => `<label style="margin-right:8px;cursor:pointer">
+                <input type="checkbox" class="pl-t-consume" value="${c}" ${BT.consumosDe(t).includes(c) ? 'checked' : ''}> ${BT.ETIQUETA_CONSUMO[c]}</label>`).join('')}</td>
             <td style="white-space:nowrap">
                 <button class="btn btn-secondary btn-sm pl-t-sube">↑</button>
                 <button class="btn btn-secondary btn-sm pl-t-baja">↓</button>
@@ -367,6 +369,7 @@ function leerPlantillasDelDom() {
       t.minVar   = Number(tr.querySelector('.pl-t-var').value) || 0;
       t.base     = tr.querySelector('.pl-t-base').value;
       t.responsables = tr.querySelector('.pl-t-resp').value.split(',').map(s => s.trim()).filter(Boolean);
+      t.consume  = [...tr.querySelectorAll('.pl-t-consume:checked')].map(cb => cb.value);
     });
   });
 }
