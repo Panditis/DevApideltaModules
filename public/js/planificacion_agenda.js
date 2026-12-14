@@ -338,7 +338,13 @@ function renderPlantillas() {
       ? `<div class="text-sm" style="color:var(--muted);margin-bottom:4px">Hoy asociado al rubro «${escHtml(p.clave)}». Al elegir productos pasa a ser por producto.</div>` : '';
     return `
     <details class="ag-grupo" data-pl="${i}" ${p._abierto ? 'open' : ''}>
-      <summary>${escHtml(titulo)} · ${prods.length || (p.alcance === 'rubro' ? 'rubro' : 0)} productos · ${p.tareas.length} ítems</summary>
+      <summary style="line-height:1.5">
+        <b>${escHtml(titulo)}</b>
+        <span class="text-sm" style="color:var(--muted)"> · ${prods.length ? escHtml(prods.map(pr => pr.nombre || nombreCatalogo(pr.plu) || pr.plu).join(', '))
+          : (p.alcance === 'rubro' ? 'rubro ' + escHtml(p.clave) : 'sin productos')}</span>
+        <div class="text-sm" style="color:var(--muted);padding-left:16px">${p.tareas.length
+          ? escHtml(p.tareas.map(t => t.nombre || '…').join(' → ')) : 'sin ítems'}</div>
+      </summary>
       <div style="padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <input class="pl-nombre" value="${escHtml(p.nombre)}" placeholder="Nombre del proceso (ej. Pepas)" style="width:240px">
         <button class="btn btn-secondary btn-sm pl-duplicar">Duplicar</button>
@@ -347,7 +353,7 @@ function renderPlantillas() {
       <div style="padding:0 8px 8px">
         <div class="form-label" style="font-size:11px;margin-bottom:4px">Productos</div>
         ${rubro}<div>${chips || '<span class="text-sm" style="color:var(--muted)">Ninguno todavía.</span>'}</div>
-        <input class="pl-prod-add" list="plCatalogo" placeholder="Buscar en el catálogo por nombre o PLU y elegir…" style="width:360px;margin-top:6px">
+        <button class="btn btn-primary btn-sm pl-prod-agregar" style="margin-top:6px">➕ Agregar productos</button>
       </div>
       <table class="ag-tabla">
         <thead><tr><th>Ítem</th>${BT.CONSUMOS.map(c => `<th style="text-align:center">${BT.ETIQUETA_CONSUMO[c]}</th>`).join('')}<th></th></tr></thead>
@@ -383,44 +389,83 @@ function leerPlantillasDelDom() {
   });
 }
 
-// Elegir del datalist deja "PLU · nombre" en el input: se toma el PLU del principio.
-document.getElementById('plLista').addEventListener('change', e => {
-  if (!e.target.classList.contains('pl-prod-add')) return;
-  const det = e.target.closest('details[data-pl]');
-  const plu = (String(e.target.value).match(/^\s*(\d+)/) || [])[1];
-  if (!det || !plu) return;
-  if (!nombreCatalogo(plu)) return toast(`El PLU ${plu} no está en el catálogo`, true);
+// ── Modal "Agregar productos": catálogo con buscador y selección múltiple ──
+// Un producto que ya está en otro proceso se muestra deshabilitado: Producción no sabría cuál usar.
+let plpIdx = -1;                 // índice del proceso al que se agregan
+const plpElegidos = new Set();   // PLU tildados en el modal
+const PLP_MAX_FILAS = 300;       // tope de filas dibujadas; el buscador acota el resto
+
+function procesoDeProducto(plu) {
+  return plantillasTareas.find(x => x.alcance === 'productos' && (x.productos || []).some(pr => String(pr.plu) === String(plu)));
+}
+
+function renderPlpLista() {
+  const p = plantillasTareas[plpIdx];
+  const q = document.getElementById('plpBuscar').value.trim().toLowerCase();
+  const hits = catalogoProcesos.filter(c => !q || String(c.plu).includes(q) || String(c.producto || '').toLowerCase().includes(q));
+  document.getElementById('plpInfo').textContent =
+    `${hits.length} productos${hits.length > PLP_MAX_FILAS ? ` (se muestran ${PLP_MAX_FILAS}, afiná la búsqueda)` : ''} · ${plpElegidos.size} seleccionados`;
+  document.getElementById('plpLista').innerHTML = hits.slice(0, PLP_MAX_FILAS).map(c => {
+    const otro = procesoDeProducto(c.plu);
+    const enEste = otro === p;
+    const bloqueado = !!otro;
+    const nota = enEste ? 'ya está en este proceso' : (otro ? `en «${otro.nombre || 'otro proceso'}»` : '');
+    return `<label style="display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--border);cursor:${bloqueado ? 'default' : 'pointer'};${bloqueado ? 'opacity:.55' : ''}">
+      <input type="checkbox" class="plp-cb" value="${escHtml(c.plu)}" ${bloqueado ? 'disabled' : ''} ${enEste || plpElegidos.has(String(c.plu)) ? 'checked' : ''}>
+      <span style="width:60px;color:var(--muted)">${escHtml(c.plu)}</span>
+      <span style="flex:1">${escHtml(c.producto)}</span>
+      <span class="text-sm" style="color:var(--muted)">${escHtml(nota)}</span></label>`;
+  }).join('') || '<div class="loading">Sin resultados.</div>';
+}
+
+function abrirPlProductos(i) {
   leerPlantillasDelDom();
-  const p = plantillasTareas[Number(det.dataset.pl)];
-  const otro = plantillasTareas.find(x => x !== p && x.alcance === 'productos' && (x.productos || []).some(pr => String(pr.plu) === plu));
-  if (otro) return toast(`Ese producto ya está en el proceso «${otro.nombre || 'sin nombre'}»`, true);
+  plpIdx = i; plpElegidos.clear();
+  const p = plantillasTareas[i];
+  document.getElementById('plpTitulo').textContent = `Agregar productos a «${p.nombre || 'proceso sin nombre'}»`;
+  document.getElementById('plpBuscar').value = '';
+  renderPlpLista();
+  document.getElementById('overlayPlProductos').classList.add('open');
+  document.getElementById('plpBuscar').focus();
+}
+const cerrarPlProductos = () => document.getElementById('overlayPlProductos').classList.remove('open');
+
+document.getElementById('plpBuscar').addEventListener('input', renderPlpLista);
+document.getElementById('plpLista').addEventListener('change', e => {
+  if (!e.target.classList.contains('plp-cb')) return;
+  e.target.checked ? plpElegidos.add(e.target.value) : plpElegidos.delete(e.target.value);
+  renderPlpLista();
+});
+document.getElementById('plpCerrar').addEventListener('click', cerrarPlProductos);
+document.getElementById('plpCancelar').addEventListener('click', cerrarPlProductos);
+document.getElementById('overlayPlProductos').addEventListener('click', e => { if (e.target === e.currentTarget) cerrarPlProductos(); });
+document.getElementById('plpAgregar').addEventListener('click', () => {
+  const p = plantillasTareas[plpIdx];
+  if (!p) return cerrarPlProductos();
+  if (!plpElegidos.size) return toast('No seleccionaste ningún producto', true);
   if (p.alcance !== 'productos') { p.alcance = 'productos'; p.productos = []; }
-  if (!p.productos.some(pr => String(pr.plu) === plu)) p.productos.push({ plu, nombre: nombreCatalogo(plu) });
+  plpElegidos.forEach(plu => {
+    if (!procesoDeProducto(plu)) p.productos.push({ plu, nombre: nombreCatalogo(plu) });
+  });
   p._abierto = true;
+  cerrarPlProductos();
   renderPlantillas();
+  toast(`${plpElegidos.size} producto(s) agregados. Acordate de guardar.`);
 });
 
-document.getElementById('btnAgPlantillas').addEventListener('click', async () => {
-  // Se relee del server en cada apertura: otra pestaña pudo haber tocado las plantillas.
+// Pestaña Procesos: se relee del server cada vez que se entra (otra pestaña pudo tocarlos).
+async function cargarProcesos() {
   try {
     [plantillasTareas, catalogoProcesos] = await Promise.all([
       api('GET', '/api/plantillas-tareas').then(r => r || []),
       catalogoProcesos.length ? catalogoProcesos : api('GET', '/api/catalogo').then(r => r || []),
     ]);
   } catch (e) { toast('No se pudieron cargar los procesos: ' + e.message, true); }
-  document.getElementById('plCatalogo').innerHTML = catalogoProcesos
-    .map(c => `<option value="${escHtml(c.plu)} · ${escHtml(c.producto)}"></option>`).join('');
   renderPlantillas();
-  document.getElementById('overlayPlantillas').classList.add('open');
-});
-// La pestaña Procesos abre el mismo editor (la Agenda, que también lo tiene, está oculta).
-document.getElementById('btnProcesosAbrir').addEventListener('click', () =>
-  document.getElementById('btnAgPlantillas').click());
-document.getElementById('btnPlCerrar').addEventListener('click', () =>
-  document.getElementById('overlayPlantillas').classList.remove('open'));
-document.getElementById('overlayPlantillas').addEventListener('click', e => {
-  if (e.target === e.currentTarget) e.currentTarget.classList.remove('open');
-});
+}
+// El botón de la Agenda (oculta) lleva a la pestaña Procesos, que es donde vive el editor.
+document.getElementById('btnAgPlantillas').addEventListener('click', () =>
+  document.querySelector('.tab-btn[data-tab="procesos"]').click());
 
 document.getElementById('btnPlNueva').addEventListener('click', () => {
   leerPlantillasDelDom();
@@ -437,6 +482,7 @@ document.getElementById('plLista').addEventListener('click', e => {
   const j = tr ? Number(tr.dataset.t) : -1;
   leerPlantillasDelDom();
 
+  if (e.target.classList.contains('pl-prod-agregar')) return abrirPlProductos(i);
   if (e.target.classList.contains('pl-borrar')) { plantillasTareas.splice(i, 1); return renderPlantillas(); }
   if (e.target.classList.contains('pl-prod-quitar')) {
     const p = plantillasTareas[i];

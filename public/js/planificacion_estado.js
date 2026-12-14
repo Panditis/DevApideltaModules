@@ -292,6 +292,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     if (btn.dataset.tab === 'agenda')     cargarAgenda();
     if (btn.dataset.tab === 'calendario') cargarCalendario(calMesActual + '-01');
     if (btn.dataset.tab === 'catalogo')   cargarCatalogo();
+    if (btn.dataset.tab === 'procesos')   cargarProcesos();
     if (btn.dataset.tab === 'envases')    cargarEnvasesReg();
     if (btn.dataset.tab === 'tapas')      cargarTapasReg();
     if (btn.dataset.tab === 'clientes')   cargarClientesReg();

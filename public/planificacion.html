@@ -729,20 +729,15 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   </div>
 </div>
 
-<!-- TAB: PROCESOS — los procesos de cada producto son las plantillas de tareas (mismo editor que
-     la Agenda, que está oculta). Producción arma con ellos las tareas de la carga. -->
+<!-- TAB: PROCESOS — los procesos de cada producto (data/plantillas_tareas.json). Producción arma
+     con ellos las tareas de la carga; la Agenda (oculta) también los usa. -->
 <div class="tab-panel" id="tab-procesos">
   <div class="filter-bar no-print">
-    <button class="btn btn-primary btn-sm" id="btnProcesosAbrir">⚙ Editar procesos</button>
+    <button class="btn btn-primary btn-sm" id="btnPlNueva">+ Nuevo proceso</button>
+    <button class="btn btn-secondary btn-sm" id="btnPlGuardar">💾 Guardar procesos</button>
+    <span class="text-sm" style="color:var(--muted)">Cada proceso: productos del catálogo + ítems en orden. Envase, tapa, etiqueta y otros insumos van marcados en un solo ítem cada uno, y se descuentan si ese ítem tiene a alguien cargado en Producción.</span>
   </div>
-  <div class="text-sm" style="padding:12px 16px;color:var(--muted);max-width:760px;line-height:1.55">
-    Cada proceso se asocia a uno o varios productos del catálogo y es una lista de ítems en orden.
-    En <b>Producción</b>, al cargar uno de esos productos aparece una fila por ítem para anotar
-    responsables, inicio y fin. En cada ítem se marca si usa <b>envase</b>, <b>tapa</b>,
-    <b>etiqueta</b> u <b>otros insumos</b> (graneles y demás componentes): cada uno va en un solo
-    ítem, y se descuenta sólo si ese ítem tiene a alguien cargado. Los productos sin proceso siguen
-    con Etiquetado, Envasado y Empaquetado.
-  </div>
+  <div id="plLista" style="padding:8px 12px"><div class="loading">Cargando…</div></div>
 </div>
 
 <!-- TAB: ENVASES -->
@@ -1198,6 +1193,25 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   </div>
 </div>
 
+<!-- MODAL AGREGAR PRODUCTOS A UN PROCESO (pestaña Procesos) -->
+<div class="overlay no-print" id="overlayPlProductos">
+  <div class="modal modal-auto" style="min-width:min(620px,96vw);display:flex;flex-direction:column;max-height:88vh">
+    <div class="modal-header">
+      <span id="plpTitulo">Agregar productos</span>
+      <span class="close" id="plpCerrar">✕</span>
+    </div>
+    <div style="padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0">
+      <input type="text" id="plpBuscar" placeholder="Buscar por nombre o PLU…" style="width:100%">
+      <div class="text-sm" id="plpInfo" style="color:var(--muted);margin-top:6px"></div>
+    </div>
+    <div id="plpLista" style="flex:1;overflow-y:auto;padding:6px 16px"></div>
+    <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-shrink:0">
+      <button class="btn btn-secondary" id="plpCancelar">Cancelar</button>
+      <button class="btn btn-primary" id="plpAgregar">Agregar seleccionados</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL VER FÓRMULA (planificación) -->
 <div class="overlay" id="overlayFormulaView">
   <div class="modal modal-auto" style="min-width:min(440px,96vw)">
@@ -1214,24 +1228,6 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   </div>
 </div>
 
-<!-- MODAL PROCESOS (plantillas de tareas: los usa Producción y la Agenda oculta) -->
-<div class="overlay no-print" id="overlayPlantillas">
-  <div class="modal modal-auto" style="min-width:min(900px,96vw);display:flex;flex-direction:column">
-    <div class="modal-header">
-      ⚙ Procesos
-      <span class="close" id="btnPlCerrar">✕</span>
-    </div>
-    <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-shrink:0">
-      <button class="btn btn-primary btn-sm" id="btnPlNueva">+ Nuevo proceso</button>
-      <span class="text-sm" id="plMsg" style="color:var(--muted)">Elegí los productos del catálogo y cargá los ítems en orden. Envase, tapa, etiqueta y otros insumos van marcados en un solo ítem cada uno.</span>
-      <datalist id="plCatalogo"></datalist>
-    </div>
-    <div id="plLista" style="flex:1;overflow-y:auto;padding:8px 12px"></div>
-    <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-shrink:0">
-      <button class="btn btn-primary" id="btnPlGuardar">Guardar procesos</button>
-    </div>
-  </div>
-</div>
 
 <!-- TAB 4: CATÁLOGO -->
 <div class="tab-panel" id="tab-catalogo">
