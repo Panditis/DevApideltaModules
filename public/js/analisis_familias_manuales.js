@@ -217,6 +217,18 @@ function famAgregarProducto(i, prod, el){
   pintarEditor();
 }
 
+// Agrega de una todos los resultados de la búsqueda en pantalla que el grupo todavía no tiene.
+function famAgregarTodos(i){
+  const caja = $(`famRes-${i}`);
+  const ids = new Set(famDef[i].productos.map(p => p.id));
+  const nuevos = [...caja.querySelectorAll('.fam-res')]
+    .map(el => { el.classList.add('fam-res-ya'); return JSON.parse(el.dataset.prod); })
+    .filter(p => !ids.has(p.id) && ids.add(p.id));
+  if (!nuevos.length) return;
+  famDef = famDef.map((f, k) => (k === i ? { ...f, productos: [...f.productos, ...nuevos] } : f));
+  pintarEditor();
+}
+
 // Busca en SIGA con el mismo endpoint que el resto del sistema (mínimo 2 caracteres).
 // Cada tecleo incrementa el contador: la respuesta vieja que llega tarde no puede pisar
 // la lista de la búsqueda nueva.
@@ -230,7 +242,10 @@ async function famBuscar(i, q){
     const r = await fetch(`/api/productos/buscar?q=${encodeURIComponent(q.trim())}`);
     const prods = await r.json();
     if (seq !== famBusquedaSeq) return;
-    caja.innerHTML = (prods || []).map(p => {
+    const todos = (prods || []).length
+      ? `<button type="button" class="btn-mini" onclick="famAgregarTodos(${i})">Agregar todos los productos (${prods.length})</button>`
+      : '';
+    caja.innerHTML = todos + (prods || []).map(p => {
       const dato = escHtml(JSON.stringify({ id: String(p.codigo), nombre: p.nombre || '' }));
       const ya = famDef[i].productos.some(q => q.id === String(p.codigo)) ? ' fam-res-ya' : '';
       return `<div class="fam-res${ya}" onclick="famAgregarProducto(${i}, JSON.parse(this.dataset.prod), this)"
