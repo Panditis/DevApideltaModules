@@ -363,23 +363,11 @@ td.pag button:disabled{opacity:.35;cursor:default}
 .vacio{padding:34px;text-align:center;color:var(--tenue);font-size:13.5px;background:var(--panel)}
 
 /* ── Producido por grupo ────────────────────────────────────────────────────
-   Torta con conic-gradient al lado de la tabla; el punto de color de cada fila es la leyenda. */
-.grupos-cuerpo{display:grid;grid-template-columns:220px 1fr;gap:24px;align-items:start}
-.torta{position:relative;width:220px;aspect-ratio:1}
-.torta svg{display:block;width:100%;height:100%;overflow:visible}
-.torta.vacia{border-radius:50%;background:var(--sup3)}
-.porcion{cursor:pointer}
-.porcion path, .porcion circle{stroke:#fff;stroke-width:1.5;transition:opacity .15s ease}
-.torta:hover .porcion:not(:hover) path, .torta:hover .porcion:not(:hover) circle{opacity:.55}
-.porcion text{font-size:11px;font-weight:800;text-anchor:middle;dominant-baseline:central;
-  pointer-events:none;font-variant-numeric:tabular-nums}
-.torta-tip{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-100%);
-  background:var(--verde-hondo);color:#fff;border-radius:8px;padding:7px 11px;font-size:12px;
-  line-height:1.35;white-space:nowrap;box-shadow:var(--sombra-alta)}
-.torta-tip strong{display:block;font-size:14px;font-weight:800;color:var(--amarillo)}
-.torta-tip span{color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums}
-.punto{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px}
-@media (max-width:760px){.grupos-cuerpo{grid-template-columns:1fr}.torta{margin:0 auto}}
+   Cada renglón lleva de fondo una barra amarilla, tan ancha como su % del total.
+   Sin cebra ni hover de celda en esta tabla: taparían la barra. */
+.barras tbody td{background:transparent}
+.barras tbody tr:nth-child(even) td, .barras tbody tr:hover td{background:transparent}
+.barras tbody tr:hover{box-shadow:inset 3px 0 0 var(--verde)}
 .grupos-admin{display:flex;flex-direction:column;gap:12px}
 .grupo-ed{background:var(--panel);border:1px solid var(--linea-fuerte);border-radius:var(--radio-sm);padding:14px 16px}
 .grupo-cab{display:flex;gap:10px;align-items:center;margin-bottom:10px}
@@ -516,7 +504,7 @@ const coincide = (fila, cols, q) =>
 const POR_PAGINA = 25;
 
 // `porPagina` sólo lo pasa quien quiere una página más corta que la del resto del tablero.
-function pintarTabla(tabla, cols, filas, filtro, porPagina) {
+function pintarTabla(tabla, cols, filas, filtro, porPagina, estiloFila) {
   const pp = porPagina || POR_PAGINA;
   const st = ESTADO.get(tabla) || { k: null, asc: false, pag: 0, q: '' };
   ESTADO.set(tabla, st);
@@ -545,7 +533,7 @@ function pintarTabla(tabla, cols, filas, filtro, porPagina) {
   if (st.pag >= paginas) st.pag = paginas - 1;
   const visibles = total > pp ? datosFila.slice(st.pag * pp, (st.pag + 1) * pp) : datosFila;
   const cuerpo = visibles.length
-    ? visibles.map(f => `<tr>${cols.map(c => `<td class="${c.num ? 'num' : ''} ${c.clave ? 'clave' : ''}">${c.html ? c.html(f) : escHtml(fmt(f, c))}</td>`).join('')}</tr>`).join('')
+    ? visibles.map(f => `<tr${estiloFila ? ` style="${estiloFila(f)}"` : ''}>${cols.map(c => `<td class="${c.num ? 'num' : ''} ${c.clave ? 'clave' : ''}">${c.html ? c.html(f) : escHtml(fmt(f, c))}</td>`).join('')}</tr>`).join('')
     : `<tr><td class="vacio" colspan="${cols.length}">Sin datos en el rango elegido</td></tr>`;
   const pie = total > pp ? `<tfoot><tr><td class="pag" colspan="${cols.length}">
       <button type="button" data-p="-1" ${st.pag === 0 ? 'disabled' : ''}>‹</button>
@@ -558,11 +546,11 @@ function pintarTabla(tabla, cols, filas, filtro, porPagina) {
     st.asc = st.k === k ? !st.asc : false;
     st.k = k;
     st.pag = 0;   // otro orden es otro listado: empieza de nuevo
-    pintarTabla(tabla, cols, filas, filtro, porPagina);
+    pintarTabla(tabla, cols, filas, filtro, porPagina, estiloFila);
   });
   tabla.querySelectorAll('td.pag button').forEach(b => b.onclick = () => {
     st.pag = Math.min(paginas - 1, Math.max(0, st.pag + Number(b.dataset.p)));
-    pintarTabla(tabla, cols, filas, filtro, porPagina);
+    pintarTabla(tabla, cols, filas, filtro, porPagina, estiloFila);
   });
 }
 
@@ -743,10 +731,7 @@ function htmlVista(suf, intro, soloEnvasado) {
         </div>
       </div>
       <p class="desc">Sobre el rango de fechas elegido arriba. Lo que no está en ningún grupo va a «Sin grupo».</p>
-      <div class="grupos-cuerpo">
-        <div class="torta" id="${id('torta')}" role="img"></div>
-        <div class="panel"><table id="${id('t-grupos')}"></table></div>
-      </div>
+      <div class="panel"><table id="${id('t-grupos')}" class="barras filas-clic"></table></div>
     </div>
 
     <div class="pie-vista">
@@ -1255,11 +1240,8 @@ function pintarLeyenda(V) {
 
 // ── Producido por grupo ───────────────────────────────────────────────────────
 // Los grupos son los mismos para las tres salas y se piden una vez. Cada lote suma a su grupo por
-// PLU; la torta es por plata producida porque las unidades de productos distintos no se suman.
+// PLU; la barra es por plata producida porque las unidades de productos distintos no se suman.
 let GRUPOS = [];
-const COLORES_GRUPO = ['#405936', '#FFCC00', '#a4262c', '#4f86b5', '#c77d3a', '#7a5c99',
-                       '#2e8b7a', '#8a5d00', '#d16b9a', '#9bb84a'];
-const COLOR_SIN_GRUPO = '#c9ccc3';
 const SIN_GRUPO = 'Sin grupo';
 
 // Nombre del grupo de un lote por su PLU; lo que no está en ningún grupo es "Sin grupo". Lo usan
@@ -1285,14 +1267,12 @@ function filasGrupos(V) {
     .map(x => ({ ...x, productos: x.productos.size }))
     .sort((a, b) => (a.grupo === SIN_GRUPO) - (b.grupo === SIN_GRUPO) || b.valor - a.valor);
   const total = filas.reduce((s, f) => s + f.valor, 0);
-  let i = 0;
-  return filas.map(f => ({ ...f, pct: total > 0 ? f.valor / total * 100 : null,
-    color: f.grupo === SIN_GRUPO ? COLOR_SIN_GRUPO : COLORES_GRUPO[i++ % COLORES_GRUPO.length] }));
+  return filas.map(f => ({ ...f, pct: total > 0 ? f.valor / total * 100 : null }));
 }
 
 const COLS_GRUPOS = [
   { k: 'grupo', t: 'Grupo', clave: true,
-    html: f => `<span class="punto" style="background:${f.color}"></span><button type="button" class="lnk-per"
+    html: f => `<button type="button" class="lnk-per"
       data-grupo="${escHtml(f.grupo)}" aria-haspopup="dialog">${escHtml(f.grupo)}</button>` },
   { k: 'productos', t: 'Productos', num: true },
   { k: 'lotes', t: 'Lotes', num: true },
@@ -1302,11 +1282,18 @@ const COLS_GRUPOS = [
 
 function pintarGrupos(V) {
   const filas = filasGrupos(V);
-  const tabla = $v(V, 't-grupos');
-  tabla.classList.add('filas-clic');
-  pintarTabla(tabla, COLS_GRUPOS, filas, '', 50);
-  pintarTorta($v(V, 'torta'), filas.filter(f => f.valor > 0));
+  const max = filas.reduce((m, f) => Math.max(m, f.valor || 0), 0);
+  pintarTabla($v(V, 't-grupos'), COLS_GRUPOS, filas, '', 50, f => barraDeFondo(f, max));
 }
+
+// Fondo del renglón, como en Análisis de ventas: el grupo de mayor monto llena la barra y el
+// resto se escala contra él (el % del total ya está en su columna). Amarillo plano y suave para
+// todos, que no le gane al texto. Queda en el estilo del <tr>, que se repinta al reordenar.
+const BARRA_GRUPO = 'rgba(255,204,0,.28)';
+const barraDeFondo = (f, max) => {
+  const corte = (max > 0 ? (f.valor || 0) * 100 / max : 0).toFixed(2);
+  return `background:linear-gradient(90deg, ${BARRA_GRUPO} ${corte}%, transparent ${corte}%)`;
+};
 
 // Modal con los productos que suma un grupo en el rango: un renglón por producto con sus lotes,
 // unidades y plata. Mismo criterio que la tabla (grupoDeLote), así los totales coinciden.
@@ -1337,60 +1324,6 @@ function pintarModalGrupo(V) {
   pintarTabla($('m-t-grupo'), COLS_PRODUCTOS_GRUPO,
     filas.map(f => ({ ...f, pct: total > 0 ? f.valor / total * 100 : null }))
       .sort((a, b) => b.valor - a.valor || b.lotes - a.lotes), '', 50);
-}
-
-// Torta en SVG: una porción por grupo con su % escrito siempre adentro; el nombre del grupo
-// aparece en un tooltip al pasar el mouse. El % va a 2/3 del radio, sobre el color de la porción:
-// texto oscuro sobre los colores claros (amarillo, gris), blanco sobre el resto.
-const R_TORTA = 100;
-const puntoTorta = (frac, r) => {
-  const a = frac * 2 * Math.PI - Math.PI / 2;   // arranca arriba, sentido horario
-  return [R_TORTA + r * Math.cos(a), R_TORTA + r * Math.sin(a)];
-};
-const textoOscuro = hex => {
-  const n = parseInt(hex.slice(1), 16);
-  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 160;
-};
-
-function pintarTorta(torta, filas) {
-  if (!filas.length) {
-    torta.classList.add('vacia');
-    torta.innerHTML = '';
-    torta.setAttribute('aria-label', 'Sin producción valorizada en el rango');
-    return;
-  }
-  torta.classList.remove('vacia');
-  let acum = 0;
-  const porciones = filas.map((f, i) => {
-    const ini = acum / 100, fin = (acum + f.pct) / 100;
-    acum += f.pct;
-    const [x1, y1] = puntoTorta(ini, R_TORTA), [x2, y2] = puntoTorta(fin, R_TORTA);
-    const forma = filas.length === 1
-      ? `<circle cx="${R_TORTA}" cy="${R_TORTA}" r="${R_TORTA}"`
-      : `<path d="M${R_TORTA},${R_TORTA} L${x1},${y1} A${R_TORTA},${R_TORTA} 0 ${fin - ini > 0.5 ? 1 : 0} 1 ${x2},${y2} Z"`;
-    const [tx, ty] = puntoTorta((ini + fin) / 2, filas.length === 1 ? 0 : R_TORTA * 0.66);
-    return `<g class="porcion" data-i="${i}">
-      ${forma} fill="${f.color}"/>
-      <text x="${tx}" y="${ty}" fill="${textoOscuro(f.color) ? '#242423' : '#fff'}">${nf(f.pct, f.pct < 10 ? 1 : 0)}%</text>
-    </g>`;
-  }).join('');
-  torta.innerHTML = `<svg viewBox="0 0 ${R_TORTA * 2} ${R_TORTA * 2}" aria-hidden="true">${porciones}</svg>
-    <div class="torta-tip" hidden><strong></strong><span></span></div>`;
-  torta.setAttribute('aria-label', 'Producido por grupo: '
-    + filas.map(f => `${f.grupo} ${nf(f.pct, 1)}%`).join(', '));
-  const tip = torta.querySelector('.torta-tip');
-  torta.querySelectorAll('.porcion').forEach(g => {
-    const f = filas[+g.dataset.i];
-    g.onpointermove = e => {
-      tip.querySelector('strong').textContent = f.grupo;
-      tip.querySelector('span').textContent = `${plata(f.valor)} · ${nf(f.pct, 1)}%`;
-      tip.hidden = false;
-      const r = torta.getBoundingClientRect();
-      tip.style.left = `${e.clientX - r.left}px`;
-      tip.style.top = `${e.clientY - r.top - 12}px`;
-    };
-    g.onpointerleave = () => { tip.hidden = true; };
-  });
 }
 
 async function cargarGrupos() {
