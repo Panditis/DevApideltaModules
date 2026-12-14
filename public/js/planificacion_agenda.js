@@ -328,48 +328,79 @@ function normalizarParaEditar(p) {
 
 function renderPlantillas() {
   plantillasTareas.forEach(normalizarParaEditar);
-  document.getElementById('plLista').innerHTML = plantillasTareas.map((p, i) => {
-    const prods = p.alcance === 'productos' ? p.productos : [];
-    const titulo = p.nombre || (prods[0] && (prods[0].nombre || prods[0].plu)) || 'Proceso sin nombre';
-    const chips = prods.map(pr => `<span class="chip" style="display:inline-flex;align-items:center;gap:4px;margin:2px 4px 2px 0;padding:2px 8px;border-radius:12px;background:var(--md-secondary-container,#e8efe3);font-size:12px">
-        ${escHtml(pr.plu)} · ${escHtml(pr.nombre || nombreCatalogo(pr.plu) || '')}
-        <button class="pl-prod-quitar" data-plu="${escHtml(pr.plu)}" title="Quitar" style="border:0;background:none;cursor:pointer;font-size:13px;line-height:1">✕</button></span>`).join('');
-    const rubro = p.alcance === 'rubro'
-      ? `<div class="text-sm" style="color:var(--muted);margin-bottom:4px">Hoy asociado al rubro «${escHtml(p.clave)}». Al elegir productos pasa a ser por producto.</div>` : '';
-    return `
+  document.getElementById('plLista').innerHTML = plantillasTareas.map(htmlProceso).join('')
+    || '<div class="loading">Todavía no hay procesos. Creá el primero con «+ Nuevo proceso».</div>';
+  document.querySelectorAll('#plLista details[data-pl]').forEach(bloquearConsumosUsados);
+}
+
+function htmlProductosProceso(p, prods) {
+  const chips = prods.map(pr => {
+    const nombre = pr.nombre || nombreCatalogo(pr.plu) || '';
+    return `<span class="pl-chip"><span class="pl-chip-plu">${escHtml(pr.plu)}</span> ${escHtml(nombre)}
+      <button type="button" class="pl-prod-quitar" data-plu="${escHtml(pr.plu)}" title="Quitar del proceso"
+        aria-label="Quitar ${escHtml(nombre || pr.plu)}">✕</button></span>`;
+  }).join('');
+  const vacio = p.alcance === 'rubro'
+    ? `<span class="pl-vacio">Hoy toma todo el rubro «${escHtml(p.clave)}». Al agregar productos pasa a ser solo de esos.</span>`
+    : '<span class="pl-vacio">Sin productos: Producción no lo va a usar hasta que le agregues alguno.</span>';
+  return `<div class="pl-seccion">
+      <div class="pl-seccion-tit">Productos</div>
+      <div class="pl-chips">${chips || vacio}
+        <button type="button" class="btn btn-secondary btn-sm pl-prod-agregar">+ Agregar productos</button></div>
+    </div>`;
+}
+
+function htmlItemProceso(t, j, total) {
+  const nombre = t.nombre || `ítem ${j + 1}`;
+  const marcas = BT.consumosDe(t);
+  return `<tr data-t="${j}">
+      <td><input type="text" class="pl-t-nombre" value="${escHtml(t.nombre)}" placeholder="Nombre del ítem"
+        aria-label="Nombre del ítem ${j + 1}"></td>
+      ${BT.CONSUMOS.map(c => `<td class="pl-col-consumo"><input type="checkbox" class="pl-t-consume" value="${c}"
+        aria-label="${BT.ETIQUETA_CONSUMO[c]} en ${escHtml(nombre)}" ${marcas.includes(c) ? 'checked' : ''}></td>`).join('')}
+      <td class="pl-col-acc">
+        <button type="button" class="btn btn-secondary btn-sm pl-t-sube" title="Subir" aria-label="Subir ${escHtml(nombre)}" ${j === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="btn btn-secondary btn-sm pl-t-baja" title="Bajar" aria-label="Bajar ${escHtml(nombre)}" ${j === total - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="btn btn-danger btn-sm pl-t-borra" title="Borrar ítem" aria-label="Borrar ${escHtml(nombre)}">🗑</button></td>
+    </tr>`;
+}
+
+function htmlProceso(p, i) {
+  const prods = p.alcance === 'productos' ? p.productos : [];
+  const titulo = p.nombre || (prods[0] && (prods[0].nombre || prods[0].plu)) || 'Proceso sin nombre';
+  const deQue = prods.length ? prods.map(pr => pr.nombre || nombreCatalogo(pr.plu) || pr.plu).join(', ')
+    : (p.alcance === 'rubro' ? 'rubro ' + p.clave : 'sin productos');
+  return `
     <details class="ag-grupo" data-pl="${i}" ${p._abierto ? 'open' : ''}>
-      <summary style="line-height:1.5">
-        <b>${escHtml(titulo)}</b>
-        <span class="text-sm" style="color:var(--muted)"> · ${prods.length ? escHtml(prods.map(pr => pr.nombre || nombreCatalogo(pr.plu) || pr.plu).join(', '))
-          : (p.alcance === 'rubro' ? 'rubro ' + escHtml(p.clave) : 'sin productos')}</span>
-        <div class="text-sm" style="color:var(--muted);padding-left:16px">${p.tareas.length
-          ? escHtml(p.tareas.map(t => t.nombre || '…').join(' → ')) : 'sin ítems'}</div>
+      <summary style="flex-wrap:wrap;row-gap:2px">
+        <b>${escHtml(titulo)}</b><span class="text-sm" style="color:var(--muted)">· ${escHtml(deQue)}</span>
+        <span class="pl-resumen-items">${p.tareas.length ? escHtml(p.tareas.map(t => t.nombre || '…').join(' → ')) : 'sin ítems'}</span>
       </summary>
-      <div style="padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <input class="pl-nombre" value="${escHtml(p.nombre)}" placeholder="Nombre del proceso (ej. Pepas)" style="width:240px">
-        <button class="btn btn-secondary btn-sm pl-duplicar">Duplicar</button>
-        <button class="btn btn-danger btn-sm pl-borrar">🗑 Proceso</button>
+      <div class="pl-cab">
+        <input type="text" class="pl-nombre" value="${escHtml(p.nombre)}" placeholder="Nombre del proceso (ej. Pepas)" aria-label="Nombre del proceso">
+        <div class="pl-acciones">
+          <button type="button" class="btn btn-secondary btn-sm pl-duplicar">Duplicar</button>
+          <button type="button" class="btn btn-danger btn-sm pl-borrar">🗑 Eliminar proceso</button>
+        </div>
       </div>
-      <div style="padding:0 8px 8px">
-        <div class="form-label" style="font-size:11px;margin-bottom:4px">Productos</div>
-        ${rubro}<div>${chips || '<span class="text-sm" style="color:var(--muted)">Ninguno todavía.</span>'}</div>
-        <button class="btn btn-primary btn-sm pl-prod-agregar" style="margin-top:6px">➕ Agregar productos</button>
-      </div>
-      <table class="ag-tabla">
-        <thead><tr><th>Ítem</th>${BT.CONSUMOS.map(c => `<th style="text-align:center">${BT.ETIQUETA_CONSUMO[c]}</th>`).join('')}<th></th></tr></thead>
-        <tbody>${p.tareas.map((t, j) => `
-          <tr data-t="${j}">
-            <td><input class="pl-t-nombre" value="${escHtml(t.nombre)}" style="width:220px"></td>
-            ${BT.CONSUMOS.map(c => `<td style="text-align:center"><input type="checkbox" class="pl-t-consume" value="${c}" ${BT.consumosDe(t).includes(c) ? 'checked' : ''}></td>`).join('')}
-            <td style="white-space:nowrap">
-                <button class="btn btn-secondary btn-sm pl-t-sube">↑</button>
-                <button class="btn btn-secondary btn-sm pl-t-baja">↓</button>
-                <button class="btn btn-danger btn-sm pl-t-borra">🗑</button></td>
-          </tr>`).join('')}</tbody>
+      ${htmlProductosProceso(p, prods)}
+      <table class="ag-tabla pl-tabla">
+        <thead><tr><th>Ítem</th>${BT.CONSUMOS.map(c => `<th class="pl-col-consumo">${BT.ETIQUETA_CONSUMO[c]}</th>`).join('')}<th class="pl-col-acc"></th></tr></thead>
+        <tbody>${p.tareas.map((t, j) => htmlItemProceso(t, j, p.tareas.length)).join('')}</tbody>
       </table>
-      <div style="padding:6px 8px"><button class="btn btn-secondary btn-sm pl-t-nueva">+ ítem</button></div>
+      <div class="pl-pie"><button type="button" class="btn btn-secondary btn-sm pl-t-nueva">+ Ítem</button></div>
     </details>`;
-  }).join('') || '<div class="loading">Sin procesos. Creá el primero.</div>';
+}
+
+// Cada consumo va en un solo ítem del proceso: si ya está marcado en uno, en los demás se deshabilita
+// (así el error de validación no llega a pasar). Para moverlo, se desmarca primero.
+function bloquearConsumosUsados(det) {
+  const cbs = [...det.querySelectorAll('.pl-t-consume')];
+  const usados = new Set(cbs.filter(cb => cb.checked).map(cb => cb.value));
+  cbs.forEach(cb => {
+    cb.disabled = !cb.checked && usados.has(cb.value);
+    cb.title = cb.disabled ? 'Ya está marcado en otro ítem de este proceso' : '';
+  });
 }
 
 // Lee del DOM al modelo antes de cualquier acción que redibuje: si no, lo tipeado se pierde.
@@ -403,19 +434,22 @@ function renderPlpLista() {
   const p = plantillasTareas[plpIdx];
   const q = document.getElementById('plpBuscar').value.trim().toLowerCase();
   const hits = catalogoProcesos.filter(c => !q || String(c.plu).includes(q) || String(c.producto || '').toLowerCase().includes(q));
+  const n = plpElegidos.size;
   document.getElementById('plpInfo').textContent =
-    `${hits.length} productos${hits.length > PLP_MAX_FILAS ? ` (se muestran ${PLP_MAX_FILAS}, afiná la búsqueda)` : ''} · ${plpElegidos.size} seleccionados`;
+    `${hits.length} productos${hits.length > PLP_MAX_FILAS ? ` (se muestran ${PLP_MAX_FILAS}, afiná la búsqueda)` : ''} · ${n} seleccionado${n === 1 ? '' : 's'}`;
+  const btn = document.getElementById('plpAgregar');
+  btn.disabled = !n;
+  btn.textContent = n ? `Agregar ${n} producto${n === 1 ? '' : 's'}` : 'Agregar';
   document.getElementById('plpLista').innerHTML = hits.slice(0, PLP_MAX_FILAS).map(c => {
     const otro = procesoDeProducto(c.plu);
     const enEste = otro === p;
-    const bloqueado = !!otro;
     const nota = enEste ? 'ya está en este proceso' : (otro ? `en «${otro.nombre || 'otro proceso'}»` : '');
-    return `<label style="display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--border);cursor:${bloqueado ? 'default' : 'pointer'};${bloqueado ? 'opacity:.55' : ''}">
-      <input type="checkbox" class="plp-cb" value="${escHtml(c.plu)}" ${bloqueado ? 'disabled' : ''} ${enEste || plpElegidos.has(String(c.plu)) ? 'checked' : ''}>
-      <span style="width:60px;color:var(--muted)">${escHtml(c.plu)}</span>
+    return `<label class="plp-fila${otro ? ' bloqueada' : ''}">
+      <input type="checkbox" class="plp-cb" value="${escHtml(c.plu)}" ${otro ? 'disabled' : ''} ${enEste || plpElegidos.has(String(c.plu)) ? 'checked' : ''}>
+      <span class="plp-plu">${escHtml(c.plu)}</span>
       <span style="flex:1">${escHtml(c.producto)}</span>
-      <span class="text-sm" style="color:var(--muted)">${escHtml(nota)}</span></label>`;
-  }).join('') || '<div class="loading">Sin resultados.</div>';
+      <span class="plp-nota">${escHtml(nota)}</span></label>`;
+  }).join('') || '<div class="loading">Ningún producto coincide con la búsqueda.</div>';
 }
 
 function abrirPlProductos(i) {
@@ -435,14 +469,25 @@ document.getElementById('plpLista').addEventListener('change', e => {
   if (!e.target.classList.contains('plp-cb')) return;
   e.target.checked ? plpElegidos.add(e.target.value) : plpElegidos.delete(e.target.value);
   renderPlpLista();
+  document.querySelector(`#plpLista .plp-cb[value="${CSS.escape(e.target.value)}"]`)?.focus();
 });
 document.getElementById('plpCerrar').addEventListener('click', cerrarPlProductos);
 document.getElementById('plpCancelar').addEventListener('click', cerrarPlProductos);
 document.getElementById('overlayPlProductos').addEventListener('click', e => { if (e.target === e.currentTarget) cerrarPlProductos(); });
+document.getElementById('overlayPlProductos').addEventListener('keydown', e => {
+  if (e.key === 'Escape') return cerrarPlProductos();
+  if (e.key === 'Enter' && e.target.id === 'plpCerrar') return cerrarPlProductos();
+  if (e.key === 'Enter' && e.target.id === 'plpBuscar' && plpElegidos.size) document.getElementById('plpAgregar').click();
+});
+// Marcar un consumo lo bloquea en los otros ítems del mismo proceso (ver bloquearConsumosUsados).
+document.getElementById('plLista').addEventListener('change', e => {
+  if (e.target.classList.contains('pl-t-consume')) bloquearConsumosUsados(e.target.closest('details[data-pl]'));
+});
 document.getElementById('plpAgregar').addEventListener('click', () => {
   const p = plantillasTareas[plpIdx];
   if (!p) return cerrarPlProductos();
-  if (!plpElegidos.size) return toast('No seleccionaste ningún producto', true);
+  const n = plpElegidos.size;
+  if (!n) return toast('No seleccionaste ningún producto', true);
   if (p.alcance !== 'productos') { p.alcance = 'productos'; p.productos = []; }
   plpElegidos.forEach(plu => {
     if (!procesoDeProducto(plu)) p.productos.push({ plu, nombre: nombreCatalogo(plu) });
@@ -450,7 +495,7 @@ document.getElementById('plpAgregar').addEventListener('click', () => {
   p._abierto = true;
   cerrarPlProductos();
   renderPlantillas();
-  toast(`${plpElegidos.size} producto(s) agregados. Acordate de guardar.`);
+  toast(`${n} producto${n === 1 ? '' : 's'} agregado${n === 1 ? '' : 's'}. Acordate de guardar los procesos.`);
 });
 
 // Pestaña Procesos: se relee del server cada vez que se entra (otra pestaña pudo tocarlos).
