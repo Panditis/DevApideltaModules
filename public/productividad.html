@@ -1262,12 +1262,19 @@ const COLORES_GRUPO = ['#405936', '#FFCC00', '#a4262c', '#4f86b5', '#c77d3a', '#
 const COLOR_SIN_GRUPO = '#c9ccc3';
 const SIN_GRUPO = 'Sin grupo';
 
+// Nombre del grupo de un lote por su PLU; lo que no está en ningún grupo es "Sin grupo". Lo usan
+// la tabla y el modal de productos del grupo, así los dos cuentan exactamente lo mismo.
+function grupoDeLote() {
+  const m = new Map();
+  GRUPOS.forEach(g => g.productos.forEach(p => m.set(String(p.id), g.nombre)));
+  return r => m.get(String(r.plu)) || SIN_GRUPO;
+}
+
 function filasGrupos(V) {
-  const grupoDe = new Map();
-  GRUPOS.forEach(g => g.productos.forEach(p => grupoDe.set(String(p.id), g.nombre)));
+  const grupoDe = grupoDeLote();
   const acc = new Map(GRUPOS.map(g => [g.nombre, { grupo: g.nombre, productos: new Set(), lotes: 0, valor: 0 }]));
   for (const r of V.datos.registros || []) {
-    const nombre = grupoDe.get(String(r.plu)) || SIN_GRUPO;
+    const nombre = grupoDe(r);
     if (!acc.has(nombre)) acc.set(nombre, { grupo: nombre, productos: new Set(), lotes: 0, valor: 0 });
     const x = acc.get(nombre);
     x.productos.add(r.plu || r.producto);
@@ -1285,7 +1292,8 @@ function filasGrupos(V) {
 
 const COLS_GRUPOS = [
   { k: 'grupo', t: 'Grupo', clave: true,
-    html: f => `<span class="punto" style="background:${f.color}"></span>${escHtml(f.grupo)}` },
+    html: f => `<span class="punto" style="background:${f.color}"></span><button type="button" class="lnk-per"
+      data-grupo="${escHtml(f.grupo)}" aria-haspopup="dialog">${escHtml(f.grupo)}</button>` },
   { k: 'productos', t: 'Productos', num: true },
   { k: 'lotes', t: 'Lotes', num: true },
   { k: 'valor', t: 'Producido', num: true, html: f => plata(f.valor) },
@@ -1294,8 +1302,41 @@ const COLS_GRUPOS = [
 
 function pintarGrupos(V) {
   const filas = filasGrupos(V);
-  pintarTabla($v(V, 't-grupos'), COLS_GRUPOS, filas, '', 50);
+  const tabla = $v(V, 't-grupos');
+  tabla.classList.add('filas-clic');
+  pintarTabla(tabla, COLS_GRUPOS, filas, '', 50);
   pintarTorta($v(V, 'torta'), filas.filter(f => f.valor > 0));
+}
+
+// Modal con los productos que suma un grupo en el rango: un renglón por producto con sus lotes,
+// unidades y plata. Mismo criterio que la tabla (grupoDeLote), así los totales coinciden.
+const COLS_PRODUCTOS_GRUPO = [
+  { k: 'producto', t: 'Producto', clave: true },
+  { k: 'plu', t: 'Código' },
+  { k: 'lotes', t: 'Lotes', num: true },
+  { k: 'unidades', t: 'Unidades', num: true },
+  { k: 'valor', t: 'Producido', num: true, html: f => (f.valor ? plata(f.valor) : (f.sinPrecio ? SIN_PRECIO : GUION)) },
+  { k: 'pct', t: '% del grupo', num: true, dec: 1 },
+];
+
+function pintarModalGrupo(V) {
+  const grupoDe = grupoDeLote();
+  const lotes = (V.datos.registros || []).filter(r => grupoDe(r) === M.grupo);
+  const filas = [...porProducto(lotes).values()];
+  const total = filas.reduce((s, f) => s + f.valor, 0);
+  $('modal-tit').textContent = `${M.grupo} · productos contabilizados`;
+  $('modal-cuerpo').innerHTML = `
+    <p class="resumen medidas">${[
+      medida(`Producido <b>${plata(total)}</b>`),
+      medida(`<b>${nf(filas.length)}</b> ${plural(filas.length, 'producto', 'productos')}`),
+      medida(`<b>${nf(lotes.length)}</b> ${plural(lotes.length, 'lote', 'lotes')}`),
+    ].join('')}</p>
+    <p class="desc">Sobre el rango de fechas elegido arriba.${M.grupo === SIN_GRUPO
+      ? ' Son los productos que no están en ningún grupo: se agregan desde «Administrar grupos».' : ''}</p>
+    <div class="panel"><table id="m-t-grupo"></table></div>`;
+  pintarTabla($('m-t-grupo'), COLS_PRODUCTOS_GRUPO,
+    filas.map(f => ({ ...f, pct: total > 0 ? f.valor / total * 100 : null }))
+      .sort((a, b) => b.valor - a.valor || b.lotes - a.lotes), '', 50);
 }
 
 // Torta en SVG: una porción por grupo con su % escrito siempre adentro; el nombre del grupo
@@ -1605,10 +1646,10 @@ function pintarVista(V) {
 // (uno de esos días), 'lotes' (los lotes del período) o 'tiempos' (tiempos de la línea).
 // `fecha` es el día abierto; `origen`, el botón al que vuelve el foco al cerrar.
 const MODAL = $('modal');
-const M = { V: null, vista: '', fecha: '', origen: null, desdeFondo: false };
+const M = { V: null, vista: '', fecha: '', grupo: '', origen: null, desdeFondo: false };
 const modalDe = (V, vista) => MODAL.open && M.V === V && (!vista || M.vista === vista);
 const VISTAS_MODAL = { dias: pintarModalDias, dia: pintarModalDia, lotes: pintarModalLotes, tiempos: pintarModalTiempos,
-                       grupos: V => pintarModalGrupos(V) };
+                       grupos: V => pintarModalGrupos(V), grupo: V => pintarModalGrupo(V) };
 
 function abrirModal(V, vista, origen) {
   if (!V.datos) return;
@@ -1818,6 +1859,14 @@ for (const V of Object.values(VISTAS)) {
   $v(V, 'btn-lotes').onclick = e => abrirModal(V, 'lotes', e.currentTarget);
   $v(V, 'btn-tiempos').onclick = e => abrirModal(V, 'tiempos', e.currentTarget);
   $v(V, 'btn-grupos').onclick = e => abrirGrupos(V, e.currentTarget);
+  // Cualquier parte del renglón de un grupo abre sus productos; el botón del nombre es para el teclado.
+  $v(V, 't-grupos').onclick = e => {
+    const fila = e.target.closest('tbody tr');
+    const b = fila && fila.querySelector('[data-grupo]');
+    if (!b || !V.datos) return;
+    M.grupo = b.dataset.grupo;
+    abrirModal(V, 'grupo', b);
+  };
   $v(V, 'tipo').onchange = e => {
     V.filtro.tipo = e.target.value;
     // Al cambiar de tipo arranca en la primera opción; sin tipo, se mide toda la sala.
