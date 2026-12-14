@@ -1015,11 +1015,16 @@ app.get('/api/productos/buscar', apiRoute(async req => {
   // Los que empiezan con lo buscado van primero: con un tope chico ("SAVONA…") quedaban afuera
   // del TOP a favor de nombres que sólo contienen el término en el medio.
   const prefijo = `'${words[0]}%'`;
-  return await query(`SELECT TOP 40 p.IdProducto AS codigo, p.NombreProducto AS nombre, COALESCE(r.NombreRubro,'') AS rubro
+  // incluirInactivos=1: también los desactivados, marcados con `activo`. Lo usa Productividad para
+  // agrupar productos que ya no se venden pero tienen producción histórica (el front descarta los
+  // inactivos sin producción). Tope más alto para que los inactivos no desplacen a los activos.
+  const conInactivos = req.query.incluirInactivos === '1';
+  return await query(`SELECT TOP ${conInactivos ? 100 : 40} p.IdProducto AS codigo, p.NombreProducto AS nombre, COALESCE(r.NombreRubro,'') AS rubro
+    ${conInactivos ? ', CAST(p.Activo AS INT) AS activo' : ''}
     FROM dbo.Productos p
     LEFT JOIN dbo.Rubros r ON r.IdRubro = p.IdRubro
     LEFT JOIN dbo.Marcas m ON m.IdMarca = p.IdMarca
-    WHERE ((${nameCond}) ${codeMatch}) AND p.Activo = 1 ${exclusiones} ${filtroFormula}
+    WHERE ((${nameCond}) ${codeMatch}) ${conInactivos ? '' : 'AND p.Activo = 1'} ${exclusiones} ${filtroFormula}
     ORDER BY CASE WHEN ${esSavona} THEN 0 WHEN p.NombreProducto LIKE ${prefijo} THEN 1 ELSE 2 END, p.NombreProducto`);
 }));
 

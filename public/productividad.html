@@ -390,6 +390,7 @@ td.pag button:disabled{opacity:.35;cursor:default}
 .pick-fila input{width:17px;height:17px;accent-color:var(--verde);cursor:pointer}
 .pick-fila.fijo{cursor:default;color:var(--tenue)}
 .pick-fila.fijo input{cursor:default}
+.pick-inactivo{color:var(--oro);font-weight:600}
 .pick-cod{font-variant-numeric:tabular-nums;color:var(--suave);font-size:12.5px}
 .pick-nota{color:var(--tenue);font-size:12px;min-width:90px;text-align:right}
 .grupos-pie{display:flex;align-items:center;gap:12px;margin-top:16px}
@@ -1513,7 +1514,8 @@ function pintarListaPicker() {
     const en = grupoDeProducto(id);
     const fijo = !!en;
     const tildado = fijo ? en.i === PICK.gi : PICK.marcados.has(id);
-    const nota = !en ? escHtml(p.rubro || '') : en.i === PICK.gi ? 'ya está en este grupo' : `en ${escHtml(en.nombre)}`;
+    const nota = en ? (en.i === PICK.gi ? 'ya está en este grupo' : `en ${escHtml(en.nombre)}`)
+      : p.activo === 0 ? '<span class="pick-inactivo">desactivado · con producción</span>' : escHtml(p.rubro || '');
     return `<label class="pick-fila${fijo ? ' fijo' : ''}">
       <input type="checkbox" data-id="${escHtml(id)}" data-nombre="${escHtml(p.nombre)}"${tildado ? ' checked' : ''}${fijo ? ' disabled' : ''}>
       <span class="pick-nom">${escHtml(p.nombre)}</span>
@@ -1522,6 +1524,16 @@ function pintarListaPicker() {
     </label>`;
   }).join('');
   lista.scrollTop = scroll;   // marcar un check no tiene que mandar la lista arriba de todo
+}
+
+// PLUs con producción en las salas ya cargadas (Producción, Fraccionado, Historial): las opciones
+// de cada sala salen de su historial completo, no del rango de fechas.
+function productosConProduccion() {
+  const plus = new Set();
+  for (const V of Object.values(VISTAS)) {
+    for (const p of (V.opciones && V.opciones.productos) || []) plus.add(String(p.plu));
+  }
+  return plus;
 }
 
 async function buscarPicker() {
@@ -1533,12 +1545,17 @@ async function buscarPicker() {
   PICK.buscando = true;
   pintarListaPicker();
   try {
-    const r = await fetch(`/api/productos/buscar?q=${encodeURIComponent(q)}`);
+    const r = await fetch(`/api/productos/buscar?incluirInactivos=1&q=${encodeURIComponent(q)}`);
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     const datos = await r.json();
     // Una respuesta vieja que llega después de una más nueva no pisa la lista.
     if (!PICK || seq !== pickSeq) return;
-    PICK.resultados = Array.isArray(datos) ? datos : [];
+    // Los desactivados en SIGA entran sólo si tienen producción en alguna sala ya medida: sirven
+    // para agrupar el historial, el resto sería ruido.
+    const conProduccion = productosConProduccion();
+    PICK.resultados = (Array.isArray(datos) ? datos : [])
+      .filter(p => p.activo !== 0 || conProduccion.has(String(p.codigo)))
+      .slice(0, 60);
   } catch (e) {
     if (!PICK || seq !== pickSeq) return;
     PICK.resultados = [];
