@@ -444,7 +444,10 @@ router.get('/api/analisis-familias', puedeVerFamilias, apiRoute(async req => {
 
   // Sin tope: se listan todas las familias y el front las pagina de a 20. El tope de 20 del
   // resto de las vistas dejaría afuera justo la cola que esta pestaña quiere mostrar.
-  const familias = analisisVentas.agruparFamilias(await conBaseDeFormula(productos), Infinity);
+  // Igual que en Sucursales: los productos asignados a un grupo (pestaña Grupos) se listan
+  // sólo dentro del grupo. Ver familiasYGrupos.
+  const familias = analisisVentas.familiasYGrupos(await conBaseDeFormula(productos),
+    familiasManuales.familiasSanitizadas(leerJSON(FAMILIAS_MANUALES_PATH, [])), Infinity);
   return {
     rango: { desde, hasta },
     sucursales: sucIds,
