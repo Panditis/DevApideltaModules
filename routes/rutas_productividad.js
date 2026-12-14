@@ -355,6 +355,17 @@ router.get('/api/productividad/historial-fraccionado',
 router.post('/api/productividad/historial-fraccionado/referencia',
   apiRoute(() => recalcularRef(cargasFraccionado, REF_FRAC_PATH)));
 
+// Grupos de productos para la torta "Producido por grupo". Los mismos para las tres salas.
+const GRUPOS_PATH = path.join(DATA_DIR, 'grupos_productividad.json');
+router.get('/api/productividad/grupos',
+  apiRoute(() => productividad.gruposSanitizados(leerJSON(GRUPOS_PATH, []))));
+router.put('/api/productividad/grupos', apiRoute(req => {
+  if (!Array.isArray(req.body)) throw new Error('Se esperaba una lista de grupos');
+  const grupos = productividad.gruposSanitizados(req.body);
+  guardarJSON(GRUPOS_PATH, grupos);
+  return grupos;
+}));
+
 // Recalcular la referencia: se lee el archivo entero de nuevo y la foto nueva pisa a la vieja.
 // Va por POST y a pedido porque mueve la vara con la que se mide todo lo demás.
 router.post('/api/productividad/historial/referencia', apiRoute(async () => {

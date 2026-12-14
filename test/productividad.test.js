@@ -557,3 +557,18 @@ test('preciosConEstimados con el caso mixto completo y entradas nulas', () => {
   assert.strictEqual(precios.size, 1);
   assert.deepStrictEqual(preciosConEstimados(null, null, null), { precios: new Map(), estimados: [] });
 });
+
+test('gruposSanitizados: producto en un solo grupo, sin nombres vacíos ni repetidos', () => {
+  const { gruposSanitizados } = require('../lib/productividad');
+  const r = gruposSanitizados([
+    { nombre: ' Mieles ', productos: [{ id: '1', nombre: 'Miel 500G' }, { id: '2' }] },
+    { nombre: 'mieles', productos: [{ id: '3' }] },
+    { nombre: '', productos: [{ id: '4' }] },
+    { nombre: 'Polen', productos: [{ id: '2' }, { codigo: '5', nombre: 'Polen 100G' }] },
+  ]);
+  assert.deepStrictEqual(r, [
+    { nombre: 'Mieles', productos: [{ id: '1', nombre: 'Miel 500G' }, { id: '2', nombre: '' }] },
+    { nombre: 'Polen', productos: [{ id: '5', nombre: 'Polen 100G' }] },
+  ]);
+  assert.deepStrictEqual(gruposSanitizados('basura'), []);
+});
