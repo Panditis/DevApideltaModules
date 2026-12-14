@@ -484,6 +484,29 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
 .pl-tabla input[type=checkbox] { width:18px; height:18px; accent-color:var(--md-primary); cursor:pointer; }
 .pl-tabla input[type=checkbox]:disabled { cursor:not-allowed; opacity:.35; }
 .pl-pie { padding:8px 16px 12px; }
+
+/* Contraste input ↔ dato: el cuerpo del proceso abierto va sobre un tinte verde y todo lo editable
+   es blanco con borde oscuro; lo que es dato (resumen, productos, títulos) queda como texto plano. */
+.pl-cuerpo { background:var(--md-surface-2); }
+.pl-cuerpo .ag-tabla td, .pl-cuerpo .ag-tabla th { border-bottom-color:rgba(26,28,24,.10); }
+.pl-cuerpo .ag-tabla tbody tr:hover td { background:rgba(64,89,54,.06); }
+#tab-procesos .pl-cuerpo input[type=text] { background:#fff; border:1px solid #4a5043; color:var(--md-on-surface); }
+#tab-procesos .pl-cuerpo input[type=text]::placeholder { color:#6b7064; }
+.pl-tabla input[type=checkbox] { width:20px; height:20px; }
+.pl-chip { background:#fff0; border:1px solid rgba(26,28,24,.22); color:var(--md-on-surface); }
+/* Acciones secundarias: solo ícono, sin relleno; el rojo aparece recién al apuntar a borrar. */
+.pl-ico { width:32px; height:32px; border:0; border-radius:50%; background:none; color:var(--md-on-surface-variant);
+          cursor:pointer; font-size:15px; line-height:1; transition:background .15s, color .15s; }
+.pl-ico:hover:not(:disabled) { background:rgba(26,28,24,.08); color:var(--md-on-surface); }
+.pl-ico.peligro:hover { background:var(--md-error-container); color:#410002; }
+.pl-ico:disabled { opacity:.3; cursor:default; }
+.pl-ico:focus-visible { outline:2px solid var(--md-primary); outline-offset:1px; }
+.pl-link { border:0; background:none; padding:6px 8px; font:inherit; font-size:13px; font-weight:500;
+           color:var(--md-primary); cursor:pointer; border-radius:var(--radius-sm); }
+.pl-link:hover { background:rgba(64,89,54,.10); }
+.pl-link.peligro { color:#a1261c; }
+.pl-link.peligro:hover { background:var(--md-error-container); }
+.pl-link:focus-visible { outline:2px solid var(--md-primary); outline-offset:1px; }
 .plp-fila { display:flex; gap:12px; align-items:center; min-height:40px; padding:4px 8px;
             border-bottom:1px solid var(--md-outline-variant); cursor:pointer; }
 .plp-fila:hover { background:var(--md-surface-1); }
@@ -770,7 +793,7 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   <div class="filter-bar no-print">
     <button class="btn btn-primary btn-sm" id="btnPlNueva">+ Nuevo proceso</button>
     <button class="btn btn-secondary btn-sm" id="btnPlGuardar">💾 Guardar procesos</button>
-    <span class="text-sm" style="color:var(--muted)">Cada proceso: productos del catálogo + ítems en orden. Envase, tapa, etiqueta y otros insumos van marcados en un solo ítem cada uno, y se descuentan si ese ítem tiene a alguien cargado en Producción.</span>
+    <span class="text-sm" style="color:var(--muted)">Cada consumo (envase, tapa, etiqueta, otros) se marca en un solo ítem y se descuenta cuando ese ítem tiene responsable en Producción.</span>
   </div>
   <div id="plLista" style="padding:8px 12px"><div class="loading">Cargando…</div></div>
 </div>

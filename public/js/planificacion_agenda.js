@@ -346,7 +346,7 @@ function htmlProductosProceso(p, prods) {
   return `<div class="pl-seccion">
       <div class="pl-seccion-tit">Productos</div>
       <div class="pl-chips">${chips || vacio}
-        <button type="button" class="btn btn-secondary btn-sm pl-prod-agregar">+ Agregar productos</button></div>
+        <button type="button" class="pl-link pl-prod-agregar">+ Agregar productos</button></div>
     </div>`;
 }
 
@@ -359,9 +359,9 @@ function htmlItemProceso(t, j, total) {
       ${BT.CONSUMOS.map(c => `<td class="pl-col-consumo"><input type="checkbox" class="pl-t-consume" value="${c}"
         aria-label="${BT.ETIQUETA_CONSUMO[c]} en ${escHtml(nombre)}" ${marcas.includes(c) ? 'checked' : ''}></td>`).join('')}
       <td class="pl-col-acc">
-        <button type="button" class="btn btn-secondary btn-sm pl-t-sube" title="Subir" aria-label="Subir ${escHtml(nombre)}" ${j === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" class="btn btn-secondary btn-sm pl-t-baja" title="Bajar" aria-label="Bajar ${escHtml(nombre)}" ${j === total - 1 ? 'disabled' : ''}>↓</button>
-        <button type="button" class="btn btn-danger btn-sm pl-t-borra" title="Borrar ítem" aria-label="Borrar ${escHtml(nombre)}">🗑</button></td>
+        <button type="button" class="pl-ico pl-t-sube" title="Subir" aria-label="Subir ${escHtml(nombre)}" ${j === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="pl-ico pl-t-baja" title="Bajar" aria-label="Bajar ${escHtml(nombre)}" ${j === total - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="pl-ico peligro pl-t-borra" title="Borrar ítem" aria-label="Borrar ${escHtml(nombre)}">✕</button></td>
     </tr>`;
 }
 
@@ -376,11 +376,12 @@ function htmlProceso(p, i) {
         <b>${escHtml(titulo)}</b><span class="text-sm" style="color:var(--muted)">· ${escHtml(deQue)}</span>
         <span class="pl-resumen-items">${p.tareas.length ? escHtml(p.tareas.map(t => t.nombre || '…').join(' → ')) : 'sin ítems'}</span>
       </summary>
+      <div class="pl-cuerpo">
       <div class="pl-cab">
         <input type="text" class="pl-nombre" value="${escHtml(p.nombre)}" placeholder="Nombre del proceso (ej. Pepas)" aria-label="Nombre del proceso">
         <div class="pl-acciones">
-          <button type="button" class="btn btn-secondary btn-sm pl-duplicar">Duplicar</button>
-          <button type="button" class="btn btn-danger btn-sm pl-borrar">🗑 Eliminar proceso</button>
+          <button type="button" class="pl-link pl-duplicar">Duplicar</button>
+          <button type="button" class="pl-link peligro pl-borrar">Eliminar proceso</button>
         </div>
       </div>
       ${htmlProductosProceso(p, prods)}
@@ -388,7 +389,8 @@ function htmlProceso(p, i) {
         <thead><tr><th>Ítem</th>${BT.CONSUMOS.map(c => `<th class="pl-col-consumo">${BT.ETIQUETA_CONSUMO[c]}</th>`).join('')}<th class="pl-col-acc"></th></tr></thead>
         <tbody>${p.tareas.map((t, j) => htmlItemProceso(t, j, p.tareas.length)).join('')}</tbody>
       </table>
-      <div class="pl-pie"><button type="button" class="btn btn-secondary btn-sm pl-t-nueva">+ Ítem</button></div>
+      <div class="pl-pie"><button type="button" class="pl-link pl-t-nueva">+ Agregar ítem</button></div>
+      </div>
     </details>`;
 }
 
