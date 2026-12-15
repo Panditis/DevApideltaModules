@@ -418,7 +418,6 @@ tr.fila-discontinuada > td{background:var(--colorErrorBg);}
   </div>
   <nav class="ant-tabs-nav max-w-[1440px] mx-auto px-6" role="tablist" aria-label="Secciones de compras">
     <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="tab-armado" data-tab="armado">Armar pedido</button>
-    <button class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-importar" data-tab="importar">Importar xlsx</button>
     <button class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-seguimiento" data-tab="seguimiento">Seguimiento</button>
     <button class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-otif" data-tab="otif">OTIF</button>
     <button class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-presentaciones" data-tab="presentaciones">Presentaciones</button>
@@ -489,44 +488,16 @@ tr.fila-discontinuada > td{background:var(--colorErrorBg);}
   <div class="mt-4 flex items-center gap-4 flex-wrap">
     <button id="btnGenerar" class="ant-btn ant-btn-primary ant-btn-lg" disabled>Generar pedido</button>
     <button id="btnRepetirUltimo" class="ant-btn" disabled title="Sin pedidos anteriores a este proveedor">Repetir última compra</button>
+    <div class="relative">
+      <button id="btnTraerPedido" class="ant-btn" aria-haspopup="true" aria-expanded="false"
+        title="Trae un pedido ya generado: si está pendiente se modifica y se reimprime; si no, se usa como base de uno nuevo">Modificar pedido…</button>
+      <div id="listaTraer" class="ant-dropdown hidden" style="bottom:100%;top:auto;margin:0 0 4px;min-width:340px;max-height:360px"></div>
+    </div>
+    <span id="editandoPedido" class="hidden items-center gap-2">
+      <span class="ant-tag ant-tag-warning">Modificando <b id="editandoNumero" class="num"></b></span>
+      <button id="btnCancelarEdicion" type="button" class="ant-btn ant-btn-sm ant-btn-text">Cancelar</button>
+    </span>
     <span id="lineasCount" class="num t-sec">0 líneas cargadas</span>
-  </div>
-</section>
-
-<!-- ── Importar xlsx ────────────────────────────────────────────────────────── -->
-<section id="tab-importar" class="tab-panel hidden" role="tabpanel" aria-label="Importar pedido desde xlsx">
-  <div class="ant-card">
-    <div class="ant-card-body ant-card-body-sm">
-      <div class="ant-toolbar">
-        <div class="prov-field">
-          <label class="ant-label" for="provQImport">Proveedor</label>
-          <input id="provQImport" class="ant-input" placeholder="Buscar proveedor…" autocomplete="off">
-          <div id="provListaImport" class="ant-dropdown hidden"></div>
-        </div>
-        <span id="provSelImportNombre" class="num t-ter t-12 pb-2"></span>
-        <input type="file" id="xlsxPedidoTab" accept=".xlsx" class="hidden">
-        <button id="btnImportarXlsxTab" class="ant-btn ant-btn-primary" disabled>Importar xlsx</button>
-      </div>
-      <p class="t-sec t-12 mt-3">
-        El xlsx tiene que traer <b>PLU</b>, <b>CodigoProveedor</b> o <b>CodigoBarras</b> + <b>Cantidad</b>.
-        Podés subir el catálogo completo del proveedor: las filas sin cantidad (o en 0) se ignoran solas,
-        no hace falta filtrarlas antes. Al importar se carga el armado de este proveedor y se abre la
-        pestaña <b>Armar pedido</b> con las cantidades ya puestas, para revisar antes de generar el pedido.
-      </p>
-    </div>
-  </div>
-
-  <div class="ant-card mt-4">
-    <div class="ant-card-body ant-card-body-sm">
-      <div class="ant-toolbar">
-        <button id="btnListarReimport" class="ant-btn ant-btn-sm">Reimportar un pedido ya cargado…</button>
-      </div>
-      <p class="t-sec t-12 mt-2">
-        Sin subir ningún archivo: elegís un pedido que ya generaste antes y sus mismos productos
-        y cantidades se precargan en <b>Armar pedido</b> (por ejemplo, para repetir un pedido habitual).
-      </p>
-      <div id="listaReimport" class="mt-2 hidden"></div>
-    </div>
   </div>
 </section>
 
@@ -926,9 +897,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ═══ Tab 1: armar pedido ══════════════════════════════════════════════════════
 let provSel = null;
 
-// Buscador de proveedor con autocompletado: lo usan tanto el tab de Armado como
-// el de Importar xlsx, cada uno con sus propios elementos e id="..." pero la
-// misma lógica de búsqueda/selección.
+// Buscador de proveedor con autocompletado (SIGA) del tab Armado.
 function crearBuscadorProveedor(inputSel, listaSel, nombreSel, onSelect) {
   const input = $(inputSel), cont = $(listaSel);
   let timer = null;
@@ -976,6 +945,8 @@ async function cargarArmado() {
   try {
     armado = await apiFetch(`/api/compras/armado?idProveedor=${encodeURIComponent(provSel.id)}&ventanaSuc=${encodeURIComponent($('#ventanaSuc').value)}`);
     for (const k of Object.keys(cantidades)) delete cantidades[k];
+    pedidoEditando = null;   // cargar a mano otro armado deja de modificar el pedido traído
+    mostrarEdicion();
     $('#consumoTs').textContent = armado.timestampConsumo
       ? 'consumo al ' + new Date(armado.timestampConsumo).toLocaleString('es-AR')
       : 'sin serie de consumo calculada';
@@ -1018,44 +989,8 @@ $('#btnRecalcular').addEventListener('click', async () => {
   } finally { btn.disabled = false; btn.textContent = 'Recalcular consumo'; }
 });
 
-// ═══ Tab 2: importar xlsx ═════════════════════════════════════════════════════
-let provSelImport = null;
-crearBuscadorProveedor('#provQImport', '#provListaImport', '#provSelImportNombre', sel => {
-  provSelImport = sel;
-  $('#btnImportarXlsxTab').disabled = false;
-});
-
-$('#btnImportarXlsxTab').addEventListener('click', () => $('#xlsxPedidoTab').click());
-$('#xlsxPedidoTab').addEventListener('change', async () => {
-  const file = $('#xlsxPedidoTab').files[0];
-  $('#xlsxPedidoTab').value = '';
-  if (!file || !provSelImport) return;
-  const btn = $('#btnImportarXlsxTab');
-  btn.disabled = true; btn.textContent = 'Importando…';
-  try {
-    // El armado de este proveedor tiene que estar cargado antes de aplicar el
-    // xlsx encima — comparte estado (armado/cantidades) con el tab de Armado.
-    provSel = provSelImport;
-    $('#provQ').value = provSelImport.nombre;
-    $('#provSelNombre').textContent = '#' + provSelImport.id;
-    await cargarArmado();
-    $('.tab-btn[data-tab="armado"]').click();   // se ve el resultado (o el error) ahí
-    if (!armado) return;   // cargarArmado ya mostró el error dentro de esa pestaña
-
-    const fd = new FormData();
-    fd.append('archivo', file);
-    fd.append('idProveedor', armado.idProveedor);
-    const r = await apiFetch('/api/compras/armado/importar-pedido', { method: 'POST', body: fd });
-    aplicarImportacion(r);
-  } catch (e) {
-    avisar('No se pudo importar el archivo: ' + e.message, 'Error');
-  } finally {
-    btn.disabled = false; btn.textContent = 'Importar xlsx';
-  }
-});
-
-// Precarga cantidades desde el xlsx importado: lo resuelto se pisa en `cantidades`
-// (gana la última fila si el xlsx repite un PLU), lo nunca comprado a este proveedor
+// Precarga cantidades (Repetir última compra): lo resuelto se pisa en `cantidades`
+// (gana la última línea si se repite un PLU), lo nunca comprado a este proveedor
 // se agrega como fila sintética con precio 0 (sin historial de compra), y lo ambiguo
 // o no encontrado se deja afuera para que el usuario lo revise a mano.
 function aplicarImportacion(r) {
@@ -1088,51 +1023,79 @@ function aplicarImportacion(r) {
     'Importación de pedido');
 }
 
-// ═══ Reimportar un pedido ya cargado (sin xlsx de por medio) ═════════════════
-// Reusa los items tal cual quedaron guardados en su momento (ya pasaron por
-// resolverProductosCompra cuando se creó ese pedido) — no hace falta volver a
-// resolverlos contra SIGA, así que arman directamente el shape que espera
-// aplicarImportacion con estado 'ok'.
-$('#btnListarReimport').addEventListener('click', async () => {
-  const cont = $('#listaReimport');
-  if (!cont.classList.contains('hidden')) { cont.classList.add('hidden'); return; }
+// ═══ Modificar un pedido ya generado ═════════════════════════════════════════
+// Trae las líneas pedidas al armado. PENDIENTE: "Generar" pasa a guardar sobre ese
+// mismo pedido (mismo PUT que Seguimiento) y lo reimprime. Cerrado o anulado ya no
+// se edita: se carga como base de un pedido nuevo.
+let pedidoEditando = null;   // pedido PENDIENTE que se está modificando desde el armado
+
+function mostrarEdicion() {
+  const ed = pedidoEditando;
+  $('#editandoPedido').classList.toggle('hidden', !ed);
+  $('#editandoPedido').classList.toggle('inline-flex', !!ed);
+  $('#editandoNumero').textContent = ed ? ed.numero : '';
+  $('#btnGenerar').textContent = ed ? 'Guardar y reimprimir' : 'Generar pedido';
+}
+
+function cerrarListaTraer() {
+  $('#listaTraer').classList.add('hidden');
+  $('#btnTraerPedido').setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', e => { if (!e.target.closest('#btnTraerPedido, #listaTraer')) cerrarListaTraer(); });
+
+$('#btnTraerPedido').addEventListener('click', async () => {
+  const cont = $('#listaTraer');
+  if (!cont.classList.contains('hidden')) { cerrarListaTraer(); return; }
   cont.innerHTML = '<div class="ant-dropdown-empty">Buscando…</div>';
   cont.classList.remove('hidden');
-  try {
-    await cargarPedidos();
-    cont.innerHTML = pedidosTodos.length
-      ? pedidosTodos.map(p => `<button class="js-reimport ant-dropdown-item" data-numero="${escAttr(p.numero)}">
-           <span class="block">${escAttr(p.numero)} · ${escAttr(p.proveedor)}</span>
-           <span class="block t-12 t-ter num">${escAttr(fechaCorta(p.fecha))} · ${(p.items || []).length} líneas · ${escAttr(p.estado)}</span>
-         </button>`).join('')
-      : '<div class="ant-dropdown-empty">No hay pedidos cargados todavía.</div>';
-    cont.querySelectorAll('.js-reimport').forEach(b => b.addEventListener('click', () => {
-      cont.classList.add('hidden');
-      const p = pedidosTodos.find(x => String(x.numero) === b.dataset.numero);
-      if (p) reimportarPedido(p);
-    }));
-  } catch (e) {
-    cont.innerHTML = `<div class="ant-dropdown-empty t-err">${escAttr(e.message)}</div>`;
-  }
+  $('#btnTraerPedido').setAttribute('aria-expanded', 'true');
+  await cargarPedidos(true);
+  if (segError) { cont.innerHTML = `<div class="ant-dropdown-empty t-err">${escAttr(segError)}</div>`; return; }
+  // Pendientes primero: son los que se pueden modificar.
+  const lista = [...pedidosTodos].sort((a, b) => (b.estado === 'PENDIENTE') - (a.estado === 'PENDIENTE'));
+  cont.innerHTML = lista.length
+    ? lista.map(p => `<button type="button" class="js-traer ant-dropdown-item" data-numero="${escAttr(p.numero)}">
+         <span class="block">${escAttr(p.numero)} · ${escAttr(p.proveedor)}</span>
+         <span class="block t-12 t-ter num">${escAttr(fechaCorta(p.fecha))} · ${(p.items || []).filter(it => it.estado !== 'extra').length} líneas · ${escAttr(p.estado)}</span>
+       </button>`).join('')
+    : '<div class="ant-dropdown-empty">No hay pedidos generados todavía.</div>';
+});
+$('#listaTraer').addEventListener('click', e => {
+  const b = e.target.closest('.js-traer');
+  if (!b) return;
+  cerrarListaTraer();
+  const p = pedidosTodos.find(x => String(x.numero) === b.dataset.numero);
+  if (p) traerPedido(p);
 });
 
-async function reimportarPedido(pedido) {
-  provSel = provSelImport = { id: pedido.idProveedor, nombre: pedido.proveedor };
-  $('#provQ').value = $('#provQImport').value = pedido.proveedor;
-  $('#provSelNombre').textContent = $('#provSelImportNombre').textContent = '#' + pedido.idProveedor;
-  await cargarArmado();
-  $('.tab-btn[data-tab="armado"]').click();
+async function traerPedido(pedido) {
+  if (pedido.idProveedor == null) return avisar('El pedido no tiene el proveedor identificado: modificalo desde Seguimiento.', 'Aviso');
+  provSel = { id: pedido.idProveedor, nombre: pedido.proveedor };
+  $('#provQ').value = pedido.proveedor;
+  $('#provSelNombre').textContent = '#' + pedido.idProveedor;
+  await cargarArmado();   // limpia cantidades y sale de cualquier edición anterior
   if (!armado) return;
-
-  const lineas = (pedido.items || []).map(it => ({
-    fila: null, plu: it.plu, resuelto: it.plu, nombreSiga: it.nombre, unidad: it.unidad,
-    cantidad: Number(it.cantidad) || 0, estado: 'ok', notas: [],
-  }));
-  aplicarImportacion({
-    lineas, erroresArchivo: [],
-    resueltos: lineas.filter(l => l.cantidad > 0).length, ambiguos: 0, noEncontrados: 0,
-  });
+  for (const it of (pedido.items || []).filter(x => x.estado !== 'extra')) {
+    const plu = String(it.plu);
+    if (!armado.filas.some(f => String(f.plu) === plu)) {
+      armado.filas.push(filaSinHistorial({ plu, nombre: it.nombre, unidad: it.unidad, importado: true, nuevo: it.nuevo === true }));
+    }
+    cantidades[plu] = Number(it.cantidad);
+    // Respeta cómo se pidió: por bultos si así fue, si no en unidades aunque haya presentación.
+    if (it.bultos != null && presentaciones[plu]) delete enUnidades[plu]; else enUnidades[plu] = true;
+  }
+  pedidoEditando = pedido.estado === 'PENDIENTE' ? pedido : null;
+  mostrarEdicion();
+  renderArmado();
+  if (!pedidoEditando) avisar(`El pedido ${pedido.numero} está ${pedido.estado} y ya no se modifica: se cargó como base de un pedido nuevo.`, 'Pedido nuevo');
 }
+
+$('#btnCancelarEdicion').addEventListener('click', () => {
+  pedidoEditando = null;
+  for (const k of Object.keys(cantidades)) delete cantidades[k];
+  mostrarEdicion();
+  renderArmado();
+});
 
 // Semáforo de cobertura: menos de una semana es urgente, menos de dos es atención.
 // Un único tono manda fondo, punto y número de la celda (ver .cob-* en el CSS).
@@ -1921,18 +1884,93 @@ async function generarPedido() {
       } : {}),
       ...(f.nuevo ? { nuevo: true } : {}) }));
   if (!items.length) return;
+  const btn = $('#btnGenerar');
+  btn.disabled = true;
   try {
-    const r = await apiFetch('/api/compras/pedidos', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ proveedor: armado.proveedor, idProveedor: armado.idProveedor, items }),
-    });
+    let r;
+    if (pedidoEditando) {
+      const fresco = await validarEdicion();
+      if (!fresco) { actualizarContador(); return; }   // validarEdicion ya avisó el motivo
+      r = await guardarPedidoEditado(items, fresco);
+      if (r.pedido.estado !== 'PENDIENTE') {
+        // Red de seguridad: el server lo cerró entre la verificación y el PUT.
+        cortarEdicion(`El pedido ${r.pedido.numero} ya está ${r.pedido.estado}: no se imprimió la hoja.`);
+        actualizarContador();
+        return;
+      }
+    } else {
+      r = await apiFetch('/api/compras/pedidos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proveedor: armado.proveedor, idProveedor: armado.idProveedor, items }),
+      });
+    }
+    const editado = !!pedidoEditando;
     for (const k of Object.keys(cantidades)) delete cantidades[k];
-    pedidosTodos = [];
+    pedidoEditando = null;
+    mostrarEdicion();
     renderArmado();
     imprimirPedido(r.pedido);
+    // Recarga forzada: si Seguimiento tiene abierto este pedido, toma la versión nueva
+    // y un Guardar desde ahí no pisa lo que se cambió acá.
+    if (editado) cargarPedidos(true); else pedidosTodos = [];
   } catch (e) {
-    avisar('No se pudo generar el pedido: ' + e.message, 'Error');
+    avisar((pedidoEditando ? 'No se pudo guardar el pedido: ' : 'No se pudo generar el pedido: ') + e.message, 'Error');
+    actualizarContador();
   }
+}
+
+// Mismo PUT que Seguimiento. Lo pedido manda desde el armado: bultos null = va en
+// unidades; el precio de una línea ya guardada no se toca (se corrige en Seguimiento);
+// lo que se sacó del armado se quita. Lo entregado no pedido queda como estaba.
+function guardarPedidoEditado(items, fresco) {
+  const enArmado = new Set(items.map(it => String(it.plu)));
+  // `guardadas` sale del pedido fresco: la copia de pedidoEditando puede estar vieja
+  // y mandaría quitar/precio sobre líneas que ya cambiaron en el server.
+  const guardadas = new Set(fresco.items.filter(l => l.estado !== 'extra').map(l => String(l.plu)));
+  // El precio solo se manda para PLU que no existen en ninguna línea del pedido fresco:
+  // las 'extra' tienen el precio de la factura y no se pisan.
+  const enFresco = new Set(fresco.items.map(l => String(l.plu)));
+  // Solo se quita lo que estaba pedido al abrir el armado y ya no está: una línea nueva o
+  // entregada en Seguimiento después de "Modificar pedido…" se conserva.
+  const enEdicion = new Set(pedidoEditando.items.filter(l => l.estado !== 'extra').map(l => String(l.plu)));
+  const cuerpo = { items: [
+    ...items.map(({ precio, ...it }) => ({
+      ...it, bultos: it.bultos != null ? it.bultos : null,
+      ...(enFresco.has(String(it.plu)) ? {} : { precioUnitario: precio || null }),
+    })),
+    ...[...enEdicion].filter(plu => guardadas.has(plu) && !enArmado.has(plu)).map(plu => ({ plu, quitar: true })),
+  ] };
+  return apiFetch('/api/compras/pedidos/' + encodeURIComponent(fresco.numero), {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+  });
+}
+
+// Sale del modo edición pero deja las cantidades cargadas: el usuario puede generar
+// un pedido nuevo con ellas si quiere.
+function cortarEdicion(mensaje) {
+  pedidoEditando = null;
+  mostrarEdicion();
+  renderArmado();
+  avisar(mensaje, 'Aviso');
+}
+
+// Antes del PUT: trae el pedido fresco y devuelve null (tras avisar) si no se puede guardar.
+// La copia de pedidoEditando se tomó al elegirlo y pudo cerrarse o cambiar desde entonces.
+async function validarEdicion() {
+  const ed = pedidoEditando;
+  if (pedidoSel && pedidoSel.numero === ed.numero && segDirty) {
+    // Se queda en edición: guardar acá y después Guardar en Seguimiento pisaría esto.
+    avisar(`El pedido ${ed.numero} tiene cambios sin guardar en Seguimiento. Guardalos o descartalos primero.`, 'Cambios sin guardar');
+    return null;
+  }
+  const lista = await apiFetch('/api/compras/pedidos');
+  pedidosTodos = Array.isArray(lista) ? lista : [];
+  const fresco = pedidosTodos.find(p => String(p.numero) === String(ed.numero));
+  if (fresco && fresco.estado === 'PENDIENTE') return fresco;
+  cortarEdicion(fresco
+    ? `El pedido ${ed.numero} ya está ${fresco.estado}: no se guardaron los cambios.`
+    : `El pedido ${ed.numero} ya no existe: no se guardaron los cambios.`);
+  return null;
 }
 
 // La hoja que ve el proveedor. Sin precios ni total: el precio se pacta aparte.
@@ -1941,7 +1979,8 @@ async function generarPedido() {
 function imprimirPedido(pedido) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const items = pedido.items || [];
+  // Lo entregado sin pedir no es parte de la orden: no va en la hoja del proveedor.
+  const items = (pedido.items || []).filter(it => it.estado !== 'extra');
   const conBultos = items.some(it => it.bultos != null);
   const margenX = 18;
   let y = 20;
@@ -2059,7 +2098,7 @@ function proveedoresDePedidos() {
 }
 
 // Filtro de proveedor con autocompletado del OTIF, sin pegarle a SIGA: a diferencia de
-// crearBuscadorProveedor (tab Armado/Importar), acá el universo ya está en memoria
+// crearBuscadorProveedor (tab Armado), acá el universo ya está en memoria
 // (proveedoresDePedidos) así que filtra en el cliente y arranca mostrando todos.
 function crearFiltroProveedorLocal(inputSel, listaSel, onSelect) {
   const input = $(inputSel), cont = $(listaSel);
@@ -2859,6 +2898,14 @@ function aplicarComparacionAPedido(comparacion) {
   for (const it of pedidoSel.items) {
     const fila = filasPorPlu.get(it.plu);
     if (!fila || fila.estado === 'sin_cargar') continue;
+    // compararPedido también devuelve las 'extra' guardadas como líneas del pedido
+    // (enPedido). Pasarlas a 'entregado' con min(cargado, cantidad 0) borraba lo
+    // entregado: se mantienen extra y solo se actualiza lo cargado.
+    if (it.estado === 'extra') {
+      it.cantidadEntregada = fila.cargado;
+      if (fila.precioUnitario != null) it.precioUnitario = fila.precioUnitario;
+      continue;
+    }
     it.estado = 'entregado';
     // Un excedente carga más de lo pedido: se acota igual que la edición manual
     // (input .js-entregada), si no la línea muestra entregada > pedida hasta el

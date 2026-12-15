@@ -764,6 +764,26 @@ test('aplicarSeguimiento: editar la cantidad recalcula los bultos o los saca si 
   assert.ok(!('bultos' in suelto.items[0]));
   assert.ok(!('presentacion' in suelto.items[0]));
 });
+test('aplicarSeguimiento: bultos en el parche (Armar pedido) mandan sobre la cantidad, en líneas existentes y nuevas', () => {
+  const caja = { nombre: 'Caja', unidadesPorBulto: 6 };
+  const r = aplicarSeguimiento(pedidoBase(), { items: [
+    { plu: '4409', cantidad: 999, bultos: 2, presentacion: caja },
+    { plu: '7777', nombre: 'Nuevo', unidad: 'UN', cantidad: 1, bultos: 3, presentacion: caja },
+  ] }, CTX);
+  const existente = r.items.find(l => l.plu === '4409');
+  assert.strictEqual(existente.cantidad, 12);
+  assert.strictEqual(existente.bultos, 2);
+  const nueva = r.items.find(l => l.plu === '7777');
+  assert.strictEqual(nueva.cantidad, 18);
+  assert.deepStrictEqual(nueva.presentacion, caja);
+});
+test('aplicarSeguimiento: bultos null pasa la línea a unidades aunque dé bultos enteros', () => {
+  const p = pedidoBase();
+  const enBultos = { ...p, items: [{ ...p.items[1], cantidad: 24, bultos: 2, presentacion: { nombre: 'Caja', unidadesPorBulto: 12 } }, p.items[0]] };
+  const r = aplicarSeguimiento(enBultos, { items: [{ plu: '1234', cantidad: 36, bultos: null }] }, CTX);
+  assert.strictEqual(r.items[0].cantidad, 36);
+  assert.ok(!('bultos' in r.items[0]));
+});
 // Patch con la forma que arma guardarPedidoEditado (compras.html, "Modificar pedido…").
 function pedidoConExtraYEntrega() {
   const p = pedidoBase();
@@ -809,15 +829,61 @@ test('aplicarSeguimiento: con el pedido ya CERRADO un patch de Modificar pedido 
   ] }, CTX);
   assert.deepStrictEqual(r.items.map(l => [l.plu, l.cantidad]), [['4409', 10], ['1234', 24], ['5555', 0]]);
 });
-// BUG (lib/compras.js:273 + aplicarLineas:367-383): un PLU que ya está como 'extra'
-// en el pedido y se pide desde Armar se matchea con la línea extra, editarLinea la
-// devuelve intacta y la pedida se pierde sin error. Lo esperado: que quede pedida.
-test('aplicarSeguimiento: pedir desde Armar un PLU que ya era extra lo deja pedido', { todo: 'bug: la cantidad pedida se descarta en silencio' }, () => {
+// Un PLU que ya está como 'extra' y se pide desde Armar pasa a línea pedida:
+// conserva lo entregado (acotado a lo pedido) y el precio salvo que venga uno.
+test('aplicarSeguimiento: pedir desde Armar un PLU que ya era extra lo deja pedido', () => {
   const r = aplicarSeguimiento(pedidoConExtraYEntrega(), { items: [
     { plu: '5555', nombre: 'Pasas', unidad: 'kg', cantidad: 7, bultos: null, precioUnitario: 100 },
   ] }, CTX);
   const pasas = r.items.filter(l => l.plu === '5555');
-  assert.ok(pasas.some(l => l.estado !== 'extra' && l.cantidad === 7), JSON.stringify(pasas));
+  assert.strictEqual(pasas.length, 1);
+  assert.strictEqual(pasas[0].estado, 'entregado');
+  assert.strictEqual(pasas[0].cantidad, 7);
+  assert.strictEqual(pasas[0].cantidadEntregada, 3);
+  assert.strictEqual(pasas[0].precioUnitario, 100);
+});
+test('aplicarSeguimiento: extra pedida por debajo de lo entregado acota y sin precio conserva el suyo', () => {
+  const base = pedidoConExtraYEntrega();
+  const conPrecio = { ...base, items: base.items.map(l => l.plu === '5555' ? { ...l, precioUnitario: 50 } : l) };
+  const r = aplicarSeguimiento(conPrecio, { items: [{ plu: '5555', cantidad: 2, bultos: null }] }, CTX);
+  const pasas = r.items.find(l => l.plu === '5555');
+  assert.strictEqual(pasas.cantidadEntregada, 2);
+  assert.strictEqual(pasas.estado, 'entregado');
+  assert.strictEqual(pasas.precioUnitario, 50);
+});
+test('aplicarSeguimiento: extra sin nada entregado pedida por bultos queda pedido', () => {
+  const base = pedidoConExtraYEntrega();
+  const sinEntrega = { ...base, items: base.items.map(l => l.plu === '5555' ? { ...l, cantidadEntregada: 0 } : l) };
+  const r = aplicarSeguimiento(sinEntrega, { items: [
+    { plu: '5555', bultos: 2, presentacion: { nombre: 'Caja', unidadesPorBulto: 5 } },
+  ] }, CTX);
+  const pasas = r.items.find(l => l.plu === '5555');
+  assert.strictEqual(pasas.estado, 'pedido');
+  assert.strictEqual(pasas.cantidadEntregada, null);
+  assert.strictEqual(pasas.cantidad, 10);
+  assert.strictEqual(pasas.bultos, 2);
+});
+test('aplicarSeguimiento: Seguimiento reenvía su extra sin cambios → sigue siendo extra', () => {
+  const base = pedidoConExtraYEntrega();
+  const extra = base.items.find(l => l.plu === '5555');
+  const r = aplicarSeguimiento(base, { items: [{ ...extra }] }, CTX);
+  assert.deepStrictEqual(r.items.find(l => l.plu === '5555'), extra);
+});
+// Seguimiento reaplicando comprobantes manda la extra con estado y cantidad 0: no es
+// Armar pedido (que nunca trae estado), así que no se convierte ni valida la cantidad.
+test('aplicarSeguimiento: extra con parche de Seguimiento (con estado y cantidad 0) no se convierte', () => {
+  const r = aplicarSeguimiento(pedidoConExtraYEntrega(), { items: [
+    { plu: '5555', estado: 'entregado', cantidad: 0, cantidadEntregada: 0 },
+  ] }, CTX);
+  const pasas = r.items.find(l => l.plu === '5555');
+  assert.deepStrictEqual([pasas.estado, pasas.cantidad, pasas.cantidadEntregada, pasas.bultos], ['entregado', 0, 0, undefined]);
+});
+test('aplicarSeguimiento: con el pedido no PENDIENTE pedir un PLU extra no lo convierte', () => {
+  const cerrado = { ...pedidoConExtraYEntrega(), estado: 'ANULADO' };
+  const r = aplicarSeguimiento(cerrado, { items: [{ plu: '5555', cantidad: 7, bultos: null }] }, CTX);
+  const pasas = r.items.find(l => l.plu === '5555');
+  assert.strictEqual(pasas.estado, 'extra');
+  assert.strictEqual(pasas.cantidad, 0);
 });
 test('aplicarSeguimiento: bajar lo pedido acota lo ya entregado', () => {
   const entregado = aplicarSeguimiento(pedidoBase(), { items: [{ plu: '4409', estado: 'entregado', cantidadEntregada: 8 }] }, CTX);

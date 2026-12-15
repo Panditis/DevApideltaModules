@@ -1,14 +1,8 @@
 'use strict';
 const express = require('express');
 const path = require('path');
-const multer = require('multer');
-const XLSX = require('xlsx');
 const compras = require('../lib/compras');
 const { formulasPesables } = require('../lib/formulas_pesables');
-const comprasImport = require('../lib/compras_import');
-// Se declara acá (y no junto al resto de la importación de facturas más abajo) porque
-// /api/compras/armado/importar-pedido también la necesita y va antes en el archivo.
-const uploadCompraXlsx = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 // ── Rutas del módulo Compras ──────────────────────────────────────────────────
 // Extraídas de server.js sin cambios de comportamiento: mismas rutas, mismo orden
@@ -16,7 +10,7 @@ const uploadCompraXlsx = multer({ storage: multer.memoryStorage(), limits: { fil
 // indentación original a propósito: reindentar cambiaría el texto de los SQL
 // multilínea, que son template literals.
 //
-// compras.js y compras_import.js son lógica pura sin estado: se requieren directo.
+// compras.js es lógica pura sin estado: se requiere directo.
 // Todo lo que tiene estado o vive en server.js (pool SQL, disco, paths de data/,
 // helpers SQL compartidos) entra por deps.
 //
@@ -353,30 +347,6 @@ router.get('/api/compras/armado', exigirIdProveedor, apiRoute(async (req) => {
     timestampConsumo: cacheConsumo.timestamp || null, sucursales, filas, ultimaCompra };
 }));
 
-// Paso intermedio entre subir el xlsx del pedido y precargar cantidades en la grilla de
-// Armado: sólo parsea el archivo y resuelve los productos contra SIGA, no escribe nada.
-router.post('/api/compras/armado/importar-pedido', uploadCompraXlsx.single('archivo'), apiRoute(async (req) => {
-  const idProveedor = Number(req.body && req.body.idProveedor);
-  if (!Number.isFinite(idProveedor) || idProveedor <= 0) throw new Error('Falta idProveedor');
-  if (!req.file) throw new Error('No llegó ningún archivo.');
-
-  const wb = XLSX.read(req.file.buffer, { type: 'buffer', cellDates: false });
-  const hoja = wb.Sheets[wb.SheetNames[0]];
-  if (!hoja) throw new Error('El archivo no tiene ninguna hoja.');
-  const matriz = XLSX.utils.sheet_to_json(hoja, { header: 1, raw: true, defval: '' });
-
-  const { lineas, errores: erroresArchivo } = comprasImport.parsearDetallePedido(matriz);
-  const resueltas = lineas.length ? await resolverProductosCompra(idProveedor, lineas) : [];
-
-  return {
-    idProveedor, total: resueltas.length,
-    resueltos: resueltas.filter(l => l.estado === 'ok').length,
-    ambiguos: resueltas.filter(l => l.estado === 'ambiguo').length,
-    noEncontrados: resueltas.filter(l => l.estado === 'no-encontrado').length,
-    lineas: resueltas, erroresArchivo,
-  };
-}));
-
 // El número es correlativo y ordena cronológicamente, así que alcanza para el sort.
 router.get('/api/compras/pedidos', apiRoute(async (req) => {
   const proveedor = String(req.query.proveedor || '').trim();
@@ -574,130 +544,6 @@ router.get('/api/compras/producto/:plu/uso', apiRoute(async (req) => {
   const nombre = (rCompras.recordset[0] && rCompras.recordset[0].NombreProducto) || nombreDePedido || null;
   return { plu, nombre, pedidos, compras: comprasSiga };
 }));
-
-
-// ── Resolución de productos de compra contra SIGA ──────────────────────────────
-// La usa /api/compras/armado/importar-pedido. La carga de comprobantes en SIGA vive en
-// routes/rutas_compras_siga.js (lib/siga_compras/).
-
-// SELECT ... IN (...) con parámetros: nunca interpola los valores en el SQL.
-async function selectEnLista(sqlTexto, valores, extras = []) {
-  if (!valores.length) return [];
-  const pool = await getPool();
-  const rq = pool.request();
-  for (const [nombre, valor] of extras) rq.input(nombre, valor);
-  const marcas = valores.map((v, i) => {
-    rq.input('v' + i, String(v));
-    return '@v' + i;
-  });
-  const r = await rq.query(sqlTexto.replace('{{EN_LISTA}}', marcas.join(',')));
-  return r.recordset;
-}
-
-// Resuelve cada línea a un IdProducto de SIGA por PLU, código de proveedor o barras.
-async function resolverProductosCompra(idProveedor, lineas) {
-  const unicos = campo => [...new Set(lineas.map(l => l[campo]).filter(Boolean))];
-
-  const [porPlu, porCodProv, porBarras, porIdent] = await Promise.all([
-    selectEnLista(
-      'SELECT IdProducto, NombreProducto, Activo, EsDeCompras FROM Productos WHERE IdProducto IN ({{EN_LISTA}})',
-      unicos('plu')),
-    selectEnLista(
-      `SELECT pp.CodigoProductoProveedor, pp.IdProducto, p.NombreProducto
-         FROM ProductosProveedores pp
-         JOIN Productos p ON p.IdProducto = pp.IdProducto
-        WHERE pp.IdProveedor = @prov AND pp.CodigoProductoProveedor IN ({{EN_LISTA}})`,
-      unicos('codigoProveedor'), [['prov', idProveedor]]),
-    selectEnLista(
-      'SELECT IdProducto, NombreProducto, CodigoDeBarras FROM Productos WHERE CodigoDeBarras IN ({{EN_LISTA}})',
-      unicos('codigoBarras')),
-    selectEnLista(
-      `SELECT pi.Identificacion, pi.IdProducto, p.NombreProducto
-         FROM ProductosIdentificaciones pi
-         JOIN Productos p ON p.IdProducto = pi.IdProducto
-        WHERE pi.Identificacion IN ({{EN_LISTA}})`,
-      unicos('codigoBarras')),
-  ]);
-
-  const mapaPlu = new Map(porPlu.map(r => [String(r.IdProducto).trim(), r]));
-
-  // Un mismo código de proveedor puede apuntar a varios productos (hay 213 casos
-  // así en SIGA): se marcan como ambiguos en vez de elegir uno al azar.
-  const mapaCod = new Map();
-  for (const r of porCodProv) {
-    const k = String(r.CodigoProductoProveedor).trim();
-    if (!mapaCod.has(k)) mapaCod.set(k, []);
-    mapaCod.get(k).push(r);
-  }
-
-  const mapaBarras = new Map();
-  for (const r of [...porBarras, ...porIdent]) {
-    const k = String(r.CodigoDeBarras ?? r.Identificacion ?? '').trim();
-    if (!k) continue;
-    if (!mapaBarras.has(k)) mapaBarras.set(k, []);
-    if (!mapaBarras.get(k).some(x => String(x.IdProducto) === String(r.IdProducto))) mapaBarras.get(k).push(r);
-  }
-
-  return lineas.map(l => {
-    const salida = { ...l, resuelto: null, nombreSiga: null, estado: 'no-encontrado', origen: null, notas: [] };
-
-    if (l.plu) {
-      const p = mapaPlu.get(l.plu);
-      if (p) {
-        salida.resuelto = String(p.IdProducto).trim();
-        salida.nombreSiga = p.NombreProducto;
-        salida.estado = 'ok';
-        salida.origen = 'PLU';
-        if (!p.Activo) salida.notas.push('El producto está inactivo en SIGA.');
-        if (!p.EsDeCompras) salida.notas.push('El producto no está marcado como "de compras".');
-      } else {
-        salida.notas.push(`El PLU ${l.plu} no existe en SIGA.`);
-      }
-    }
-
-    if (!salida.resuelto && l.codigoProveedor) {
-      const c = mapaCod.get(l.codigoProveedor) || [];
-      if (c.length === 1) {
-        salida.resuelto = String(c[0].IdProducto).trim();
-        salida.nombreSiga = c[0].NombreProducto;
-        salida.estado = 'ok';
-        salida.origen = 'CodigoProveedor';
-      } else if (c.length > 1) {
-        salida.estado = 'ambiguo';
-        salida.opciones = c.map(x => ({ plu: String(x.IdProducto).trim(), nombre: x.NombreProducto }));
-        salida.notas.push(`El código "${l.codigoProveedor}" apunta a ${c.length} productos distintos.`);
-      } else {
-        salida.notas.push(`El código de proveedor "${l.codigoProveedor}" no está cargado para este proveedor.`);
-      }
-    }
-
-    if (!salida.resuelto && salida.estado !== 'ambiguo' && l.codigoBarras) {
-      const b = mapaBarras.get(l.codigoBarras) || [];
-      if (b.length === 1) {
-        salida.resuelto = String(b[0].IdProducto).trim();
-        salida.nombreSiga = b[0].NombreProducto;
-        salida.estado = 'ok';
-        salida.origen = 'CodigoBarras';
-      } else if (b.length > 1) {
-        salida.estado = 'ambiguo';
-        salida.opciones = b.map(x => ({ plu: String(x.IdProducto).trim(), nombre: x.NombreProducto }));
-        salida.notas.push(`El código de barras "${l.codigoBarras}" apunta a ${b.length} productos.`);
-      } else {
-        salida.notas.push(`El código de barras "${l.codigoBarras}" no existe en SIGA.`);
-      }
-    }
-
-    // Cuando vienen los dos, que no se contradigan.
-    if (salida.estado === 'ok' && salida.origen === 'PLU' && l.codigoProveedor) {
-      const c = mapaCod.get(l.codigoProveedor) || [];
-      if (c.length && !c.some(x => String(x.IdProducto).trim() === salida.resuelto)) {
-        salida.notas.push(`El código "${l.codigoProveedor}" está cargado para otro producto (${c.map(x => x.IdProducto).join(', ')}).`);
-      }
-    }
-
-    return salida;
-  });
-}
 
 // Buscador de productos, para agregar ítems a mano sin saber el PLU de memoria.
 router.get('/api/compras-import/buscar-producto', apiRoute(async (req) => {
