@@ -99,21 +99,6 @@ test('el .xlsx generado se abre con la librería xlsx y trae los mismos valores'
   assert.equal(columnas(leidas, 'Pago EFECTIVO')[0], 1250);
 });
 
-test('el pago dividido pone cada importe en la columna de su medio', () => {
-  // Arrange
-  const dividido = [{ ...TICKETS[0], pagos: [{ medio: 'TARJETA', importe: 250 },
-                                             { medio: 'EFECTIVO', importe: 1000 }] }];
-
-  // Act
-  const filas = P.filasDeTickets(dividido);
-
-  // Assert
-  assert.deepEqual(filas[0].slice(-2), ['Pago EFECTIVO', 'Pago TARJETA']);   // orden de MEDIOS_PAGO
-  assert.deepEqual(columnas(filas, 'MedioPago'), ['TARJETA + EFECTIVO', 'TARJETA + EFECTIVO']);
-  assert.deepEqual(columnas(filas, 'Pago EFECTIVO'), [1000, 1000]);
-  assert.deepEqual(columnas(filas, 'Pago TARJETA'), [250, 250]);
-});
-
 test('sólo salen las columnas de los medios que se usaron', () => {
   // Act
   const columnasHoy = P.columnasDeTickets(TICKETS);

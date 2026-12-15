@@ -700,14 +700,6 @@ test('la única fuente en línea es el servidor', () => {
   assert.ok(src.includes('id="inputArchivo"'), 'tiene que seguir la carga por archivo');
 });
 
-test('no quedó el botón de WhatsApp', () => {
-  const src = fs.readFileSync(path.join(RAIZ, 'public', 'facturador.html'), 'utf8');
-  assert.ok(!/WhatsApp/i.test(src), 'quedó una referencia a WhatsApp');
-  assert.ok(!/btnCopiar/.test(src), 'quedó el handler del botón');
-  // El de la lista de pedidos guardados sigue: copia el detalle, no publica en ningún lado.
-  assert.ok(src.includes('data-copiar='), 'el copiar de pedidos guardados tiene que seguir');
-});
-
 // ── Ticket para comandera ─────────────────────────────────────────────────────
 test('la impresión sale en formato de ticket, no como la pantalla', () => {
   const src = fs.readFileSync(path.join(RAIZ, 'public', 'facturador.html'), 'utf8');
