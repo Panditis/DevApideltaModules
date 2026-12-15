@@ -253,3 +253,31 @@ test('separarDuplicados no cruza transferencias: sin dígitos de tarjeta no hay 
   assert.strictEqual(duplicados.length, 0);
   assert.strictEqual(detalle.length, 2);
 });
+
+// Formato Payway desde dic-2026: un solo export con canal Terminal y QR, fechas ISO.
+const CSV_PAYWAY_V2 = [
+  'TID;Fecha Aprobado;Hora de Aprobacion;Fecha Presentado;Fecha Acreditado;Estado actual;Tipo de movimiento;Canal;Nro terminal;Medio de pago;Info medio de pago;Monto bruto;Establecimiento;Nro lote;Nro comprobante;Nro Autorizacion;Cant de cuotas;Moneda;Retiro Efectivo;Propina;QR ID;Billetera;ID Operacion;Modalidad',
+  ';2026-10-28;11:46:40;;;ACREDITADO;Cobro;QR - Terminal;16826195;Pago con transf.;;30115.24;11111111;0;1911;CA81BA;1;ARS;;;535729818;Cuenta DNI;0;Online',
+  'X1;2026-10-28;11:33:50;;;APROBADO;Cobro;Terminal;16826094;Mastercard Debito;55377143XXXX3007;2200.0;3921855;0;2581;234844;1;ARS;;;;;0;Presencial',
+  ';2026-10-27;10:00:00;;;RECHAZADO;Cobro;Terminal;16826094;Visa Debito;45000000XXXX1111;500.0;3921855;0;2582;;1;ARS;;;;;0;Presencial',
+].join('\n');
+
+test('formato Payway v2: detecta, separa canal QR y toma Acreditado como aprobado', () => {
+  const { plataforma, comprobantes } = comprobantesDeArchivo(CSV_PAYWAY_V2, 'mov.csv');
+  assert.strictEqual(plataforma, 'payway');
+  assert.strictEqual(comprobantes.length, 3);
+  const [qr, tarjeta, rechazado] = comprobantes;
+  assert.strictEqual(qr.plataforma, 'QR');
+  assert.strictEqual(qr.aprobado, true);
+  assert.strictEqual(qr.monto, 30115.24);
+  assert.strictEqual(qr.fecha, '2026-10-28');
+  assert.strictEqual(qr.medio, 'Pago con transf. · Cuenta DNI');
+  assert.strictEqual(tarjeta.plataforma, 'Payway');
+  assert.strictEqual(tarjeta.terminal, '16826094');
+  assert.strictEqual(tarjeta.tarjeta, '55377143XXXX3007');
+  assert.strictEqual(tarjeta.comprobante, '2581');
+  assert.strictEqual(rechazado.aprobado, false);
+  const r = procesarArchivos([{ nombre: 'mov.csv', texto: CSV_PAYWAY_V2 }], MAPA);
+  assert.strictEqual(r.totales.aprobados.cantidad, 2);
+  assert.strictEqual(r.totales.sinIdentificar, 0);
+});
