@@ -226,6 +226,7 @@ const ESTILOS = {
   'fraccionado-externo': { desc:'Pedidos de fraccionado para tercerizar: costo de mano de obra por paquete según velocidad y dificultad, tareas específicas y pedido en PDF.', accent:'#8a7a1f', soft:'#f0ecc8', ink:'#3a3410' },
   'rrhh':                { desc:'Área de Recursos Humanos: relevamiento de ropa de trabajo y lo que vayamos sumando del equipo.', accent:'#4a4f7d', soft:'#e2e4f3', ink:'#22254a' },
   'reparto':             { desc:'Control de lo preparado, cargado y recibido en los repartos a sucursales.', accent:'#3f7d4e', soft:'#dcefe0', ink:'#22432b' },
+  'mantenimiento':       { desc:'Pedidos de mantenimiento de las sucursales: tablero por estado, etapas, responsables e historial de cada arreglo.', accent:'#9a5b2a', soft:'#f4e2d2', ink:'#45240c' },
   'sucursales':          { desc:'Gestión de las sucursales: pedidos de mantenimiento, carteles de precio y lo que vayamos sumando.', accent:'#7d5a2f', soft:'#f1e5d3', ink:'#3d2b12' },
 };
 const ESTILO_DEFAULT = { desc:'', accent:'#65684C', soft:'#e7e8db', ink:'#2f3122' };
@@ -298,7 +299,16 @@ const PANTALLAS = {
     { titulo:'Viajes', icon:'route', href:'/reparto/viajes', permiso:'reparto-central' },
   ],
 };
-const tienePermisoFino = (user, p) => !p || !user || user.esAdmin || (Array.isArray(user.modulos) && user.modulos.includes(p));
+// Atajos: tarjeta propia en el hub para una subpantalla de un módulo contenedor. Hereda el permiso y el
+// estado del módulo dueño (el servidor igual controla la ruta con ese módulo); sigue estando en su sub-hub.
+const ATAJOS = [
+  { ref:'mantenimiento', modulo:'sucursales', titulo:'Mantenimiento', icon:'wrench', href:'/sucursales/mantenimiento' },
+];
+const atajosDe = mods => ATAJOS.flatMap(a => {
+  const dueño = mods.find(m => m.ref === a.modulo);
+  return dueño ? [{ ...a, requiereAuth:dueño.requiereAuth, permitido:dueño.permitido }] : [];
+});
+const tienePermisoFino =(user, p) => !p || !user || user.esAdmin || (Array.isArray(user.modulos) && user.modulos.includes(p));
 const esAccesible = m => !(m.requiereAuth && !m.permitido);
 
 function groupHTML(g, items, logueado){
@@ -442,7 +452,8 @@ async function initHub(){
   // 4) Módulos: se listan TODOS los activos; los bloqueados se muestran igual.
   let mods = [];
   try { const r = await fetch('/api/modulos'); if (r.ok) mods = await r.json(); } catch(e){ mods = []; }
-  const tiles = (Array.isArray(mods) ? mods : []).filter(m => !m.oculto).map(m => ({ ...(ESTILOS[m.ref] || ESTILO_DEFAULT), ...m }));
+  const lista = Array.isArray(mods) ? mods : [];
+  const tiles = [...lista.filter(m => !m.oculto), ...atajosDe(lista)].map(m => ({ ...(ESTILOS[m.ref] || ESTILO_DEFAULT), ...m }));
   grid.innerHTML = tilesHTML(tiles, user) + soonHTML;
   [...grid.querySelectorAll('.fade-up')].forEach((el,i)=>{ el.style.animationDelay = (i*55)+'ms'; });
   if (window.lucide) lucide.createIcons();
