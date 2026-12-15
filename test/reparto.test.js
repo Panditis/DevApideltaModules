@@ -89,6 +89,127 @@ test('facturacionesPendientes: estados, excluye procesado, incluye control sin f
   assert.strictEqual(out[2].controlId, 1);
 });
 
+const FA = { comprobante: 'X-0001-00000020', fecha: '2026-12-10 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 2 }, { plu: 200, nombre: 'B', cant: 1 }] };
+const FB = { comprobante: 'X-0001-00000021', fecha: '2026-12-09 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 3 }, { plu: 300, nombre: 'C', cant: 0 }] };
+const abrirListaDe = (store, facturas, suc = 'riv') => rep.abrirLista(store, { suc, idSucursal: 5, facturas, usuario: 'ana', ts: 'T0' });
+
+test('abrirLista: suma por PLU las facturas libres, fecha menor, LISTA-id; 409 si hay otra abierta; 400 sin libres; no muta', () => {
+  const s0 = cerradoCon(vacio(), FACT);                             // FACT cerrado: queda aparte
+  const copia = JSON.parse(JSON.stringify(s0));
+  const { store, control } = abrirListaDe(s0, [FACT, FA, FB]);
+  assert.deepStrictEqual(s0, copia);
+  assert.deepStrictEqual([control.id, control.tipo, control.comprobante, control.fecha, control.estado], [2, 'lista', 'LISTA-2', FB.fecha, 'abierto']);
+  assert.deepStrictEqual(control.comprobantes.map(({ comprobante, fecha }) => ({ comprobante, fecha })), [{ comprobante: FB.comprobante, fecha: FB.fecha }, { comprobante: FA.comprobante, fecha: FA.fecha }]);
+  assert.deepStrictEqual(control.lineas.map(l => [l.plu, l.enviado, l.recibido, l.revisado, l.origen]), [[100, 5, 5, false, null], [200, 1, 1, false, null]]);
+  assert.deepStrictEqual(store.controles.map(c => [c.id, c.estado]), [[1, 'cerrado'], [2, 'abierto']]);
+  assert.throws(() => abrirListaDe(store, [FA]), e => e.status === 409);
+  const cerrada = rep.conControl(store, { ...control, estado: 'cerrado' });
+  assert.throws(() => abrirListaDe(cerrada, [FACT, FA, FB]), e => e.status === 400);   // todas tomadas
+  assert.throws(() => abrirListaDe(vacio(), []), e => e.status === 400);
+  assert.doesNotThrow(() => abrirListaDe(store, [FA], 'urq'));                         // otra sucursal
+  assert.throws(() => abrirUno(store, FA), e => e.status === 409);                      // suelto: ya está en la lista
+});
+
+test('sumarALista: factura nueva se suma; regla por origen; PLU nuevo; sin cambios = mismo objeto', () => {
+  const { store, control } = abrirListaDe(vacio(), [FA]);
+  let c = rep.tildar(control, 100).control;                                             // tilde
+  c = rep.escanear(c, { plu: 200, cant: 1 }).control;                                   // escaneo completo
+  const FN = { comprobante: 'X-0001-00000030', fecha: 'F', lineas: [{ plu: 100, cant: 1 }, { plu: 200, cant: 1 }, { plu: 400, nombre: 'D', cant: 2 }] };
+  const s = rep.conControl(store, c);
+  const n = rep.sumarALista(c, [FA, FN], s.controles);
+  assert.deepStrictEqual(n.comprobantes.map(x => x.comprobante), [FA.comprobante, FN.comprobante]);
+  assert.deepStrictEqual(n.lineas.map(l => [l.plu, l.enviado, l.recibido, l.revisado, l.origen]),
+    [[100, 3, 3, false, null], [200, 2, 1, false, 'escaneo'], [400, 2, 2, false, null]]);
+  assert.strictEqual(rep.sumarALista(n, [FA, FN], rep.conControl(s, n).controles), n);  // nada nuevo
+  // escaneo que ya alcanza lo nuevo sigue revisado; corregir/faltante vuelven a pendiente
+  let c2 = rep.escanear(control, { plu: 100, cant: 5 }).control;
+  c2 = rep.corregir(c2, 200, 0.5).control;
+  const n2 = rep.sumarALista(c2, [FN], rep.conControl(store, c2).controles);
+  assert.deepStrictEqual(n2.lineas.slice(0, 2).map(l => [l.enviado, l.recibido, l.revisado, l.origen]), [[3, 5, true, 'escaneo'], [2, 0.5, false, 'corregir']]);
+  const c3 = rep.faltante(control, 200).control;
+  assert.deepStrictEqual(rep.sumarALista(c3, [FN], rep.conControl(store, c3).controles).lineas[1].revisado, false);
+  const cerrada = { ...control, estado: 'cerrado' };
+  assert.strictEqual(rep.sumarALista(cerrada, [FN], store.controles), cerrada);         // solo abiertas
+  assert.strictEqual(rep.sumarALista(abrirUno().control, [FN], []).lineas.length, 2);   // no lista: igual
+});
+
+test('abrirLista absorbe los abiertos por facturación con su progreso (fusión por PLU); cerrados aparte; refresco absorbe nuevos', () => {
+  const FB2 = { comprobante: 'X-0001-00000040', fecha: '2026-12-08 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 1 }, { plu: 500, nombre: 'E', cant: 2 }] };
+  const FC = { comprobante: 'X-0001-00000041', fecha: '2026-12-07 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 9 }] };
+  let r = abrirUno(vacio(), FACT);                                                      // id 1: escaneo 1 de 2 en 100, faltante en 200
+  let c = rep.escanear(r.control, { plu: 100, cant: 1 }).control;
+  c = rep.faltante(c, 200).control;
+  let store = rep.conControl(r.store, c);
+  r = abrirUno(store, FB2);                                                             // id 2: tilde en 100
+  store = rep.conControl(r.store, rep.tildar(r.control, 100).control);
+  store = cerradoCon(store, FC);                                                        // id 3: cerrado, queda aparte
+  const copia = JSON.parse(JSON.stringify(store));
+  const { store: s, control } = abrirListaDe(store, [FACT, FB2, FC, FA]);
+  assert.deepStrictEqual(store, copia);
+  assert.deepStrictEqual(s.controles.map(x => [x.id, x.estado, x.tipo]), [[3, 'cerrado', undefined], [4, 'abierto', 'lista']]);
+  assert.deepStrictEqual(control.comprobantes.map(x => x.comprobante), [FB2.comprobante, FACT.comprobante, FA.comprobante]);
+  // 100: escaneo(2,esc1,rec1) + tilde(1,rec1) → 3/esc1/rec2 'corregir' sin revisar; + FA 2 → enviado 5, recibido fijo
+  assert.deepStrictEqual(control.lineas.map(l => [l.plu, l.enviado, l.escaneado, l.recibido, l.revisado, l.origen]),
+    [[100, 5, 1, 2, false, 'corregir'], [200, 2, 0, 0, false, 'faltante'], [500, 2, 0, 2, false, null]]);
+  // Refresco: un control por facturación abierto después (con tilde) entra a la lista y sale del store.
+  const FN = { comprobante: 'X-0001-00000050', fecha: '2026-12-11 00:00:00.000', lineas: [{ plu: 500, nombre: 'E', cant: 1 }, { plu: 600, nombre: 'F', cant: 1 }] };
+  r = abrirUno(s, FN);
+  const s2 = rep.conControl(r.store, rep.tildar(r.control, 600).control);
+  const n = rep.sumarALista(control, [FACT, FB2, FC, FA, FN], s2.controles);
+  assert.deepStrictEqual(n.comprobantes.map(x => x.comprobante).slice(-1), [FN.comprobante]);
+  assert.deepStrictEqual(n.lineas.filter(l => l.plu >= 500).map(l => [l.plu, l.enviado, l.recibido, l.revisado, l.origen]),
+    [[500, 3, 3, false, null], [600, 1, 1, true, 'tilde']]);
+  const s3 = rep.conLista(s2, n);
+  assert.deepStrictEqual(s3.controles.map(x => x.id), [3, 4]);
+  assert.strictEqual(s3.controles[1], n);
+  assert.strictEqual(rep.sumarALista(n, [FN], s3.controles), n);                       // nada más que absorber
+});
+
+test('separarLista: un control por comprobante, lo cargado repartido FIFO (más viejos primero); invariante de sumas', () => {
+  const A = { comprobante: 'X-0001-00000060', fecha: '2026-12-01 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 2 }, { plu: 200, nombre: 'B', cant: 1 }] };
+  const B = { comprobante: 'X-0001-00000061', fecha: '2026-12-02 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 3 }] };
+  const { store, control } = abrirListaDe(vacio(), [B, A]);
+  assert.deepStrictEqual(control.comprobantes[0], { comprobante: A.comprobante, fecha: A.fecha,
+    lineas: [{ plu: 100, nombre: 'Yerba', cant: 2 }, { plu: 200, nombre: 'B', cant: 1 }] });
+  const sep = c => rep.separarLista(rep.conControl(store, c), c.id, { usuario: 'ana', ts: 'T9' });
+  const v = (r, plu) => r.controles.map(x => x.lineas.find(l => l.plu === plu)).map(l => l && [l.enviado, l.escaneado, l.recibido, l.revisado, l.origen]);
+  const sumas = (cs, plu) => ['escaneado', 'recibido'].map(k => r3s(cs.flatMap(x => x.lineas).filter(l => l.plu === plu).map(l => l[k] || 0)));
+  const r3s = xs => Math.round(xs.reduce((a, b) => a + b, 0) * 1000) / 1000;
+  const casos = [
+    ['faltante', rep.faltante(control, 100, 2).control, [[2, 0, 2, true, 'faltante'], [3, 0, 1, true, 'faltante']]],   // cae en el más nuevo
+    ['sobrante', rep.corregir(control, 100, 7).control, [[2, 0, 2, true, 'corregir'], [3, 0, 5, true, 'corregir']]],   // al más nuevo
+    ['escaneo parcial', rep.escanear(control, { plu: 100, cant: 3 }).control, [[2, 2, 2, true, 'escaneo'], [3, 1, 1, false, 'escaneo']]],
+    ['sin tocar', control, [[2, 0, 2, false, null], [3, 0, 3, false, null]]],
+  ];
+  for (const [nombre, c, esperado] of casos) {
+    const r = sep(c);
+    assert.deepStrictEqual(v(r, 100), esperado, nombre);
+    for (const plu of [100, 200]) assert.deepStrictEqual(sumas(r.controles, plu), sumas([c], plu), `${nombre} sumas ${plu}`);
+  }
+  const r = sep(rep.escanear(control, { plu: 999, nombre: 'X', cant: 1 }).control);                  // noVenia → al más nuevo
+  assert.deepStrictEqual(r.controles.map(x => [x.id, x.comprobante, x.fecha, x.estado, x.creadoPor, x.creadoAt, x.suc, x.idSucursal, x.tipo]),
+    [[2, A.comprobante, A.fecha, 'abierto', 'ana', 'T9', 'riv', 5, undefined], [3, B.comprobante, B.fecha, 'abierto', 'ana', 'T9', 'riv', 5, undefined]]);
+  assert.deepStrictEqual(r.controles[1].lineas.map(l => [l.plu, l.enviado, l.recibido]), [[100, 3, 3], [999, 0, 1]]);
+  assert.deepStrictEqual(r.controles[0].lineas.map(l => [l.plu, l.enviado, l.recibido]), [[100, 2, 2], [200, 1, 1]]);
+  assert.deepStrictEqual([r.store.seq, r.store.controles.map(x => x.id)], [3, [2, 3]]);              // la lista sale del store
+  assert.deepStrictEqual(rep.facturacionesPendientes([A, B], r.store.controles, 'riv').map(f => [f.comprobante, f.estado]),
+    [[A.comprobante, 'abierto'], [B.comprobante, 'abierto']]);
+  const vieja = { ...control, comprobantes: control.comprobantes.map(({ comprobante, fecha }) => ({ comprobante, fecha })) };
+  assert.throws(() => sep(vieja), e => e.status === 409 && /no se puede separar/.test(e.message));
+  assert.throws(() => sep({ ...control, estado: 'cerrado' }), e => e.status === 409);
+  const suelto = abrirUno();
+  assert.throws(() => rep.separarLista(suelto.store, suelto.control.id), e => e.status === 409);
+});
+
+test('facturacionesPendientes: las facturas de una lista no se listan sueltas; la lista es una entrada', () => {
+  const FN = { comprobante: 'X-0001-00000030', fecha: '2026-12-11 00:00:00.000', lineas: [{ plu: 1, cant: 1 }] };
+  const { store } = abrirListaDe(vacio(), [FA, FB]);
+  const out = rep.facturacionesPendientes([FA, FB, FN], store.controles, 'riv');
+  assert.deepStrictEqual(out.map(f => [f.comprobante, f.estado, f.tipo]), [['LISTA-1', 'abierto', 'lista'], [FN.comprobante, 'sin_controlar', undefined]]);
+  assert.deepStrictEqual(out[0].comprobantes.length, 2);
+  assert.ok(!('tipo' in rep.facturacionesPendientes([FACT], abrirUno().store.controles, 'riv')[0]));
+});
+
 function cerradoCon(store, factura, cambios = c => c) {
   const r = abrirUno(store, factura);
   let c = cambios(r.control);
@@ -162,4 +283,10 @@ test('historial: solo cerrados/procesados, más recientes primero, filtro sucurs
     [['riv', 'C2', 3, 0, 'cerrado'], ['urq', 'C4', 4, -1, 'procesado'], ['riv', 'C1', 2, 0, 'procesado']]);
   assert.deepStrictEqual(rep.historial(cs, { q: '7' }).lineas.map(l => l.nombre), ['Yerba']);   // número = PLU exacto
   assert.deepStrictEqual(rep.historial(cs, { q: 'azu', limite: 1 }), { total: 3, lineas: [b.lineas[0]] });
+  assert.ok(!('tipo' in b.lineas[0]));
+  const comps = [{ comprobante: 'X-1', fecha: '2026-12-07' }];
+  const lista = { ...c(5, 'riv', 'cerrado', '2026-12-07', [L(100, 'Azúcar', 1, 1)]), tipo: 'lista', comprobantes: comps };
+  const hl = rep.historial([lista], { q: 'azucar' }).lineas[0];
+  assert.deepStrictEqual([hl.comprobante, hl.tipo, hl.comprobantes], ['C5', 'lista', comps]);
+  assert.deepStrictEqual(rep.historial([lista]).comprobantes[0].comprobantes, comps);
 });

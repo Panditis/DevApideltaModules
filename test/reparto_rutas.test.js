@@ -87,6 +87,70 @@ test('sucursal: abrir → escanear (balanza directo, PLU pide cantidad) → tild
   assert.deepStrictEqual(lista.body.facturaciones.map(f => f.estado), ['cerrado', 'sin_controlar']);
 });
 
+test('lista completa: abrir-lista, 409/400, suelto 409, factura nueva se suma, cerrar con lo nuevo sin revisar → 400', async (t) => {
+  const facturas = { riv: [F1, F2] };
+  const m = montar({ facturas }); t.after(m.limpiar);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/abrir-lista', { body: { suc: 'urq' } })).code, 403);
+  const ab = await m.llamar('post', '/api/reparto/control/abrir-lista');
+  assert.strictEqual(ab.code, 200);
+  const c = ab.body.control;
+  assert.deepStrictEqual([c.tipo, c.comprobante, c.fecha, c.comprobantes.length], ['lista', 'LISTA-1', F1.fecha, 2]);
+  assert.deepStrictEqual(c.lineas.map(l => [l.plu, l.enviado]), [[100, 5], [200, 1]]);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/abrir-lista')).code, 409);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/abrir', { body: { comprobante: F1.comprobante } })).code, 409);
+  let lista = await m.llamar('get', '/api/reparto/control');
+  assert.deepStrictEqual(lista.body.facturaciones.map(f => [f.comprobante, f.tipo]), [['LISTA-1', 'lista']]);
+  for (const plu of [100, 200]) await m.llamar('post', '/api/reparto/control/linea', { body: { id: c.id, plu, accion: 'tildar' } });
+
+  facturas.riv = [F1, F2, { comprobante: 'X-0001-00000012', fecha: '2026-12-09 10:00:00.000', lineas: [{ plu: 300, nombre: 'C', cant: 4 }] }];
+  const r = await m.llamar('post', '/api/reparto/control/cerrar', { body: { id: c.id } });
+  assert.deepStrictEqual([r.code, r.body.pendientes], [400, 1]);
+  const g = await m.llamar('get', `/api/reparto/control/${c.id}`);
+  assert.deepStrictEqual([g.body.control.comprobantes.length, g.body.resumen], [3, { total: 3, revisadas: 2, difs: 0 }]);
+  assert.strictEqual(m.leer().controles[0].comprobantes.length, 3);   // persistido
+  lista = await m.llamar('get', '/api/reparto/control');
+  assert.strictEqual(lista.body.facturaciones.length, 1);
+  await m.llamar('post', '/api/reparto/control/linea', { body: { id: c.id, plu: 300, accion: 'tildar' } });
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/cerrar', { body: { id: c.id } })).code, 200);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/abrir-lista')).code, 400);   // nada sin controlar
+});
+
+test('lista completa: absorbe los abiertos por facturación (al abrir y al refrescar); el absorbido da 404', async (t) => {
+  const F3 = { comprobante: 'X-0001-00000012', fecha: '2026-12-09 10:00:00.000', lineas: [{ plu: 300, nombre: 'C', cant: 4 }] };
+  const facturas = { riv: [F1, F2] };
+  const m = montar({ facturas }); t.after(m.limpiar);
+  const ind = (await m.llamar('post', '/api/reparto/control/abrir', { body: { comprobante: F1.comprobante } })).body.control.id;
+  await m.llamar('post', '/api/reparto/control/linea', { body: { id: ind, plu: 200, accion: 'tildar' } });
+  const c = (await m.llamar('post', '/api/reparto/control/abrir-lista')).body.control;
+  assert.deepStrictEqual(c.comprobantes.map(x => x.comprobante), [F1.comprobante, F2.comprobante]);
+  assert.deepStrictEqual(c.lineas.map(l => [l.plu, l.enviado, l.revisado]), [[100, 5, false], [200, 1, true]]);
+  assert.deepStrictEqual(m.leer().controles.map(x => x.id), [c.id]);
+  assert.strictEqual((await m.llamar('get', `/api/reparto/control/${ind}`)).code, 404);
+  facturas.riv = [F1, F2, F3];                                         // con lista abierta no se abre suelto: se suma a ella
+  const ab = await m.llamar('post', '/api/reparto/control/abrir', { body: { comprobante: F3.comprobante } });
+  assert.deepStrictEqual([ab.code, ab.body.error], [409, 'Hay una lista completa abierta: esta facturación se suma a ella.']);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/abrir', { body: { suc: 'riv', comprobante: F3.comprobante } })).code, 409);
+  const lista = await m.llamar('get', '/api/reparto/control');
+  assert.deepStrictEqual(lista.body.facturaciones.map(f => f.comprobante), [c.comprobante]);
+  assert.deepStrictEqual(m.leer().controles.map(x => [x.id, x.comprobantes.length]), [[c.id, 3]]);
+});
+
+test('separar: lista → controles por comprobante; GET /control los lista y no los reabsorbe', async (t) => {
+  const m = montar(); t.after(m.limpiar);
+  const id = (await m.llamar('post', '/api/reparto/control/abrir-lista')).body.control.id;
+  await m.llamar('post', '/api/reparto/control/linea', { body: { id, plu: 100, accion: 'faltante', cant: 1 } });   // recibido 4 de 5
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/separar', { body: { id: 'x' } })).code, 400);
+  const r = await m.llamar('post', '/api/reparto/control/separar', { body: { id } });
+  assert.strictEqual(r.code, 200);
+  assert.deepStrictEqual(r.body.controles.map(c => [c.comprobante, c.estado, c.resumen.difs]), [[F1.comprobante, 'abierto', 0], [F2.comprobante, 'abierto', 1]]);
+  const lista = await m.llamar('get', '/api/reparto/control');
+  assert.deepStrictEqual(lista.body.facturaciones.map(f => [f.comprobante, f.estado, f.tipo]),
+    [[F1.comprobante, 'abierto', undefined], [F2.comprobante, 'abierto', undefined]]);
+  assert.deepStrictEqual(m.leer().controles.map(c => c.tipo), [undefined, undefined]);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/separar', { body: { id } })).code, 404);
+  assert.strictEqual((await m.llamar('post', '/api/reparto/control/separar', { body: { id: id + 1 } })).code, 409);   // suelto: no es lista
+});
+
 test('Central: sin permiso 403; lista por sucursal; ajustar; REC-SUC sumado; procesar', async (t) => {
   const n = montar({ central: false }); t.after(n.limpiar);
   for (const [met, url, body] of [['get', '/api/reparto/envios'], ['get', '/api/reparto/envios/suc/riv/diferencias.csv'],

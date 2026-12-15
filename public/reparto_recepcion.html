@@ -41,6 +41,11 @@ let desdeRec = null;       // último REC-SUC de la sucursal (inicio del rango)
 let facturaciones = [];    // [{comprobante, fecha, productos, estado, controlId, resumen?}]
 let encargo = null;        // control abierto en pantalla: {id, comprobante, estado, lineas, ...}
 let soloPend = false;
+const CLAVE_MODO = 'recepcion_modo';
+let modo = localStorage.getItem(CLAVE_MODO) === 'lista' ? 'lista' : 'facturacion';   // 'facturacion' | 'lista'
+let nuevos = [];           // comprobantes que se sumaron a la lista abierta desde la última vez que se vio
+const esLista = c => !!c && c.tipo === 'lista';
+const nombreCtrl = c => (esLista(c) ? 'Lista completa' : c.comprobante);
 let ultimoScan = null;     // {tipo:'ok'|'warn'|'crit', msg}
 let cola = Promise.resolve();
 
@@ -107,7 +112,7 @@ function pitar(secuencia) {
 const SONIDOS = { completo: [[1200, 0.08]], sobra: [[300, 0.35]], noVenia: [[300, 0.18], [300, 0.18], [300, 0.18]], desconocido: [[180, 0.5]] };
 
 /* ── Carga ── */
-async function cargar() {
+async function cargar(auto) {
   mostrarEstado('carga', 'Cargando…');
   $('vista').replaceChildren();
   encargo = null;
@@ -121,6 +126,8 @@ async function cargar() {
     ultimoScan = null;
     armarAdmin(j.sucursales);
     mostrarEstado();
+    const ab = modo === 'lista' && auto === true && facturaciones.find(f => esLista(f) && f.estado === 'abierto');
+    if (ab) return verControl(ab.controlId);
     render();
   } catch (e) {
     mostrarEstado('error', e.status === 403 ? 'Tu usuario no tiene una sucursal asignada o no podés ver esa sucursal.' : 'No se pudo cargar: ' + e.message);
@@ -131,8 +138,24 @@ async function verControl(id) {
   try {
     encargo = (await api('/api/reparto/control/' + id)).control;
     ultimoScan = null; soloPend = false;
+    detectarNuevos();
     render();
-  } catch (e) { await apdAvisar(e.message, { titulo: 'No se pudo abrir el control' }); cargar(); }
+  } catch (e) {
+    if (e.status !== 404) await apdAvisar(e.message, { titulo: 'No se pudo abrir el control' });   // 404: el control se absorbió en una lista
+    cargar(e.status === 404);
+  }
+}
+
+// Avisa los comprobantes que el backend sumó a la lista abierta desde la última vez que se vio (se recuerda por pestaña).
+function detectarNuevos() {
+  nuevos = [];
+  if (!esLista(encargo)) return;
+  const clave = 'recepcion_lista_vistos_' + encargo.id;
+  const actuales = (encargo.comprobantes || []).map(c => c.comprobante);
+  let vistos = null;
+  try { vistos = JSON.parse(sessionStorage.getItem(clave)); } catch (_) { /* sin registro previo */ }
+  if (Array.isArray(vistos)) nuevos = actuales.filter(c => !vistos.includes(c));
+  try { sessionStorage.setItem(clave, JSON.stringify(actuales)); } catch (_) { /* sin storage: no se avisa */ }
 }
 
 function armarAdmin(lista) {
@@ -167,28 +190,69 @@ function tarjeta() { return el('section', 'rounded-xl border border-borde bg-car
 
 const ESTADO_FACT = { sin_controlar: ['Sin controlar', 'bg-[#fff4ce] text-warn'], abierto: ['En control', 'bg-[#deecf9] text-[#0063b1]'], cerrado: ['Controlada', 'bg-[#e8f3df] text-ok'] };
 
+function cambiarModo(m) {
+  if (m === modo) return;
+  modo = m;
+  localStorage.setItem(CLAVE_MODO, m);
+  cargar(true);
+}
+
+function selectorModo() {
+  const g = el('div', 'inline-flex rounded-lg border border-borde overflow-hidden mt-2');
+  g.setAttribute('role', 'group');
+  g.setAttribute('aria-label', 'Modo de control');
+  [['facturacion', 'Por facturación'], ['lista', 'Lista completa']].forEach(([m, txt]) => {
+    const b = boton(txt, 'px-4 py-2 text-sm min-h-11 ' + (m === modo ? 'bg-verde text-white font-semibold' : 'bg-white text-ink'), () => cambiarModo(m));
+    b.setAttribute('aria-pressed', String(m === modo));
+    g.appendChild(b);
+  });
+  return g;
+}
+
+function bloqueListaCompleta(pend) {
+  const b = el('div', 'mt-3 rounded-lg border border-borde bg-bg px-4 py-3 flex items-center gap-3 flex-wrap');
+  if (!pend.length) { b.appendChild(el('span', 'text-sm text-gris', 'No hay facturaciones sin controlar para armar la lista.')); return b; }
+  const enControl = pend.filter(f => f.estado === 'abierto').length;
+  b.appendChild(el('span', 'text-sm', `${pend.length} facturación${pend.length > 1 ? 'es' : ''}${enControl ? ` (${enControl} en control)` : ''} · ${fmt(pend.reduce((a, f) => a + (f.productos || 0), 0))} productos — se juntan en una lista conservando lo ya controlado.`));
+  b.appendChild(boton('Controlar todo junto', 'ml-auto px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full', abrirLista));
+  return b;
+}
+
+function filaFacturacion(f) {
+  const li = el('li', 'py-3 flex items-center gap-3 flex-wrap');
+  const [txt, cls] = ESTADO_FACT[f.estado] || [f.estado, ''];
+  const n = (f.comprobantes || []).length;
+  li.append(el('span', 'font-semibold tabular-nums', esLista(f) ? `Lista completa · ${n} comprobante${n === 1 ? '' : 's'}` : f.comprobante),
+    el('span', 'text-sm text-gris', fechaCorta(f.fecha)),
+    el('span', 'text-sm', `${fmt(f.productos)} productos`), el('span', 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls, txt));
+  if (f.resumen && f.estado === 'abierto') li.appendChild(el('span', 'text-xs text-gris', `${f.resumen.revisadas}/${f.resumen.total} revisados`));
+  if (f.resumen && f.estado !== 'sin_controlar') li.appendChild(el('span', 'text-xs ' + (f.resumen.difs ? 'text-crit font-semibold' : 'text-gris'), `${f.resumen.difs} diferencias`));
+  const btn = f.estado === 'sin_controlar' ? boton('Controlar', 'ml-auto px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full', () => abrir(f.comprobante))
+    : boton(f.estado === 'abierto' ? 'Seguir control' : 'Ver', 'ml-auto px-4 py-2 rounded-lg border border-borde text-sm min-h-11 max-md:w-full', () => verControl(f.controlId));
+  if (esLista(f) && f.estado === 'abierto') {
+    btn.classList.remove('ml-auto');
+    li.append(el('span', 'ml-auto'), boton('Separar', 'px-4 py-2 rounded-lg border border-borde text-sm min-h-11 max-md:w-full', () => separar(f.controlId)), btn);
+  } else li.appendChild(btn);
+  return li;
+}
+
 function vistaLista() {
   const c = tarjeta();
   c.appendChild(el('h2', 'text-lg font-semibold', 'Facturaciones de Casa Central sin recepcionar'));
-  c.appendChild(el('p', 'text-xs text-gris', desdeRec ? `Desde el último REC-SUC (${String(desdeRec).replace('T', ' ').slice(0, 16)}) hasta hoy.` : 'La sucursal no tiene REC-SUC en Siga: no hay desde dónde buscar.'));
+  c.appendChild(el('p', 'text-xs text-gris', desdeRec ? `Desde el último REC-SUC (${fechaCorta(desdeRec)}) hasta hoy.` : 'La sucursal no tiene REC-SUC en Siga: no hay desde dónde buscar.'));
   if (!facturaciones.length) {
     c.appendChild(el('p', 'text-gris text-sm text-center py-6', 'No hay facturaciones pendientes. Cuando Casa Central le facture a la sucursal, aparece acá para controlarla.'));
     return c;
   }
-  c.appendChild(el('p', 'text-sm text-gris mt-1', 'Elegí la facturación que llegó y controlala con el lector o tildando cada producto.'));
+  c.appendChild(el('p', 'text-sm text-gris mt-1', modo === 'lista'
+    ? 'Una sola lista con todo lo facturado sin controlar: controlás todo junto y se cierra una vez.'
+    : 'Elegí la facturación que llegó y controlala con el lector o tildando cada producto.'));
+  c.appendChild(selectorModo());
+  // En modo lista, las facturas sin controlar y los controles individuales abiertos se juntan en el botón; las listas y los cerrados se siguen mostrando.
+  const sueltas = f => !esLista(f) && f.estado !== 'cerrado';
+  if (modo === 'lista') c.appendChild(bloqueListaCompleta(facturaciones.filter(sueltas)));
   const ul = el('ul', 'mt-3 divide-y divide-borde');
-  facturaciones.forEach(f => {
-    const li = el('li', 'py-3 flex items-center gap-3 flex-wrap');
-    const [txt, cls] = ESTADO_FACT[f.estado] || [f.estado, ''];
-    li.append(el('span', 'font-semibold tabular-nums', f.comprobante), el('span', 'text-sm text-gris', String(f.fecha || '').replace('T', ' ').slice(0, 16)),
-      el('span', 'text-sm', `${fmt(f.productos)} productos`), el('span', 'text-xs font-semibold px-2 py-0.5 rounded-full ' + cls, txt));
-    if (f.resumen && f.estado === 'abierto') li.appendChild(el('span', 'text-xs text-gris', `${f.resumen.revisadas}/${f.resumen.total} revisados`));
-    if (f.resumen && f.estado !== 'sin_controlar') li.appendChild(el('span', 'text-xs ' + (f.resumen.difs ? 'text-crit font-semibold' : 'text-gris'), `${f.resumen.difs} diferencias`));
-    const btn = f.estado === 'sin_controlar' ? boton('Controlar', 'ml-auto px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full', () => abrir(f.comprobante))
-      : boton(f.estado === 'abierto' ? 'Seguir control' : 'Ver', 'ml-auto px-4 py-2 rounded-lg border border-borde text-sm min-h-11 max-md:w-full', () => verControl(f.controlId));
-    li.appendChild(btn);
-    ul.appendChild(li);
-  });
+  facturaciones.filter(f => modo !== 'lista' || !sueltas(f)).forEach(f => ul.appendChild(filaFacturacion(f)));
   c.appendChild(ul);
   return c;
 }
@@ -196,6 +260,7 @@ function vistaLista() {
 function vistaAbierto() {
   const w = el('div', 'flex flex-col gap-3');
   w.appendChild(volver());
+  if (esLista(encargo)) w.appendChild(bloqueComprobantes());
   w.appendChild(barra());
   w.appendChild(escaneo());
   w.appendChild(tabla(true));
@@ -204,14 +269,38 @@ function vistaAbierto() {
 
 function volver() {
   const b = boton('← Facturaciones', 'self-start text-sm text-gris underline', cargar);
-  if (encargo) b.appendChild(el('span', 'md:hidden no-underline text-ink font-semibold', ` · ${encargo.comprobante}`));
+  if (encargo) b.appendChild(el('span', 'md:hidden no-underline text-ink font-semibold', ` · ${nombreCtrl(encargo)}`));
   return b;
+}
+
+const fechaCorta = f => String(f || '').replace('T', ' ').slice(0, 16);
+
+// Comprobantes incluidos en la lista + aviso de los que se sumaron al recargar.
+function bloqueComprobantes() {
+  const cs = encargo.comprobantes || [];
+  const w = el('div', 'rounded-xl border border-borde bg-card shadow-fluent px-4 py-3 space-y-2');
+  if (nuevos.length) {
+    const a = el('div', 'rounded-lg border border-warn bg-[#fff4ce] text-warn text-sm font-semibold px-3 py-2', `Se sumó ${nuevos.join(', ')}: revisá sus productos, volvieron a pendientes.`);
+    a.setAttribute('role', 'alert');
+    w.appendChild(a);
+  }
+  const d = el('details', '');
+  d.open = cs.length <= 4;
+  d.appendChild(el('summary', 'cursor-pointer text-sm font-semibold', `Lista completa · ${cs.length} comprobante${cs.length === 1 ? '' : 's'}`));
+  const ul = el('ul', 'mt-2 flex flex-wrap gap-2');
+  cs.forEach(c => {
+    const nuevo = nuevos.includes(c.comprobante);
+    ul.appendChild(el('li', 'text-xs tabular-nums px-2 py-1 rounded-full border ' + (nuevo ? 'border-warn bg-[#fff4ce] text-warn font-semibold' : 'border-borde text-gris'), `${c.comprobante} · ${fechaCorta(c.fecha)}`));
+  });
+  d.appendChild(ul);
+  w.appendChild(d);
+  return w;
 }
 
 function barra() {
   const r = resumen();
   const b = el('div', 'rounded-xl border border-borde bg-card shadow-fluent max-md:shadow-lg px-4 py-3 flex items-center gap-x-4 gap-y-2 flex-wrap max-md:order-last max-md:sticky max-md:bottom-2 max-md:z-10');
-  b.appendChild(el('span', 'font-semibold max-md:hidden', `Facturación ${encargo.comprobante}`));
+  b.appendChild(el('span', 'font-semibold max-md:hidden', esLista(encargo) ? 'Lista completa' : `Facturación ${encargo.comprobante}`));
   const cont = el('span', 'text-sm');
   cont.setAttribute('aria-live', 'polite');
   cont.id = 'contador';
@@ -224,6 +313,7 @@ function barra() {
   chk.addEventListener('change', () => { soloPend = chk.checked; render(); });
   lbl.append(chk, document.createTextNode('Solo pendientes'));
   b.appendChild(lbl);
+  if (esLista(encargo)) b.appendChild(boton('Separar por comprobante', 'px-4 py-2 rounded-lg border border-borde text-sm min-h-11 max-md:w-full', () => separar(encargo.id)));
   const cerrar = boton('Cerrar control', 'px-4 py-2 rounded-lg bg-verde text-white font-semibold min-h-11 max-md:w-full disabled:opacity-40 disabled:cursor-not-allowed', cerrarEncargo);
   cerrar.id = 'btn-cerrar';
   cerrar.disabled = r.faltan > 0;
@@ -368,11 +458,12 @@ function vistaCerrado() {
   const w = el('div', 'space-y-3');
   w.appendChild(volver());
   const c = tarjeta();
-  c.appendChild(el('h2', 'text-lg font-semibold', `Facturación ${encargo.comprobante} controlada`));
-  const por = [encargo.cerradoPor && ('por ' + encargo.cerradoPor), encargo.cerradoAt && ('el ' + encargo.cerradoAt.replace('T', ' ').slice(0, 16))].filter(Boolean).join(' ');
+  c.appendChild(el('h2', 'text-lg font-semibold', esLista(encargo) ? 'Lista completa controlada' : `Facturación ${encargo.comprobante} controlada`));
+  const por = [encargo.cerradoPor && ('por ' + encargo.cerradoPor), encargo.cerradoAt && ('el ' + fechaCorta(encargo.cerradoAt))].filter(Boolean).join(' ');
   const d = (encargo.lineas || []).filter(conDif).length;
   c.appendChild(el('p', 'text-sm text-gris mt-1', `Solo lectura. Cerrado ${por}. ${d ? d + ' diferencias informadas a Casa Central.' : 'Sin diferencias.'}`));
   w.appendChild(c);
+  if (esLista(encargo)) { nuevos = []; w.appendChild(bloqueComprobantes()); }
   w.appendChild(tabla(false));
   return w;
 }
@@ -400,6 +491,37 @@ async function abrir(comprobante) {
   } catch (e) {
     await apdAvisar(e.message, { titulo: 'No se pudo empezar el control' });
     cargar();
+  }
+}
+
+async function separar(id) {
+  const ok = await apdConfirmar(
+    'La lista se divide de nuevo en un control por comprobante.\n\nLo que ya controlaste se reparte por antigüedad: completa primero los comprobantes más viejos. Los faltantes quedan en los más nuevos y los sobrantes en el más nuevo.',
+    { titulo: 'Separar por comprobante', aceptar: 'Separar' });
+  if (!ok) return enfocarScan();
+  try {
+    const j = await post('/api/reparto/control/separar', { id });
+    modo = 'facturacion';
+    localStorage.setItem(CLAVE_MODO, modo);
+    const n = (j.controles || []).length;
+    await cargar();
+    await apdAvisar(`La lista se separó en ${n} control${n === 1 ? '' : 'es'}.`, { titulo: 'Lista separada' });
+  } catch (e) {
+    await apdAvisar(e.message, { titulo: 'No se pudo separar la lista' });
+    if (e.status === 409) cargar();
+  }
+}
+
+async function abrirLista() {
+  try {
+    const j = await post('/api/reparto/control/abrir-lista', esAdmin ? { suc } : {});
+    encargo = j.control; ultimoScan = null; soloPend = false;
+    detectarNuevos();
+    render();
+  } catch (e) {
+    if (e.status === 409) await apdAvisar('Ya hay una lista abierta. Se abre para seguirla.', { titulo: 'Lista en curso' });
+    else await apdAvisar(e.message, { titulo: 'No se pudo armar la lista' });
+    cargar(e.status === 409);
   }
 }
 
@@ -567,7 +689,7 @@ async function cerrarEncargo() {
   const r = resumen();
   if (r.faltan) return;
   const ok = await apdConfirmar(
-    `Vas a cerrar el control de ${encargo.comprobante}.\n${r.total} productos, ${r.difs} con diferencia.\n\nDespués no se puede modificar.`,
+    `Vas a cerrar el control de ${nombreCtrl(encargo)}.\n${r.total} productos, ${r.difs} con diferencia.\n\nDespués no se puede modificar.`,
     { titulo: 'Cerrar control', aceptar: 'Cerrar control', peligro: r.difs > 0 });
   if (!ok) return enfocarScan();
   try {
@@ -580,10 +702,10 @@ async function cerrarEncargo() {
   }
 }
 
-$('btn-recargar').addEventListener('click', cargar);
-$('sel-suc').addEventListener('change', e => { suc = e.target.value; cargar(); });
+$('btn-recargar').addEventListener('click', () => cargar(true));
+$('sel-suc').addEventListener('change', e => { suc = e.target.value; cargar(true); });
 document.addEventListener('click', e => { if (!MOVIL && abierto() && !e.target.closest('button,input,select,dialog')) enfocarScan(); });
-cargar();
+cargar(true);
 </script>
 </body>
 </html>

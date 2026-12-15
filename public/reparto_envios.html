@@ -126,6 +126,18 @@ async function cargarHistorial() {
   }
 }
 
+// Nombre de un control: 'Lista completa (N)' con los comprobantes en el title si es una lista; si no, el comprobante.
+function nombreComp(c) {
+  const cs = c.comprobantes;
+  return Array.isArray(cs) && cs.length ? `Lista completa (${cs.length})` : c.comprobante;
+}
+function nombreCompEl(c, tag, cls) {
+  const n = el(tag, cls, nombreComp(c));
+  if (Array.isArray(c.comprobantes) && c.comprobantes.length) n.title = c.comprobantes.map(x => x.comprobante).join(', ');
+  return n;
+}
+const detalleComp = c => (Array.isArray(c.comprobantes) && c.comprobantes.length ? c.comprobantes.map(x => x.comprobante).join(', ') : '');
+
 function aviso(total, n, que) {
   return el('p', 'text-xs text-gris', total > n ? `Mostrando ${n} de ${total} ${que} (los más recientes).` : `${total} ${que}.`);
 }
@@ -137,11 +149,13 @@ function listaHistorial(j) {
   j.comprobantes.forEach(c => {
     const d = el('details', 'rounded-lg border border-borde');
     const sm = el('summary', 'px-3 py-2 cursor-pointer text-sm flex gap-3 flex-wrap items-center');
-    sm.append(el('span', 'text-gris tabular-nums', fechaHora(c.fecha)), el('b', '', nombresSuc[c.suc] || c.suc), el('span', 'tabular-nums', c.comprobante),
+    sm.append(el('span', 'text-gris tabular-nums', fechaHora(c.fecha)), el('b', '', nombresSuc[c.suc] || c.suc), nombreCompEl(c, 'span', 'tabular-nums'),
       el('span', '', `${c.resumen.total} productos`), el('span', c.resumen.difs ? 'text-crit font-semibold' : 'text-gris', `${c.resumen.difs} diferencias`),
       el('span', 'text-gris', `controlado por ${c.cerradoPor || '—'} el ${fechaHora(c.cerradoAt)}`), chip(c));
     d.appendChild(sm);
-    const cuerpo = el('div', 'p-3'); cuerpo.appendChild(tablaLineas(c, false));
+    const cuerpo = el('div', 'p-3');
+    if (detalleComp(c)) cuerpo.appendChild(el('p', 'text-xs text-gris mb-2', 'Incluye: ' + detalleComp(c)));
+    cuerpo.appendChild(tablaLineas(c, false));
     d.appendChild(cuerpo);
     w.appendChild(d);
   });
@@ -162,7 +176,7 @@ function tablaBusqueda(j) {
   j.lineas.forEach(l => {
     const tr = el('tr', 'border-t border-borde ' + (l.dif !== 0 ? 'bg-[#fff4ce]/50' : ''));
     tr.append(el('td', 'px-3 py-2 tabular-nums text-gris', fechaHora(l.fecha)), el('td', 'px-3 py-2', nombresSuc[l.suc] || l.suc),
-      el('td', 'px-3 py-2 tabular-nums', l.comprobante), el('td', 'px-3 py-2 tabular-nums text-gris', l.plu), el('td', 'px-3 py-2', l.nombre),
+      nombreCompEl(l, 'td', 'px-3 py-2 tabular-nums'), el('td', 'px-3 py-2 tabular-nums text-gris', l.plu), el('td', 'px-3 py-2', l.nombre),
       el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.enviado)), el('td', 'px-3 py-2 text-right tabular-nums', fmt(l.recibido)),
       el('td', 'px-3 py-2 text-right tabular-nums font-semibold', fmt(l.final != null ? l.final : l.recibido)),
       el('td', 'px-3 py-2 text-right tabular-nums ' + (l.dif !== 0 ? 'font-semibold text-crit' : ''), l.dif !== 0 ? signo(l.dif) : '0'));
@@ -207,7 +221,7 @@ function seccion(s) {
     const p = el('div', 'rounded-lg border border-warn bg-[#fff4ce] px-3 py-2 flex items-center gap-3 flex-wrap');
     const ult = s.pendientes.map(c => c.exportadoAt).sort().at(-1);
     p.appendChild(el('span', 'text-sm text-warn font-semibold',
-      `Pendiente de cargar en Siga: REC-SUC descargado el ${fechaHora(ult)} (${s.pendientes.map(c => c.comprobante).join(', ')})`));
+      `Pendiente de cargar en Siga: REC-SUC descargado el ${fechaHora(ult)} (${s.pendientes.map(c => nombreComp(c)).join(', ')})`));
     p.appendChild(boton('Marcar cerrado', 'ml-auto ' + BTN, () => cerrarPendientes(s)));
     w.appendChild(p);
     s.pendientes.forEach(c => w.appendChild(comprobante(c, false)));
@@ -219,11 +233,13 @@ function comprobante(c, editable) {
   const d = el('details', 'rounded-lg border border-borde');
   d.open = editable && c.resumen.difs > 0;
   const sm = el('summary', 'px-3 py-2 cursor-pointer text-sm flex gap-3 flex-wrap');
-  sm.append(el('b', '', c.comprobante), el('span', 'text-gris', fechaHora(c.fecha)),
+  sm.append(nombreCompEl(c, 'b', ''), el('span', 'text-gris', fechaHora(c.fecha)),
     el('span', '', `${c.resumen.total} productos`), el('span', c.resumen.difs ? 'text-crit font-semibold' : 'text-gris', `${c.resumen.difs} diferencias`),
     el('span', 'text-gris', `controlado por ${c.cerradoPor || '—'} el ${fechaHora(c.cerradoAt)}`));
   d.appendChild(sm);
-  const cuerpo = el('div', 'p-3'); cuerpo.appendChild(tablaLineas(c, editable));
+  const cuerpo = el('div', 'p-3');
+  if (detalleComp(c)) cuerpo.appendChild(el('p', 'text-xs text-gris mb-2', 'Incluye: ' + detalleComp(c)));
+  cuerpo.appendChild(tablaLineas(c, editable));
   d.appendChild(cuerpo);
   return d;
 }
@@ -287,7 +303,7 @@ const descargarDiferencias = s => accion(async () => {
 // Central fija la cantidad final del renglón (la que va al REC-SUC). Solo antes de descargarlo.
 async function ajustar(control, l) {
   const fin = l.final != null ? l.final : l.recibido;
-  const v = await apdPedir(`${l.nombre} (PLU ${l.plu}) · ${control.comprobante}\nFacturado: ${fmt(l.enviado)} · Recibido por la sucursal: ${fmt(l.recibido)}\nCantidad final para el REC-SUC:`, String(fin), { titulo: 'Ajustar diferencia', tipo: 'number' });
+  const v = await apdPedir(`${l.nombre} (PLU ${l.plu}) · ${nombreComp(control)}\nFacturado: ${fmt(l.enviado)} · Recibido por la sucursal: ${fmt(l.recibido)}\nCantidad final para el REC-SUC:`, String(fin), { titulo: 'Ajustar diferencia', tipo: 'number' });
   if (v === null) return;
   const n = parseFloat(String(v).replace(',', '.'));
   if (!isFinite(n) || n < 0) return apdAvisar('Ingresá una cantidad válida (0 o mayor).', { titulo: 'Cantidad inválida' });

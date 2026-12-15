@@ -87,6 +87,25 @@ module.exports = function crearRutasReparto(deps) {
     const desde = (await siga.ultimoRecSuc())[suc] || null;
     return { desde, facturas: desde ? ((await siga.facturasDesde({ [suc]: desde }))[suc] || []) : [] };
   }
+  // Lee Siga y suma a la lista completa abierta de la sucursal las facturaciones nuevas y los controles
+  // por facturación abiertos (esos salen del store: su GET por id pasa a 404) (escribe solo
+  // si cambió). Después del await todo es sync: leer-modificar-escribir sin carreras.
+  async function alDia(suc) {
+    const { desde, facturas } = await facturasDe(suc);
+    const store = rep.leer(RECEPCIONES_PATH);
+    const lista = store.controles.find(c => c.suc === suc && c.tipo === 'lista' && c.estado === 'abierto');
+    const nueva = lista && rep.sumarALista(lista, facturas, store.controles);
+    if (!lista || nueva === lista) return { desde, facturas, store };
+    const s = rep.conLista(store, nueva);   // saca los controles por facturación que absorbió
+    rep.escribir(RECEPCIONES_PATH, s);
+    return { desde, facturas, store: s };
+  }
+  // Control por id; si es una lista abierta, antes se le suman las facturaciones nuevas.
+  async function controlAlDia(id, ctx) {
+    const c = controlDe(rep.leer(RECEPCIONES_PATH), id, ctx);
+    if (c.tipo !== 'lista' || c.estado !== 'abierto') return c;
+    return controlDe((await alDia(c.suc)).store, id, ctx);
+  }
 
   async function nombresSucursales() {
     if (!sucursalesSiga) return {};
@@ -112,24 +131,40 @@ module.exports = function crearRutasReparto(deps) {
     const ctx = contexto(req);
     const suc = sucObjetivo(ctx, req.query.suc);
     if (!suc) throw httpError(400, 'No hay sucursales de reparto configuradas.');
-    const { desde, facturas } = await facturasDe(suc);
-    return { suc, desde, facturaciones: rep.facturacionesPendientes(facturas, rep.leer(RECEPCIONES_PATH).controles, suc),
+    const { desde, facturas, store } = await alDia(suc);
+    return { suc, desde, facturaciones: rep.facturacionesPendientes(facturas, store.controles, suc),
       ...(ctx.esAdmin ? { sucursales: await listaSucursales() } : {}) };
   }));
 
   router.get('/api/reparto/control/:id', api(async req => {
-    const c = controlDe(rep.leer(RECEPCIONES_PATH), enteroPositivo(req.params.id, 'id'), contexto(req));
+    const c = await controlAlDia(enteroPositivo(req.params.id, 'id'), contexto(req));
     return { control: c, resumen: rep.resumen(c) };
+  }));
+
+  // Lista completa: un solo control con todas las facturaciones sin controlar de la sucursal.
+  router.post('/api/reparto/control/abrir-lista', api(async (req, b) => {
+    const ctx = contexto(req);
+    const suc = sucObjetivo(ctx, b.suc);
+    if (!suc) throw httpError(400, 'No hay sucursales de reparto configuradas.');
+    const { facturas } = await facturasDe(suc);
+    const r = rep.abrirLista(rep.leer(RECEPCIONES_PATH), { suc, idSucursal: sucursales()[suc].idSucursal, facturas, usuario: quien(ctx) });   // sin await
+    rep.escribir(RECEPCIONES_PATH, r.store);
+    return { control: r.control, resumen: rep.resumen(r.control) };
   }));
 
   router.post('/api/reparto/control/abrir', api(async (req, b) => {
     const ctx = contexto(req);
     const suc = sucObjetivo(ctx, b.suc);
+    if (!suc) throw httpError(400, 'No hay sucursales de reparto configuradas.');
     const comprobante = String(b.comprobante || '');
     if (!COMPROBANTE_RE.test(comprobante)) throw httpError(400, 'comprobante inválido');
     const factura = (await facturasDe(suc)).facturas.find(f => f.comprobante === comprobante);
     if (!factura) throw httpError(404, `La facturación ${comprobante} no está pendiente para ${suc}.`);
-    const r = rep.abrir(rep.leer(RECEPCIONES_PATH), { suc, idSucursal: sucursales()[suc].idSucursal, factura, usuario: quien(ctx) });   // sin await
+    const store = rep.leer(RECEPCIONES_PATH);   // sin await desde acá
+    // Con lista abierta no se abre suelto: se sumaría a la lista y el control suelto daría 404 a mitad de trabajo.
+    if (store.controles.some(c => c.suc === suc && c.tipo === 'lista' && c.estado === 'abierto'))
+      throw httpError(409, 'Hay una lista completa abierta: esta facturación se suma a ella.');
+    const r = rep.abrir(store, { suc, idSucursal: sucursales()[suc].idSucursal, factura, usuario: quien(ctx) });   // sin await
     rep.escribir(RECEPCIONES_PATH, r.store);
     return { control: r.control, resumen: rep.resumen(r.control) };
   }));
@@ -169,10 +204,23 @@ module.exports = function crearRutasReparto(deps) {
 
   router.post('/api/reparto/control/cerrar', api(async (req, b) => {
     const ctx = contexto(req);
+    const id = enteroPositivo(b.id, 'id');
+    await controlAlDia(id, ctx);   // lista: lo facturado después entra antes de cerrar (y queda sin revisar)
     const store = rep.leer(RECEPCIONES_PATH);
-    const control = rep.cerrar(controlDe(store, enteroPositivo(b.id, 'id'), ctx), { usuario: quien(ctx) });
+    const control = rep.cerrar(controlDe(store, id, ctx), { usuario: quien(ctx) });
     rep.escribir(RECEPCIONES_PATH, rep.conControl(store, control));
     return { control, resumen: rep.resumen(control) };
+  }));
+
+  // Lista completa → un control por comprobante, con lo cargado repartido por antigüedad.
+  router.post('/api/reparto/control/separar', api(async (req, b) => {
+    const ctx = contexto(req);
+    const id = enteroPositivo(b.id, 'id');
+    const store = rep.leer(RECEPCIONES_PATH);   // sin await
+    controlDe(store, id, ctx);
+    const r = rep.separarLista(store, id, { usuario: quien(ctx) });
+    rep.escribir(RECEPCIONES_PATH, r.store);
+    return { controles: r.controles.map(rep.resumenControl) };
   }));
 
   // ── Central: control de envíos ──────────────────────────────────────────────
