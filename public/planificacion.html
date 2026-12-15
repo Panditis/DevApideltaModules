@@ -450,72 +450,14 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
 /* Campos: text field outlined de MD3 — 40px de alto, borde de 1px que pasa a 2px del color
    primario al enfocar. Sin esto los inputs quedaban del alto por defecto del navegador. */
 #tab-agenda input[type=time], #tab-agenda input[type=number], #tab-agenda input[type=text],
-#tab-agenda select, #tab-procesos input[type=text], #overlayPlProductos input[type=text] {
+#tab-agenda select {
   height:40px; box-sizing:border-box; padding:0 12px; font-family:inherit; font-size:14px;
   color:var(--md-on-surface); background:var(--md-surface); border:1px solid var(--md-outline);
   border-radius:var(--radius-sm); transition:border-color .15s, box-shadow .15s;
 }
-#tab-agenda input:focus, #tab-agenda select:focus,
-#tab-procesos input[type=text]:focus, #overlayPlProductos input[type=text]:focus {
+#tab-agenda input:focus, #tab-agenda select:focus {
   outline:none; border-color:var(--md-primary); box-shadow:inset 0 0 0 1px var(--md-primary);
 }
-
-/* Pestaña Procesos: cabecera del proceso, productos como input chips y tabla de ítems compacta
-   (el nombre del ítem se lleva el ancho; las marcas de consumo, columnas fijas centradas). */
-.pl-resumen-items { flex-basis:100%; font-size:13px; font-weight:400; color:var(--muted); }
-.pl-cab { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:16px 16px 8px; }
-.pl-cab .pl-nombre { width:280px; font-weight:500; }
-.pl-cab .pl-acciones { margin-left:auto; display:flex; gap:8px; }
-.pl-seccion { padding:8px 16px 12px; }
-.pl-seccion-tit { font-size:12px; font-weight:500; color:var(--md-on-surface-variant); margin-bottom:6px; }
-.pl-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.pl-chip { display:inline-flex; align-items:center; gap:4px; height:32px; padding:0 4px 0 12px;
-           background:var(--md-secondary-container); color:var(--md-on-secondary-container);
-           border-radius:var(--radius-sm); font-size:13px; }
-.pl-chip-plu { color:var(--muted); font-variant-numeric:tabular-nums; }
-.pl-chip button { width:24px; height:24px; border:0; border-radius:50%; background:none; color:inherit;
-                  cursor:pointer; font-size:13px; line-height:1; }
-.pl-chip button:hover { background:rgba(0,0,0,.08); }
-.pl-chip button:focus-visible { outline:2px solid var(--md-primary); outline-offset:1px; }
-.pl-vacio { font-size:13px; color:var(--muted); }
-.pl-tabla .pl-t-nombre { width:100%; max-width:360px; }
-.pl-tabla .pl-col-consumo { width:112px; text-align:center; }
-.pl-tabla .pl-col-acc { width:1%; white-space:nowrap; text-align:right; }
-.pl-tabla input[type=checkbox] { width:18px; height:18px; accent-color:var(--md-primary); cursor:pointer; }
-.pl-tabla input[type=checkbox]:disabled { cursor:not-allowed; opacity:.35; }
-.pl-pie { padding:8px 16px 12px; }
-
-/* Contraste input ↔ dato: el cuerpo del proceso abierto va sobre un tinte verde y todo lo editable
-   es blanco con borde oscuro; lo que es dato (resumen, productos, títulos) queda como texto plano. */
-.pl-cuerpo { background:var(--md-surface-2); }
-.pl-cuerpo .ag-tabla td, .pl-cuerpo .ag-tabla th { border-bottom-color:rgba(26,28,24,.10); }
-.pl-cuerpo .ag-tabla tbody tr:hover td { background:rgba(64,89,54,.06); }
-#tab-procesos .pl-cuerpo input[type=text] { background:#fff; border:1px solid #4a5043; color:var(--md-on-surface); }
-#tab-procesos .pl-cuerpo input[type=text]::placeholder { color:#6b7064; }
-.pl-tabla input[type=checkbox] { width:20px; height:20px; }
-.pl-chip { background:#fff0; border:1px solid rgba(26,28,24,.22); color:var(--md-on-surface); }
-/* Acciones secundarias: solo ícono, sin relleno; el rojo aparece recién al apuntar a borrar. */
-.pl-ico { width:32px; height:32px; border:0; border-radius:50%; background:none; color:var(--md-on-surface-variant);
-          cursor:pointer; font-size:15px; line-height:1; transition:background .15s, color .15s; }
-.pl-ico:hover:not(:disabled) { background:rgba(26,28,24,.08); color:var(--md-on-surface); }
-.pl-ico.peligro:hover { background:var(--md-error-container); color:#410002; }
-.pl-ico:disabled { opacity:.3; cursor:default; }
-.pl-ico:focus-visible { outline:2px solid var(--md-primary); outline-offset:1px; }
-.pl-link { border:0; background:none; padding:6px 8px; font:inherit; font-size:13px; font-weight:500;
-           color:var(--md-primary); cursor:pointer; border-radius:var(--radius-sm); }
-.pl-link:hover { background:rgba(64,89,54,.10); }
-.pl-link.peligro { color:#a1261c; }
-.pl-link.peligro:hover { background:var(--md-error-container); }
-.pl-link:focus-visible { outline:2px solid var(--md-primary); outline-offset:1px; }
-.plp-fila { display:flex; gap:12px; align-items:center; min-height:40px; padding:4px 8px;
-            border-bottom:1px solid var(--md-outline-variant); cursor:pointer; }
-.plp-fila:hover { background:var(--md-surface-1); }
-.plp-fila:has(input:checked:not(:disabled)) { background:rgba(64,89,54,.10); }
-.plp-fila.bloqueada { cursor:default; color:var(--muted); }
-.plp-fila.bloqueada:hover { background:none; }
-.plp-fila input { width:18px; height:18px; accent-color:var(--md-primary); flex-shrink:0; }
-.plp-plu { width:64px; color:var(--muted); font-variant-numeric:tabular-nums; }
-.plp-nota { font-size:12px; color:var(--muted); }
 
 /* Leyenda: assist chips de MD3, uno por producto. */
 .ag-leyenda { display:flex; flex-wrap:wrap; gap:8px; padding:12px 4px 16px; }
@@ -689,7 +631,6 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   <button class="tab-btn"        data-tab="agenda" hidden style="display:none">⏱ Agenda</button>
   <button class="tab-btn"        data-tab="calendario">Calendario semanal</button>
   <button class="tab-btn"        data-tab="catalogo">Catálogo</button>
-  <button class="tab-btn"        data-tab="procesos">⚙ Procesos</button>
   <button class="tab-btn"        data-tab="envases">📦 Envases</button>
   <button class="tab-btn"        data-tab="tapas">⭕ Tapas</button>
   <button class="tab-btn"        data-tab="clientes">👤 Clientes</button>
@@ -785,17 +726,6 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
     <div id="agTabla"></div>
     <div id="agSinPlantilla" class="text-sm" style="padding:8px 12px;color:var(--muted)"></div>
   </div>
-</div>
-
-<!-- TAB: PROCESOS — los procesos de cada producto (data/plantillas_tareas.json). Producción arma
-     con ellos las tareas de la carga; la Agenda (oculta) también los usa. -->
-<div class="tab-panel" id="tab-procesos">
-  <div class="filter-bar no-print">
-    <button class="btn btn-primary btn-sm" id="btnPlNueva">+ Nuevo proceso</button>
-    <button class="btn btn-secondary btn-sm" id="btnPlGuardar">💾 Guardar procesos</button>
-    <span class="text-sm" style="color:var(--muted)">Cada consumo (envase, tapa, etiqueta, otros) se marca en un solo ítem y se descuenta cuando ese ítem tiene responsable en Producción.</span>
-  </div>
-  <div id="plLista" style="padding:8px 12px"><div class="loading">Cargando…</div></div>
 </div>
 
 <!-- TAB: ENVASES -->
@@ -1251,25 +1181,6 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   </div>
 </div>
 
-<!-- MODAL AGREGAR PRODUCTOS A UN PROCESO (pestaña Procesos) -->
-<div class="overlay no-print" id="overlayPlProductos">
-  <div class="modal modal-auto" style="min-width:min(620px,96vw);display:flex;flex-direction:column;max-height:88vh">
-    <div class="modal-header">
-      <span id="plpTitulo">Agregar productos</span>
-      <span class="close" id="plpCerrar" role="button" tabindex="0" aria-label="Cerrar">✕</span>
-    </div>
-    <div style="padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0">
-      <input type="text" id="plpBuscar" placeholder="Buscar por nombre o PLU…" aria-label="Buscar producto" autocomplete="off" style="width:100%">
-      <div class="text-sm" id="plpInfo" style="color:var(--muted);margin-top:6px"></div>
-    </div>
-    <div id="plpLista" style="flex:1;overflow-y:auto;padding:6px 16px"></div>
-    <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-shrink:0">
-      <button class="btn btn-secondary" id="plpCancelar">Cancelar</button>
-      <button class="btn btn-primary" id="plpAgregar" disabled>Agregar</button>
-    </div>
-  </div>
-</div>
-
 <!-- MODAL VER FÓRMULA (planificación) -->
 <div class="overlay" id="overlayFormulaView">
   <div class="modal modal-auto" style="min-width:min(440px,96vw)">
@@ -1286,6 +1197,23 @@ tr.orden-reservada .btn-danger:disabled { opacity:.35; cursor:not-allowed; }
   </div>
 </div>
 
+<!-- MODAL PLANTILLAS DE TAREAS (agenda) -->
+<div class="overlay no-print" id="overlayPlantillas">
+  <div class="modal modal-auto" style="min-width:min(900px,96vw);display:flex;flex-direction:column">
+    <div class="modal-header">
+      📋 Plantillas de tareas
+      <span class="close" id="btnPlCerrar">✕</span>
+    </div>
+    <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-shrink:0">
+      <button class="btn btn-primary btn-sm" id="btnPlNueva">+ Nueva plantilla</button>
+      <span class="text-sm" id="plMsg" style="color:var(--muted)">El alcance decide contra qué se busca: idProducto o rubro del item del plan.</span>
+    </div>
+    <div id="plLista" style="flex:1;overflow-y:auto;padding:8px 12px"></div>
+    <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-shrink:0">
+      <button class="btn btn-primary" id="btnPlGuardar">Guardar plantillas</button>
+    </div>
+  </div>
+</div>
 
 <!-- TAB 4: CATÁLOGO -->
 <div class="tab-panel" id="tab-catalogo">

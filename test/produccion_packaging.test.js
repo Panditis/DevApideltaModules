@@ -79,7 +79,7 @@ function lineaDe(nombre) {
   return HTML.slice(ini, HTML.indexOf('\n', ini));
 }
 const pfPackagingGuardado = new Function('_pfPackPorElem', [
-  lineaDe('_RE_CONSUMO_LEGACY'), fuenteDe('_consumeCarga'), lineaDe('_esEtiquetaComp'), fuenteDe('_pfPackagingGuardado'),
+  fuenteDe('_tieneRolCarga'), lineaDe('_esEtiquetaComp'), fuenteDe('_pfPackagingGuardado'),
   'return _pfPackagingGuardado;'].join('\n'));
 
 test('al guardar, el envase elegido fuera de la fórmula toma el factor del que reemplaza', () => {
@@ -97,52 +97,4 @@ test('al guardar, el envase elegido fuera de la fórmula toma el factor del que 
   // Assert
   assert.deepStrictEqual(conEtq, { cantEnvase: 20, etiqueta: '9614', etiquetaNombre: 'Etiqueta Vinagre', cantEtiqueta: 30 });
   assert.deepStrictEqual(sinEtq, { cantEnvase: 20, cantTapa: 10 });   // tapa desconocida → 1 por unidad
-});
-
-// ── Consumos por tarea (plantilla del producto) ───────────────────────────────
-// Con roles[].consume manda la marca, no el nombre de la tarea.
-const { consume, daAlta } = require('../lib/produccion_packaging');
-
-test('con marcas: cada ítem consume lo suyo, sin importar el nombre', () => {
-  const reg = { plu: '500', cantFraccionada: 10, envase: '700', tapa: '701', roles: [
-    { rol: 'Cocción', nombre: 'Ana', consume: ['insumos'] },
-    { rol: 'Llenado', nombre: 'Mili', consume: ['envase'] },
-    { rol: 'Tapado', nombre: '', consume: ['tapa'] },                       // sin persona: no consume
-    { rol: 'Envasado', nombre: 'Juan', consume: [] },                       // el nombre ya no cuenta
-  ] };
-  assert.strictEqual(consume(reg, 'insumos'), true);
-  assert.strictEqual(consume(reg, 'envase'), true);
-  assert.strictEqual(consume(reg, 'tapa'), false);
-  assert.deepStrictEqual(packagingDeRegistro(reg, FORMULA).lineas.map(l => l.tipo), ['envase']);
-});
-
-test('con marcas: da de alta cualquier ítem de envase, tapa o insumos; sólo etiqueta no', () => {
-  assert.strictEqual(daAlta({ roles: [{ rol: 'Envasado', nombre: 'Ana', consume: ['envase'] }] }), true);
-  assert.strictEqual(daAlta({ roles: [{ rol: 'Cocción', nombre: 'Ana', consume: ['insumos'] }] }), true);
-  const soloEtq = { plu: '500', roles: [{ rol: 'Etiquetar', nombre: 'Karen', consume: ['etiqueta'] },
-                                        { rol: 'Preparación', nombre: '', consume: ['insumos'] }] };
-  assert.strictEqual(daAlta(soloEtq), false);
-  assert.strictEqual(esSoloEtiquetado(soloEtq), true);
-});
-
-test('sin marcas: regla vieja por nombre (Envasado = insumos + envase, Etiquetado = etiqueta)', () => {
-  const reg = { roles: [ENV] };
-  assert.strictEqual(consume(reg, 'insumos'), true);
-  assert.strictEqual(consume(reg, 'envase'), true);
-  assert.strictEqual(consume(reg, 'tapa'), true);
-  assert.strictEqual(consume(reg, 'etiqueta'), false);
-  assert.strictEqual(consume({ roles: [ETQ] }, 'etiqueta'), true);
-});
-
-test('el front decide los consumos igual que el server', () => {
-  const consumeFront = new Function([lineaDe('_RE_CONSUMO_LEGACY'), fuenteDe('_consumeCarga'), 'return _consumeCarga;'].join('\n'))();
-  const casos = [
-    { roles: [ENV] }, { roles: [ETQ] }, { responsables: [ENV, ETQ] }, {},
-    { roles: [{ rol: 'Llenado', nombre: 'Ana', consume: ['envase'] }, { rol: 'Envasado', nombre: 'Juan' }] },
-    { roles: [{ rol: 'Tapado', nombre: 'Ana', consume: ['tapa'] }] },
-    { roles: [{ rol: 'Cocción', nombre: ' ', consume: ['insumos'] }] },
-  ];
-  for (const reg of casos) for (const tipo of ['insumos', 'envase', 'tapa', 'etiqueta']) {
-    assert.strictEqual(consumeFront(reg, tipo), consume(reg, tipo), `${JSON.stringify(reg)} · ${tipo}`);
-  }
 });

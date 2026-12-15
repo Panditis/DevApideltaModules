@@ -8,8 +8,6 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="/css/apidelta-theme.js"></script>
 <link rel="stylesheet" href="/css/apidelta-theme.css">
-<script src="/js/apd-dialogo.js"></script>
-<script src="/bloques_tareas.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -27,349 +25,448 @@
   --s-prog-bg:#E3F2FD;--s-prog-c:#1565C0;--s-prog-border:#90CAF9;
   --s-done-bg:rgba(14,112,14,.10);--s-done-c:#0e700e;--s-done-border:rgba(14,112,14,.30);
   --c-alta:#a4262c;--c-media:#8a5d00;--c-baja:#0e700e;--c-urgente:#FF1744;
-  --radius:12px;--radius-sm:8px;--radius-chip:999px;--radius-lg:12px;--radius-xl:12px;
-  --elev-1:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1);
-  --elev-2:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1);
-  --elev-3:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1);
-  --elev-4:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1);
+  --radius:12px;--radius-sm:8px;--radius-chip:999px;--radius-lg:16px;--radius-xl:24px;
+  --elev-1:0 1px 2px rgba(0,0,0,.18),0 1px 3px 1px rgba(0,0,0,.10);
+  --elev-2:0 1px 2px rgba(0,0,0,.18),0 2px 6px 2px rgba(0,0,0,.10);
+  --elev-3:0 4px 8px 3px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.18);
+  --elev-4:0 6px 10px 4px rgba(0,0,0,.12),0 2px 3px rgba(0,0,0,.18);
 }
 html{scroll-behavior:smooth}
-body{font-size:16px;background:var(--bg);color:var(--text);min-height:100vh}
+body{font-family:system-ui,'Segoe UI',sans-serif;font-size:16px;background:var(--bg);color:var(--text);min-height:100vh}
 
-/* NAVBAR: header.acrylic + .navtab + .filo-amarillo vienen del theme compartido.
-   Acá sólo lo propio de Producción. Los selectores con `header.acrylic` le ganan a
-   `header.acrylic span/button` del theme (que pintaría todo de blanco). */
-.hdr-fecha{display:flex;align-items:center;gap:4px;white-space:nowrap}
-header.acrylic #headerDate{color:#fff;font-weight:600;cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.5);transition:border-color 140ms ease}
-header.acrylic #headerDate:hover{border-bottom-color:#fff}
-header.acrylic #headerDate.fecha-futura{color:#FFCC00}
-header.acrylic .dia-nav-btn{background:none;border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:1px 8px;font-size:11px;line-height:1.6;cursor:pointer}
-.header-stats{display:flex;align-items:center;gap:6px}
-header.acrylic .stat-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.stat-chip::before{content:'';width:8px;height:8px;border-radius:50%}
-.stat-pend::before{background:#FFCC00}
-.stat-prog::before{background:#90CAF9}
-.stat-done::before{background:#9fd99f}
-.hdr-total{font-size:13px;white-space:nowrap}
-.hdr-total b{color:#FFCC00;font-weight:700;font-size:16px;margin-left:3px;font-variant-numeric:tabular-nums}
-.sec-badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.16);font-variant-numeric:tabular-nums}
-header.acrylic .navtab.on .sec-badge{background:rgba(255,204,0,.2);color:#FFCC00}
-.nav-acciones{display:flex;gap:6px;flex-shrink:0}
-header.acrylic .nav-accion-btn{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.25);font-weight:600;font-size:13px;padding:5px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
-header.acrylic .nav-accion-btn:hover{background:rgba(255,255,255,.18)}
-/* Terminados / Historial: alto contraste sobre el verde del header. */
-header.acrylic .hdr-vista-btn{background:#FFCC00;color:#1a1c18;border:0;font-weight:700;font-size:13px;padding:6px 14px;border-radius:8px;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-header.acrylic .hdr-vista-btn:hover{background:#ffd633}
-header.acrylic .hdr-vista-btn.sec{background:#fff}
-header.acrylic .hdr-vista-btn.sec:hover{background:#f1f1f1}
-header.acrylic .hdr-vista-btn.on{background:#1a1c18;color:#FFCC00;box-shadow:inset 0 0 0 2px #FFCC00}
-.hist-band{position:sticky;top:0;z-index:2;background:var(--green);border-bottom:3px solid #FFCC00;box-shadow:0 2px 6px rgba(0,0,0,.18)}
-.hist-band-inner{max-width:900px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
-.hist-band h2{font-size:21px;font-weight:700;color:#fff}
-.hist-volver{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:700;font-size:14px;color:#fff}
-.hist-volver:hover{background:rgba(255,255,255,.18)}
-.hist-count{font-size:12px;font-weight:700;color:#1a1c18;background:#FFCC00;padding:3px 10px;border-radius:999px;white-space:nowrap}
-.hist-count:empty{display:none}
-.hist-card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:16px;overflow:hidden;box-shadow:0 1.6px 3.6px rgba(26,28,24,.13)}
-.hist-card-hdr{padding:14px 18px;background:var(--green-light);border-bottom:1px solid rgba(64,89,54,.2);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.hist-fecha{font-size:17px;font-weight:700;color:var(--green-dark)}
-.hist-num{font-size:24px;font-weight:700;color:var(--green)}
-.hist-btn{background:#fff;border:1px solid var(--border);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text)}
-.hist-btn:hover{background:#f5f8f1}
-.hist-btn.prim{background:var(--green);border-color:var(--green);color:#fff}
-.hist-btn.prim:hover{background:var(--green-dark)}
-.hist-btn.peligro{border-color:rgba(164,38,44,.45);color:#a4262c}
-.hist-btn.peligro:hover{background:#fdf0f0}
-.hist-tabla{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
-.hist-tabla thead th{background:var(--green-dark)!important;color:#fff!important;border-bottom:0!important}
-.hist-tabla tbody tr.hist-fila:nth-of-type(4n+1) td{background:#f7f9f4}
-.hist-tabla tbody tr.hist-fila:hover td{background:#eef4ea}
-.hist-cant{font-weight:700;font-size:15px;color:var(--green-dark)}
-.hist-buscar{font-family:inherit;font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--text);width:280px}
-.hist-buscar:focus{outline:none;border-color:var(--green)}
-.nav-divider{width:1px;align-self:stretch;background:rgba(255,255,255,.22);margin:12px 0}
-.sec-chips{display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;min-width:0}
-.sec-chips::-webkit-scrollbar{display:none}
-.hdr-menu{position:relative;flex-shrink:0}
-header.acrylic .hdr-menu-btn{width:34px;height:34px;background:none;border:1px solid rgba(255,255,255,.35);border-radius:8px;font-size:20px;line-height:1;cursor:pointer}
-.hdr-menu-list{display:none;position:absolute;right:0;top:42px;background:#fff;border:1px solid rgba(26,28,24,.16);border-radius:8px;box-shadow:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1);min-width:210px;padding:6px;z-index:300;flex-direction:column;gap:2px}
-.hdr-menu-list.open{display:flex}
-header.acrylic .hdr-menu-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:9px 12px;border-radius:6px;font-size:14px;color:#242423;cursor:pointer}
-header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
+/* TOP APP BAR */
+header{background:var(--green);position:sticky;top:0;z-index:100;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.header-inner{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:0 16px;min-height:64px}
+.logo-wrap{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.logo-svg{width:28px;height:44px;object-fit:contain}
+.logo-text{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:22px;color:var(--yellow);letter-spacing:-.5px}
+.logo-sub{font-size:10px;color:rgba(255,255,255,.6);letter-spacing:1.5px;text-transform:uppercase;margin-left:8px;padding-left:8px;border-left:1px solid rgba(255,255,255,.25)}
+.header-date{font-size:12px;color:rgba(255,255,255,.65);white-space:nowrap;display:none}
+@media(min-width:600px){.header-date{display:block}}
+.header-stats{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:system-ui,'Segoe UI',sans-serif;font-size:13px}
+.stat-chip{padding:4px 10px;border-radius:var(--radius-chip);font-weight:700}
+.stat-pend{background:var(--s-pend-bg);color:var(--s-pend-c);border:1px solid var(--s-pend-border)}
+.stat-prog{background:var(--s-prog-bg);color:var(--s-prog-c);border:1px solid var(--s-prog-border)}
+.stat-done{background:var(--s-done-bg);color:var(--s-done-c);border:1px solid var(--s-done-border)}
 
-/* FILTROS (debajo del navbar, dentro del mismo bloque sticky) */
-.filter-bar{background:#fff;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
+.stripe{height:4px;background:var(--yellow)}
+.stripe-green{height:2px;background:var(--green-dark)}
+
+/* SECTION NAV */
+.section-nav{background:var(--green);position:sticky;top:64px;z-index:95;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-bottom:2px solid rgba(255,204,0,.4)}
+.section-nav::-webkit-scrollbar{display:none}
+.section-inner{max-width:1200px;margin:0 auto;display:flex;gap:2px;padding:8px 16px}
+.sec-tab{display:flex;align-items:center;gap:7px;padding:9px 16px;background:transparent;border:none;border-radius:8px;color:rgba(255,255,255,.55);font-family:system-ui,'Segoe UI',sans-serif;font-size:15px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;cursor:pointer;white-space:nowrap;transition:.12s}
+.sec-tab:hover{color:#fff;background:rgba(255,255,255,.08)}
+.sec-tab.active{background:var(--yellow);color:#111;font-weight:900}
+.sec-tab .sec-badge{font-size:10px;background:rgba(0,0,0,.15);color:inherit;padding:1px 6px;border-radius:8px;font-weight:800}
+
+/* FILTER BAR */
+.filter-bar{background:var(--bg);border-bottom:1px solid var(--border);position:sticky;top:113px;z-index:90;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .filter-bar::-webkit-scrollbar{display:none}
-.filter-inner{max-width:1500px;margin:0 auto;display:flex;gap:8px;padding:8px 16px}
-.filter-chip{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:#fff;color:var(--text-muted);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
+.filter-inner{max-width:1200px;margin:0 auto;display:flex;gap:6px;padding:8px 16px}
+.filter-chip{display:flex;align-items:center;gap:5px;padding:5px 12px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:var(--surface);color:var(--text-muted);font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:.5px;cursor:pointer;white-space:nowrap;transition:.12s}
 .filter-chip:hover{border-color:var(--green);color:var(--green)}
-.chip-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
-.filter-chip .fcount{font-weight:700;font-size:12px;background:rgba(26,28,24,.07);padding:0 7px;border-radius:999px;min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
-.filter-chip.active{border-color:currentColor}
-.filter-chip.f-all.active{background:var(--green);border-color:var(--green);color:#fff}
-.filter-chip.f-all.active .fcount{background:rgba(255,255,255,.25)}
-.filter-chip.f-pend.active{background:var(--s-pend-bg);color:var(--s-pend-c)}
-.filter-chip.f-prog.active{background:var(--s-prog-bg);color:var(--s-prog-c)}
-.filter-chip.f-done.active{background:var(--s-done-bg);color:var(--c-baja)}
-.filter-chip.f-alta.active{background:rgba(164,38,44,.12);color:var(--c-alta)}
-.filter-chip.f-urgente.active{background:var(--c-urgente);border-color:var(--c-urgente);color:#fff}
+.filter-chip.active{background:var(--green);color:#fff;border-color:var(--green)}
+.chip-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
 
 /* MAIN */
-.main-layout{max-width:1500px;margin:0 auto;padding:16px 16px 40px}
-.board-wrap{display:flex;gap:16px;align-items:flex-start}
-/* top: alto del bloque sticky (navbar + filtros) más un respiro. */
-.notas-dia{flex:0 0 250px;max-width:250px;position:sticky;top:164px;background:#fff8e1;border:1px solid #ffe082;border-left:4px solid #ffb300;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.55;color:#5d4037;white-space:pre-wrap;word-break:break-word}
-.notas-dia .notas-dia-tit{font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#8a5d00;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.main-layout{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
 
-/* AVANCE */
-.progress-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.progress-label{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted)}
-.progress-bar-wrap{flex:1;min-width:120px;height:6px;background:#e4e8df;border-radius:3px;overflow:hidden}
-.progress-bar-fill{height:100%;background:var(--green);border-radius:3px;transition:width .4s ease}
-.progress-pct{font-size:18px;font-weight:700;color:var(--green);min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
-.progress-detail{font-size:12px;color:var(--text-muted);width:100%;font-variant-numeric:tabular-nums}
+/* PROGRESS CARD */
+.progress-card{background:var(--surface);border-radius:var(--radius);padding:14px 18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.08);display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--border)}
+.progress-label{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted)}
+.progress-bar-wrap{flex:1;min-width:120px;height:6px;background:#E8E8E8;border-radius:3px;overflow:hidden}
+.progress-bar-fill{height:100%;background:var(--green);border-radius:3px;transition:.4s}
+.progress-pct{font-family:system-ui,'Segoe UI',sans-serif;font-size:18px;font-weight:800;color:var(--green-dark);min-width:40px;text-align:right}
+.progress-detail{font-size:12px;color:var(--text-muted);width:100%}
 
 /* SECCIÓN */
-.section{margin-bottom:20px}
-.section-header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.section-badge{font-weight:700;font-size:11px;color:var(--green);border:1px solid var(--border);background:#fff;padding:1px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
-.section-title{font-weight:700;font-size:20px;color:var(--text)}
-.section-count{margin-left:auto;font-size:12px;color:var(--text-muted);padding:2px 10px;border-radius:999px;border:1px solid var(--border);background:#fff;font-variant-numeric:tabular-nums}
+.section{margin-bottom:24px;animation:fadeUp .25s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.section-header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.section-badge{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:10px;color:#fff;background:var(--green);padding:2px 7px;border-radius:4px;letter-spacing:1px}
+.section-title{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:18px;color:var(--text)}
+.section-count{margin-left:auto;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;color:var(--text-muted);padding:2px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface)}
 
 /* TABLA */
 /* table-layout:fixed → manda el colgroup. Sin esto, un envase/tapa largo estira su columna
-   y aplasta a Cantidad, que queda ilegible. td{overflow:hidden}: con layout fijo, lo que no
-   encoge se derramaría sobre la columna vecina; que recorte antes que solaparse. */
-.prod-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1)}
-.prod-table th{font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);background:#f7f9f4;padding:8px 14px;text-align:left;border-bottom:1px solid var(--border)}
-.prod-table td{background:#fff;padding:12px 14px;font-size:15px;border-bottom:1px solid #eef1ea;vertical-align:middle;overflow:hidden;font-variant-numeric:tabular-nums}
+   y aplasta a Cantidad, que queda ilegible. */
+.prod-table{width:100%;table-layout:fixed;border-collapse:collapse;border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.08);border:1px solid var(--border)}
+/* Red de contención: con table-layout:fixed, contenido que no encoge se derramaría sobre
+   la columna vecina. Que recorte antes que solaparse. */
+.prod-table td{overflow:hidden}
+.prod-table th{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-muted);background:#F8F8F8;padding:8px 14px;text-align:left;border-bottom:1px solid var(--border)}
+.prod-table td{background:var(--surface);padding:11px 14px;font-size:14px;border-bottom:1px solid #F0F0F0;vertical-align:middle}
 .prod-table tr:last-child td{border-bottom:none}
-.prod-table tr:hover td{background:#f5f8f1}
+.prod-table tr:hover td{background:#FAFAFA}
 
-/* CHIPS DE ESTADO Y CRITICIDAD */
-.chip-estado{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;border:none;white-space:nowrap;user-select:none;transition:filter 140ms ease}
-.chip-estado:hover{filter:brightness(.96)}
+/* CHIPS */
+.chip-estado{display:inline-flex;align-items:center;gap:4px;padding:6px 14px;border-radius:var(--radius-chip);font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;font-weight:800;cursor:pointer;border:none;transition:.12s;white-space:nowrap;user-select:none;letter-spacing:.3px}
+.chip-estado:active{transform:scale(.97)}
 .chip-estado.pendiente{background:var(--s-pend-bg);color:var(--s-pend-c)}
 .chip-estado.en_proceso{background:var(--s-prog-bg);color:var(--s-prog-c)}
 .chip-estado.listo{background:var(--s-done-bg);color:var(--s-done-c)}
-.chip-crit{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.chip-crit{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:4px;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;white-space:nowrap;letter-spacing:.3px}
 .chip-crit.alta{color:var(--c-alta);background:rgba(164,38,44,.12)}
 .chip-crit.media{color:var(--c-media);background:var(--s-pend-bg)}
 .chip-crit.baja{color:var(--c-baja);background:var(--s-done-bg)}
-/* Urgente es una alarma de sala: el rojo vivo y el pulso son a propósito (no tiene token). */
-.chip-crit.urgente{color:#fff;background:var(--c-urgente);font-weight:700;letter-spacing:.04em;text-transform:uppercase;animation:urgentePulse 1s ease-in-out infinite}
-@keyframes urgentePulse{0%{box-shadow:0 0 0 0 rgba(255,23,68,.7)}70%{box-shadow:0 0 0 10px rgba(255,23,68,0)}100%{box-shadow:0 0 0 0 rgba(255,23,68,0)}}
-
-/* CONCILIACIÓN POR MOVIMIENTO */
-.conc-mov-block{border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:12px;background:var(--bg)}
+.chip-crit.urgente{color:#fff;background:var(--c-urgente);font-weight:900;letter-spacing:1px;text-transform:uppercase;border:1.5px solid #fff;text-shadow:0 1px 2px rgba(0,0,0,.35);transform-origin:center;animation:urgentePulse 1s ease-in-out infinite}
+@keyframes urgentePulse{0%{box-shadow:0 0 0 0 rgba(255,23,68,.75);transform:scale(1)}50%{transform:scale(1.1)}70%{box-shadow:0 0 0 11px rgba(255,23,68,0)}100%{box-shadow:0 0 0 0 rgba(255,23,68,0);transform:scale(1)}}
+/* CONCILIACION POR MOVIMIENTO */
+.conc-mov-block{border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:12px;background:var(--bg)}
 .conc-mov-block:last-child{margin-bottom:0}
-.conc-mov-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-.conc-mov-title{font-weight:700;font-size:14px;color:var(--text)}
-.chip-mov-ok,.chip-mov-pend{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:600}
-.chip-mov-ok{background:var(--s-done-bg);color:var(--s-done-c)}
-.chip-mov-pend{background:var(--s-pend-bg);color:var(--s-pend-c)}
+.conc-mov-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-family:system-ui,'Segoe UI',sans-serif}
+.conc-mov-title{font-weight:800;font-size:14px;color:var(--text)}
+.chip-mov-ok{display:inline-block;padding:2px 10px;border-radius:var(--radius-chip);font-size:11px;font-weight:700;background:var(--s-done-bg);color:var(--s-done-c)}
+.chip-mov-pend{display:inline-block;padding:2px 10px;border-radius:var(--radius-chip);font-size:11px;font-weight:700;background:var(--s-pend-bg);color:var(--s-pend-c)}
+/* Botones acción */
+.btn-del{background:none;border:none;cursor:pointer;font-size:16px;padding:6px 7px;border-radius:6px;transition:.12s;line-height:1;color:#9E9E9E}
+.btn-del:hover{background:#F5F5F5;color:#424242}
+.btn-formula{display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid var(--border,#ddd);cursor:pointer;font-size:12px;padding:4px 9px;border-radius:6px;transition:.12s;line-height:1;color:var(--text-muted,#757575);font-family:inherit}
+.btn-formula:hover{background:#F5F5F5;color:#424242}
 
-/* BOTONES DE FILA */
-.btn-del{background:none;border:none;cursor:pointer;font-size:15px;padding:5px 7px;border-radius:6px;line-height:1;color:var(--text-muted);transition:background-color 140ms ease}
-.btn-del:hover{background:#f5f8f1;color:var(--text)}
-.btn-formula{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--border);cursor:pointer;font-size:12px;padding:5px 9px;border-radius:6px;line-height:1;color:var(--text);font-family:inherit;transition:background-color 140ms ease,border-color 140ms ease}
-.btn-formula:hover{background:#f5f8f1;border-color:var(--green)}
-
-/* CHIPS DE PRODUCTO (tambor, cliente, reserva, envase) */
-.tambor-chip,.cliente-chip,.chip-reserva{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap;display:inline-block}
-.tambor-chip,.cliente-chip{margin-left:6px}
-.tambor-chip{background:var(--s-pend-bg);color:var(--s-pend-c)}
-.cliente-chip{background:#ede7f6;color:#4527a0}
+/* PRESENTACIONES (desplegable) + TAMBOR */
+.tambor-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:800;background:var(--s-pend-bg);color:var(--s-pend-c);padding:1px 7px;border-radius:10px;margin-left:6px;white-space:nowrap;display:inline-block}
+.cliente-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:800;background:#EDE7F6;color:#4527A0;padding:1px 7px;border-radius:10px;margin-left:6px;white-space:nowrap;display:inline-block}
 .chips-reserva{display:inline-flex;gap:4px;margin-left:6px;flex-wrap:wrap;vertical-align:middle}
-.chip-reserva{background:#e0f2f1;color:#00695c}
-/* inline-block con una línea por ítem: con inline-flex el texto que envuelve se salía del fondo. */
-.envase-chip{font-size:12.5px;font-weight:600;background:var(--green-light);color:var(--green-dark);border:1px solid rgba(64,89,54,.25);padding:3px 9px;border-radius:8px;display:inline-block;max-width:100%;line-height:1.35;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.chip-reserva{font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:800;background:#E0F2F1;color:#00695C;padding:1px 7px;border-radius:10px;white-space:nowrap;display:inline-block}
+/* Chip envase+tapa: inline-block con una línea por ítem. Con inline-flex el texto que
+   envuelve se salía del fondo redondeado. */
+.envase-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:12.5px;font-weight:800;background:var(--green-light,#E8F0E3);color:var(--green-dark,#2E4020);border:1px solid rgba(64,89,54,.3);padding:3px 9px;border-radius:10px;display:inline-block;max-width:100%;line-height:1.35;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
 .envase-chip .pack-line{display:block}
 .envase-chip.granel{background:var(--s-pend-bg);color:var(--s-pend-c);border-color:var(--s-pend-border)}
-
-/* PRESENTACIONES (desplegable de una orden con varias) */
+.tambor-ico{width:14px;height:14px;vertical-align:middle;margin-right:3px}
+.pres-toggle{display:inline-block;transition:transform .15s;font-size:11px;color:var(--green);font-weight:800}
+.pres-toggle.open{transform:rotate(90deg)}
+.pres-cell{cursor:pointer;user-select:none}
+.pres-cell:hover{color:var(--green)}
+/* Dropdown multi-producto: pill llamativo con progreso */
 /* Debe poder envolver: con nowrap se desbordaba de su columna y pisaba Envase/Tapa. */
-.pres-pill{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 7px;max-width:100%;cursor:pointer;user-select:none;background:#fff;border:1px solid var(--green);border-radius:999px;padding:3px 10px;font-weight:600;font-size:13px;color:var(--green);white-space:normal;transition:background-color 140ms ease}
-.pres-pill:hover{background:#f5f8f1}
-.pres-pill.done{border-color:var(--border);color:var(--text-muted)}
-.pres-pill .pp-count{background:var(--green);color:#fff;border-radius:999px;padding:0 8px;font-size:11px;line-height:1.6;font-variant-numeric:tabular-nums}
-.pres-pill.done .pp-count{background:var(--text-muted)}
+.pres-pill{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 7px;max-width:100%;cursor:pointer;user-select:none;background:linear-gradient(135deg,#FFF8E1,#FFFDF5);border:1.5px solid var(--green,#43A047);border-radius:14px;padding:4px 12px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;color:var(--green-dark,#0e700e);transition:.15s;white-space:normal}
+.pres-pill:hover{background:var(--green-dark,#0e700e);color:#fff;box-shadow:0 2px 8px rgba(67,160,71,.3)}
+.pres-pill.done{border-color:#9E9E9E;background:linear-gradient(135deg,rgba(14,112,14,.10),#FAFFF5)}
+.pres-pill .pp-count{background:var(--green,#43A047);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;line-height:1.5}
+.pres-pill.done .pp-count{background:#757575}
+.pres-pill:hover .pp-count{background:#fff;color:var(--green-dark,#0e700e)}
 .pres-chev{transition:transform .2s;font-size:10px;margin-left:1px}
 .pres-chev.open{transform:rotate(180deg)}
-.pres-detail-row td{background:#f7f9f4;padding:8px 14px 12px}
+.pres-detail-row td{background:#FAFAF7;padding:8px 14px 12px}
 .pres-detail{display:flex;flex-direction:column;gap:6px;padding-left:18px}
-.pres-item{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-left:4px solid var(--green);border-radius:8px;padding:7px 12px;max-width:680px}
-.pres-item.done{border-left-color:#bdbdbd;opacity:.72;background:#f7f9f4}
-.pres-item .pi-num{width:20px;height:20px;flex-shrink:0;border-radius:50%;background:var(--green);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
-.pres-item.done .pi-num{background:#bdbdbd}
+.pres-item{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-left:4px solid var(--green,#43A047);border-radius:8px;padding:7px 12px;max-width:680px;transition:.15s}
+.pres-item:hover{box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.pres-item.done{border-left-color:#BDBDBD;opacity:.72;background:#FAFAFA}
+.pres-item .pi-num{width:20px;height:20px;flex-shrink:0;border-radius:50%;background:var(--green,#43A047);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:12px}
+.pres-item.done .pi-num{background:#BDBDBD}
 /* El nombre se recorta con puntos suspensivos; la cantidad NUNCA se encoge (si no, al
    tener nowrap su texto desborda y se superpone con el nombre). */
-.pres-item .pi-nom{font-weight:700;font-size:15px;color:var(--text);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pres-item .pi-cant{font-weight:700;font-size:18px;color:var(--green-dark);white-space:nowrap;flex:0 0 auto;font-variant-numeric:tabular-nums}
+.pres-item .pi-nom{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:15px;color:var(--text);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pres-item .pi-cant{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px;color:var(--green-dark,#0e700e);white-space:nowrap;flex:0 0 auto}
 .pres-item .pi-cant small{font-size:10px;color:var(--text-muted);font-weight:600}
 .pres-item .pi-env{flex:1 1 auto;min-width:0}
-.pi-badge-done,.badge-sin-conciliar{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
-.pi-badge-done{background:var(--s-done-bg);color:var(--s-done-c)}
-/* Orden terminada cuya reserva de stock todavía no se concilió en SiGA. */
-.badge-sin-conciliar{background:var(--s-pend-bg);color:var(--s-pend-c);border:1px solid var(--s-pend-border)}
-.pi-btn-load{display:inline-flex;align-items:center;gap:5px;background:var(--green);color:#fff;border:none;border-radius:6px;padding:6px 12px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease}
-.pi-btn-load:hover{background:var(--green-mid)}
+.pi-badge-done{display:inline-flex;align-items:center;gap:4px;background:var(--s-done-bg);color:var(--s-done-c);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+/* Orden terminada cuya reserva de stock todavía no fue conciliada (ajuste.conciliado
+   pendiente en el ledger de reservas). Ámbar para distinguirla de los chips de reserva
+   normales (que suelen ser verdes/neutros) y del badge verde de "cargado". */
+.badge-sin-conciliar{display:inline-flex;align-items:center;gap:4px;background:var(--s-pend-bg);color:var(--s-pend-c);border:1px solid var(--s-pend-border);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.pi-btn-load{display:inline-flex;align-items:center;gap:5px;background:var(--green,#43A047);color:#fff;border:none;border-radius:7px;padding:6px 13px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;cursor:pointer;transition:.15s;white-space:nowrap;animation:piPulse 2.2s ease-in-out infinite}
+.pi-btn-load:hover{background:var(--green-dark,#0e700e);transform:translateY(-1px);animation:none}
+@keyframes piPulse{0%,100%{box-shadow:0 0 0 0 rgba(67,160,71,.45)}50%{box-shadow:0 0 0 6px rgba(67,160,71,0)}}
 
-/* VACÍO */
+/* CARDS MOBILE */
+.prod-cards{display:none}
+.prod-card{background:var(--surface);border-radius:var(--radius-sm);padding:14px 16px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.07);border:1px solid var(--border)}
+.prod-card.estado-listo{opacity:.6}
+.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px}
+.card-name{font-family:system-ui,'Segoe UI',sans-serif;font-size:17px;font-weight:700;color:var(--text);line-height:1.2}
+.card-pres{font-size:12px;color:var(--text-muted);margin-top:1px}
+.card-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.card-bottom{display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid #F0F0F0}
+.card-qty{font-family:system-ui,'Segoe UI',sans-serif;font-size:26px;font-weight:800;color:var(--green-dark)}
+.card-qty-label{font-size:10px;color:var(--text-muted);font-family:system-ui,'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.5px}
+
+/* EMPTY */
 .empty-state{text-align:center;padding:64px 24px;color:var(--text-muted)}
-.empty-icon{font-size:48px;margin-bottom:12px}
-.empty-title{font-size:20px;font-weight:700;margin-bottom:6px;color:var(--text)}
+.empty-icon{font-size:56px;margin-bottom:16px}
+.empty-title{font-family:system-ui,'Segoe UI',sans-serif;font-size:22px;font-weight:700;margin-bottom:8px}
 .empty-sub{font-size:14px;line-height:1.6}
 
+/* FAB */
+.fab{position:fixed;bottom:90px;right:20px;background:var(--yellow);color:#111;border:none;border-radius:16px;padding:14px 20px;display:flex;align-items:center;gap:8px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 6px 10px rgba(0,0,0,.2);cursor:pointer;z-index:150;transition:.2s}
+.fab:hover{background:#E6B800;box-shadow:0 8px 15px rgba(0,0,0,.25)}
+.fab:active{transform:scale(.97)}
+
+/* BOTTOM BAR */
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;background:var(--green);border-top:3px solid var(--yellow);z-index:120;padding:10px 20px}
+.bottom-bar-inner{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bb-label{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.7)}
+.bb-val{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:24px;color:var(--yellow)}
+.bb-actions{margin-left:auto;display:flex;gap:8px}
+.btn-secondary{background:transparent;color:rgba(255,255,255,.85);border:1px solid rgba(255,255,255,.35);padding:8px 16px;border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;font-weight:600;font-size:14px;cursor:pointer;transition:.15s}
+.btn-secondary:hover{border-color:rgba(255,255,255,.6);color:#fff;background:rgba(255,255,255,.05)}
+
 /* MODAL */
-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(26,28,24,.4);z-index:400;align-items:center;justify-content:center;padding:20px}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:400;align-items:flex-end;justify-content:center}
 .modal-overlay.open{display:flex}
-.modal{background:#fff;border:1px solid var(--border);border-radius:12px;width:100%;max-width:560px;max-height:calc(100vh - 40px);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 25.6px 57.6px rgba(26,28,24,.22),0 4.8px 14.4px rgba(26,28,24,.18);animation:modalIn 180ms ease}
-@keyframes modalIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.modal{animation:none}}
-.modal-head{background:#fff;border-bottom:1px solid var(--border);padding:14px 20px;display:flex;align-items:center;gap:12px}
-.modal-head h2{font-weight:700;font-size:18px;color:var(--text)}
-.modal-close{margin-left:auto;background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;line-height:1;padding:4px 8px;border-radius:6px}
-.modal-close:hover{background:#f5f8f1;color:var(--text)}
+.modal{background:var(--surface);border-radius:28px 28px 0 0;width:100%;max-width:560px;max-height:92vh;overflow:hidden;display:flex;flex-direction:column;animation:slideUp .3s ease}
+@media(min-width:600px){.modal-overlay{align-items:center;padding:20px}.modal{border-radius:var(--radius);max-height:90vh}}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal-handle{display:flex;justify-content:center;padding:12px 0 4px;cursor:grab}
+.modal-handle-bar{width:32px;height:4px;background:#E0E0E0;border-radius:2px}
+@media(min-width:600px){.modal-handle{display:none}}
+.modal-head{background:var(--green);padding:16px 20px;display:flex;align-items:center;gap:12px}
+.modal-head h2{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:20px;color:var(--yellow)}
+.modal-close{margin-left:auto;background:none;border:none;color:rgba(255,255,255,.8);font-size:22px;cursor:pointer;line-height:1;padding:4px}
+.modal-stripe{height:3px;background:var(--yellow);flex-shrink:0}
 .modal-body{padding:20px;overflow-y:auto;flex:1}
 
 /* FORM */
 .form-group{margin-bottom:16px}
-.form-label{display:block;font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);margin-bottom:5px}
-.form-input,.form-select{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;background:#fff;color:var(--text);outline:none;transition:border-color 140ms ease,box-shadow 140ms ease;-webkit-appearance:none}
+.form-label{display:block;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px}
+.form-input,.form-select{width:100%;padding:12px 14px;border:1.5px solid #E0E0E0;border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;font-size:15px;background:var(--surface);color:var(--text);outline:none;transition:.2s;-webkit-appearance:none}
 .form-input:focus,.form-select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(64,89,54,.12)}
 .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:480px){.form-row{grid-template-columns:1fr}}
 .crit-options{display:flex;gap:8px;flex-wrap:wrap}
 .crit-opt input[type=radio]{display:none}
-.crit-opt label{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--border);font-size:13px;font-weight:600;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease}
+.crit-opt label{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:var(--radius-chip);border:1.5px solid #E0E0E0;font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:.15s}
 .crit-opt input[type=radio]:checked + label.alta{background:rgba(164,38,44,.12);border-color:var(--c-alta);color:var(--c-alta)}
 .crit-opt input[type=radio]:checked + label.media{background:var(--s-pend-bg);border-color:var(--c-media);color:var(--c-media)}
 .crit-opt input[type=radio]:checked + label.baja{background:var(--s-done-bg);border-color:var(--c-baja);color:var(--c-baja)}
 .crit-opt label.urgente{border-color:var(--c-urgente);color:var(--c-urgente)}
 .crit-opt input[type=radio]:checked + label.urgente{background:var(--c-urgente);border-color:var(--c-urgente);color:#fff}
-.btn-primary{width:100%;padding:11px;border:none;border-radius:8px;background:var(--green);color:#fff;font-weight:600;font-size:15px;cursor:pointer;transition:background 140ms ease;margin-top:4px}
-.btn-primary:hover{background:var(--green-mid)}
+.btn-primary{width:100%;padding:14px;border:none;border-radius:var(--radius-sm);background:var(--yellow);color:#111;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:16px;letter-spacing:.5px;cursor:pointer;transition:.2s;margin-top:4px}
+.btn-primary:hover{background:#E6B800}
 
 /* SHEETS MODAL */
 .sheets-input{display:flex;gap:8px;margin-top:4px}
 .sheets-input input{flex:1}
-.sheets-btn{padding:9px 16px;background:var(--green);color:#fff;border:none;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease}
-.sheets-btn:hover{background:var(--green-mid)}
+.sheets-btn{padding:12px 18px;background:var(--green);color:#fff;border:none;border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;transition:.15s}
+.sheets-btn:hover{background:var(--green-dark)}
 .sheets-status{font-size:13px;color:var(--text-muted);margin-top:8px;min-height:20px}
 
-.snackbar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#242423;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;z-index:500;opacity:0;transition:opacity .2s ease,transform .2s ease;pointer-events:none;white-space:nowrap;box-shadow:0 6.4px 14.4px rgba(26,28,24,.13),0 1.2px 3.6px rgba(26,28,24,.1)}
+/* RESPONSIVE */
+@media(max-width:768px){
+  .logo-sub{display:none}
+  .header-stats .stat-chip{font-size:11px;padding:3px 8px}
+  .main-layout{padding:16px 10px 40px}
+  .prod-table{display:none}
+  .prod-cards{display:block}
+  .fab{bottom:80px;right:14px;padding:12px 16px;font-size:14px}
+  .section-title{font-size:17px}
+}
+@media(max-width:480px){.header-stats{display:none}}
+
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.chip-estado.en_proceso{animation:none}
+
+.snackbar{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:#323232;color:#fff;padding:10px 20px;border-radius:var(--radius-chip);font-family:system-ui,'Segoe UI',sans-serif;font-size:14px;z-index:500;opacity:0;transition:.3s;pointer-events:none;white-space:nowrap}
 .snackbar.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 @media print{
-  header,.filter-bar,.modal-overlay,.snackbar,.btn-del,.btn-formula,.progress-card{display:none!important}
+  header,.section-nav,.filter-bar,.fab,.bottom-bar,
+  .modal-overlay,.snackbar,.btn-del,.btn-formula,
+  .progress-card,.prod-cards{display:none!important}
   body{background:#fff;font-size:12px}
   .main-layout{padding:0;max-width:100%}
   .section{margin-bottom:16px;break-inside:avoid}
   .section-header{border-bottom:1px solid #ccc;margin-bottom:8px}
   .section-title{font-size:14px}
-  .prod-table{width:100%;font-size:11px;box-shadow:none}
+  .prod-table{display:table!important;width:100%;border-collapse:collapse;font-size:11px}
   .prod-table th{background:#405936!important;color:#fff!important;padding:5px 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .prod-table td{padding:5px 8px;border-bottom:1px solid #eee}
-  .chip-estado,.chip-crit{padding:2px 6px;font-size:10px;border:1px solid #ccc;border-radius:4px;animation:none}
+  .chip-estado,.chip-crit{padding:2px 6px;font-size:10px;border:1px solid #ccc;border-radius:4px}
   .pres-detail-row{display:table-row!important}
   .pres-detail-row td{background:#fff!important;padding:2px 8px 6px}
+  .pres-toggle{display:none!important}
   .pres-detail{padding-left:14px}
+  .pres-line{border:none;background:none;padding:1px 0;max-width:none}
   #print-header{display:block!important}
 }
-#print-header{display:none;text-align:center;margin-bottom:16px}
-#print-header h1{font-size:20px;font-weight:700;color:#405936}
+#print-header{display:none;text-align:center;margin-bottom:16px;font-family:system-ui,'Segoe UI',sans-serif}
+#print-header h1{font-size:20px;font-weight:800;color:#405936}
 #print-header p{font-size:12px;color:#666}
 
 /* MODAL FÓRMULA */
-.formula-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px;font-variant-numeric:tabular-nums}
-.formula-table th{background:#f7f9f4;color:var(--text-muted);padding:8px 10px;text-align:left;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-bottom:1px solid var(--border)}
-.formula-table td{padding:8px 10px;border-bottom:1px solid #eef1ea;vertical-align:middle}
+.formula-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.formula-table th{background:var(--green);color:#fff;padding:8px 10px;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.formula-table th:first-child{border-radius:0}
+.formula-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
 .formula-table tr:last-child td{border-bottom:none}
-.formula-aviso{background:var(--s-pend-bg);border:1px solid var(--s-pend-border);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--s-pend-c);margin-top:8px}
+.formula-table tr:nth-child(even) td{background:var(--green-light)}
+.f-ok{color:var(--c-baja);font-weight:700}
+.f-warn{color:var(--c-media);font-weight:700}
+.f-short{color:var(--c-alta);font-weight:700}
+.stock-bar-wrap{width:80px;height:6px;background:#E0E0E0;border-radius:3px;display:inline-block;vertical-align:middle;margin-left:6px}
+.stock-bar-fill{height:100%;border-radius:3px;transition:.3s}
+.formula-aviso{background:var(--s-pend-bg);border:1px solid var(--s-pend-border);border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;color:var(--s-pend-c);margin-top:8px}
+.dia-nav-btn{background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:4px;padding:2px 7px;cursor:pointer;font-size:11px;font-weight:700;line-height:1.6}
+.dia-nav-btn:hover{background:rgba(255,255,255,.3)}
+.fecha-futura{color:var(--yellow)!important}
 .formula-spinner{text-align:center;padding:32px;color:var(--text-muted);font-size:14px}
-.formula-header-info{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:4px}
-.formula-info-chip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--green-light);color:var(--green-dark);border:1px solid rgba(64,89,54,.2)}
-
-/* TERMINADOS */
-.registros-table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1.6px 3.6px rgba(26,28,24,.13),0 .3px .9px rgba(26,28,24,.1)}
-.registros-table th{font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);background:#f7f9f4;padding:8px 14px;text-align:left;border-bottom:1px solid var(--border)}
-.registros-table td{background:#fff;padding:10px 14px;font-size:14px;border-bottom:1px solid #eef1ea;vertical-align:middle;font-variant-numeric:tabular-nums}
+.registros-table{width:100%;border-collapse:collapse;border-radius:var(--radius);overflow:hidden;box-shadow:var(--elev-1)}
+.registros-table th{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-muted);background:#F8F8F8;padding:10px 16px;text-align:left;border-bottom:1px solid var(--border)}
+.registros-table td{background:var(--surface);padding:12px 16px;font-size:14px;border-bottom:1px solid #F0F0F0;vertical-align:middle}
 .registros-table tr:last-child td{border-bottom:none}
-.registros-table tr:hover td{background:#f5f8f1}
-
-/* Sucursal y depósitos: pie del modal de conciliación, justo antes de los botones finales. */
+.registros-table tr:hover td{background:#FAFAFA}
+.formula-header-info{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:4px}
+.formula-info-chip{font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;padding:4px 10px;border-radius:var(--radius-chip);background:var(--green-light);color:var(--green-dark);border:1px solid rgba(64,89,54,.2)}
+/* ═══ MD3 PATCH (match planificación) ═══ */
+body{font-family:system-ui,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.logo-text,.logo-sub,.section-title,.section-badge,.section-count,.sec-tab,.stat-chip,.progress-label,.progress-pct,.chip-estado,.chip-crit,.card-name,.card-qty,.card-qty-label,.modal-head h2,.form-label,.btn-primary,.filter-chip,.empty-title,.prod-table th,.formula-table th,.formula-info-chip,.dia-nav-btn{font-family:system-ui,'Segoe UI',sans-serif}
+header{box-shadow:var(--elev-2)}
+.progress-card{box-shadow:var(--elev-1);border:none;border-radius:var(--radius-lg)}
+.prod-table{box-shadow:var(--elev-1);border:none}
+.prod-card{box-shadow:var(--elev-1);border:none;border-radius:var(--radius)}
+.section-count{border-radius:var(--radius-chip)}
+.chip-crit{border-radius:var(--radius-chip)}
+.modal{border-radius:var(--radius-xl)}
+.btn-primary{border-radius:var(--radius-chip)}
+.snackbar{border-radius:var(--radius-sm);font-family:system-ui,'Segoe UI',sans-serif;box-shadow:var(--elev-3)}
+.btn-del{border-radius:50%}
+.sec-tab,.filter-chip,.chip-estado,.btn-primary,.hdr-menu-btn,.dia-nav-btn,.hdr-menu-list button{position:relative;overflow:hidden}
+.md-ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.22;transform:scale(0);animation:md-ripple .5s ease-out;pointer-events:none}
+@keyframes md-ripple{to{transform:scale(2.2);opacity:0}}
+.hdr-menu{position:relative;flex-shrink:0}
+.hdr-menu-btn{background:rgba(255,255,255,.12);border:none;color:#fff;width:40px;height:40px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer;transition:background .15s}
+.hdr-menu-btn:hover{background:rgba(255,255,255,.22)}
+.hdr-menu-list{display:none;position:absolute;right:0;top:48px;background:var(--surface);border-radius:var(--radius-sm);box-shadow:var(--elev-3);min-width:210px;padding:8px;z-index:300;flex-direction:column;gap:2px}
+.hdr-menu-list.open{display:flex;animation:md-menu .15s ease}
+@keyframes md-menu{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.hdr-menu-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;padding:11px 14px;border-radius:8px;font-family:system-ui,'Segoe UI',sans-serif;font-size:14px;color:var(--text);cursor:pointer;transition:background .12s}
+.hdr-menu-list button:hover{background:rgba(64,89,54,.08)}
+.hdr-total{font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;color:rgba(255,255,255,.85);white-space:nowrap;letter-spacing:.5px}
+.hdr-total b{color:var(--yellow);font-weight:800;font-size:17px;margin-left:3px}
+@media(max-width:480px){.hdr-total{display:none}}
+/* Sucursal destino de los terminados. Vive en el pie del modal de conciliación, sobre
+   fondo claro, justo antes de los botones que disparan los movimientos finales. */
 .hdr-suc{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.hdr-suc-lbl{font-size:13px;color:var(--text-muted);font-weight:600}
-.hdr-suc-select{font-family:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--text);max-width:210px;cursor:pointer}
-.hdr-suc-select:focus{outline:none;border-color:var(--green)}
+.hdr-suc-lbl{font-family:system-ui,'Segoe UI',sans-serif;font-size:13px;color:var(--text-muted);letter-spacing:.5px;font-weight:700}
+.hdr-suc-select{font-family:inherit;font-size:12px;padding:6px 10px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:#fff;color:var(--text);max-width:210px;cursor:pointer}
+.hdr-suc-select:focus{outline:none;border-color:var(--green-dark)}
 .hdr-suc-select:disabled{opacity:.6;cursor:not-allowed}
+@media(max-width:640px){.hdr-suc-select{max-width:150px}}
 
-/* CALENDARIO */
-.cal-day{padding:9px 4px;border-radius:8px;text-align:center;font-weight:600;font-size:15px;cursor:default;transition:background-color 140ms ease;position:relative;color:var(--text-muted);min-height:38px;font-variant-numeric:tabular-nums}
+/* ═══ FILTROS + VISIBILIDAD (monitor grande) ═══ */
+.section-inner{align-items:center;gap:10px}
+.nav-toggle{display:flex;background:rgba(0,0,0,.20);border-radius:999px;padding:3px;gap:2px;flex-shrink:0}
+.nav-toggle-btn{background:none;border:none;color:rgba(255,255,255,.72);font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;letter-spacing:.5px;text-transform:uppercase;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:.15s}
+.nav-toggle-btn:hover{color:#fff}
+.nav-toggle-btn.active{background:var(--yellow);color:#111}
+.nav-divider{width:1px;align-self:stretch;background:rgba(255,255,255,.22);margin:6px 0}
+.sec-chips{display:flex;gap:3px;align-items:center;overflow-x:auto;scrollbar-width:none}
+.sec-chips::-webkit-scrollbar{display:none}
+.sec-tab{font-size:15px}
+.filter-bar{background:var(--surface);box-shadow:var(--elev-1);border-bottom:none}
+.filter-inner{padding:12px 16px;gap:10px}
+.filter-chip{font-size:15px;font-weight:700;padding:10px 18px;border-radius:999px;border:2px solid var(--border);color:var(--text-muted);gap:8px}
+.filter-chip .chip-dot{width:11px;height:11px}
+.filter-chip .fcount{font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:13px;background:rgba(0,0,0,.07);padding:2px 9px;border-radius:999px;min-width:24px;text-align:center;color:inherit}
+.filter-chip:hover{border-color:var(--green);color:var(--green)}
+.filter-chip.active{box-shadow:var(--elev-1)}
+.filter-chip.f-all.active{background:var(--green);border-color:var(--green);color:#fff}
+.filter-chip.f-all.active .fcount{background:rgba(255,255,255,.25)}
+.filter-chip.f-pend.active{background:var(--s-pend-bg);border-color:var(--s-pend-c);color:var(--s-pend-c)}
+.filter-chip.f-prog.active{background:var(--s-prog-bg);border-color:var(--s-prog-c);color:var(--s-prog-c)}
+.filter-chip.f-done.active{background:var(--s-done-bg);border-color:var(--c-baja);color:var(--c-baja)}
+.filter-chip.f-alta.active{background:rgba(164,38,44,.12);border-color:var(--c-alta);color:var(--c-alta)}
+.filter-chip.f-urgente.active{background:var(--c-urgente);border-color:var(--c-urgente);color:#fff}
+.prod-table td{font-size:16px;padding:14px 16px}
+.prod-table th{font-size:12px;padding:10px 16px}
+.section-title{font-size:22px}
+.section-count{font-size:13px}
+.card-name{font-size:19px}
+.card-pres{font-size:14px}
+.chip-estado{font-size:14px;padding:8px 16px}
+.chip-crit{font-size:12px;padding:4px 10px}
+@media(min-width:1500px){
+  .main-layout{max-width:1500px}
+  .prod-table td{font-size:17px;padding:16px 18px}
+  .section-title{font-size:24px}
+  .card-name{font-size:20px}
+}
+/* ── Calendario ── */
+.cal-day{padding:9px 4px;border-radius:var(--radius-sm);text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:16px;cursor:default;transition:.12s;position:relative;color:var(--text-muted);min-height:38px}
 .cal-day.has-orders{color:var(--text);background:var(--green-light);cursor:pointer}
 .cal-day.has-orders:hover{background:var(--green-mid);color:#fff}
 .cal-day.has-orders::after{content:'';position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:var(--green)}
 .cal-day.today{outline:2px solid var(--green);outline-offset:-2px;color:var(--green-dark)}
 .cal-day.selected{background:var(--green)!important;color:#fff!important}
 .cal-day.selected::after{background:#fff!important}
-
-/* COLOR DE FILA POR CRITICIDAD (borde izquierdo + tinte) */
-#board .prod-table tbody tr.crit-alta td{background:rgba(164,38,44,.05)}
-#board .prod-table tbody tr.crit-alta td:first-child{box-shadow:inset 4px 0 0 var(--c-alta)}
-#board .prod-table tbody tr.crit-media td{background:rgba(138,93,0,.04)}
-#board .prod-table tbody tr.crit-media td:first-child{box-shadow:inset 4px 0 0 var(--c-media)}
-#board .prod-table tbody tr.crit-baja td:first-child{box-shadow:inset 4px 0 0 var(--c-baja)}
-#board .prod-table tbody tr.crit-alta:hover td{background:rgba(164,38,44,.1)!important}
-#board .prod-table tbody tr.crit-media:hover td{background:rgba(138,93,0,.08)!important}
-#board .prod-table tbody tr.crit-baja:hover td{background:#f5f8f1!important}
+#headerDate{cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.5);transition:.12s}
+#headerDate:hover{border-bottom-color:#fff;opacity:.9}
+/* ── Color de fila por criticidad ── */
+#board .prod-table tbody tr.crit-alta td{background:rgba(186,26,26,.06)}
+#board .prod-table tbody tr.crit-alta td:first-child{box-shadow:inset 5px 0 0 var(--c-alta)}
+#board .prod-table tbody tr.crit-media td{background:rgba(227,106,0,.04)}
+#board .prod-table tbody tr.crit-media td:first-child{box-shadow:inset 5px 0 0 var(--c-media)}
+#board .prod-table tbody tr.crit-baja td:first-child{box-shadow:inset 5px 0 0 var(--c-baja)}
+#board .prod-table tbody tr.crit-alta:hover td{background:rgba(186,26,26,.11)!important}
+#board .prod-table tbody tr.crit-media:hover td{background:rgba(227,106,0,.09)!important}
+#board .prod-table tbody tr.crit-baja:hover td{background:rgba(56,142,60,.05)!important}
 #board .prod-table tbody tr.crit-urgente td{animation:urgenteRow 1s ease-in-out infinite}
-#board .prod-table tbody tr.crit-urgente td:first-child{box-shadow:inset 8px 0 0 var(--c-urgente)!important}
+#board .prod-table tbody tr.crit-urgente td:first-child{box-shadow:inset 9px 0 0 var(--c-urgente)!important}
 #board .prod-table tbody tr.crit-urgente td:first-child::before{content:'🚨 ';font-size:14px}
 #board .prod-table tbody tr.crit-urgente:hover td{background:rgba(255,23,68,.3)!important}
 @keyframes urgenteRow{0%,100%{background:rgba(255,23,68,.08)}50%{background:rgba(255,23,68,.28)}}
-@media(prefers-reduced-motion:reduce){.chip-crit.urgente,#board .prod-table tbody tr.crit-urgente td{animation:none}}
+.prod-card.crit-urgente{border:3px solid var(--c-urgente);animation:urgenteCard 1s ease-in-out infinite}
+@keyframes urgenteCard{0%,100%{box-shadow:0 0 0 0 rgba(255,23,68,.65)}50%{box-shadow:0 0 0 9px rgba(255,23,68,0)}}
+.board-wrap{display:flex;gap:16px;align-items:flex-start}
+.notas-dia{flex:0 0 250px;max-width:250px;position:sticky;top:12px;background:#FFF8E1;border:1px solid #FFE082;border-left:5px solid #FFB300;border-radius:var(--radius);padding:14px 16px;box-shadow:var(--elev-1);font-size:15px;line-height:1.55;color:#5D4037;white-space:pre-wrap;word-break:break-word}
+.notas-dia .notas-dia-tit{font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:13px;letter-spacing:1px;text-transform:uppercase;color:#F57F17;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+@media(max-width:860px){.board-wrap{flex-direction:column}.notas-dia{position:static;flex-basis:auto;max-width:none;width:100%}}
 </style>
 </head>
-<body class="font-body">
+<body>
 
-<div class="sticky top-0 z-20">
-<header class="acrylic border-b border-borde shadow-fluent">
-  <div class="filo-amarillo">
-    <div class="max-w-[1500px] mx-auto px-4 py-2.5 flex items-center gap-4">
-      <h1 class="font-disp text-xl font-bold whitespace-nowrap">PRODUCCIÓN DEL DÍA</h1>
-      <span class="hdr-fecha text-sm">
-        <button type="button" class="dia-nav-btn" onclick="cambiarDiaFiltro(-1)" title="Día anterior" aria-label="Día anterior">◀</button>
-        <span id="headerDate" onclick="openCalModal()" title="Ver calendario"></span>
-        <button type="button" class="dia-nav-btn" onclick="cambiarDiaFiltro(1)" title="Día siguiente" aria-label="Día siguiente">▶</button>
-      </span>
-      <button type="button" class="hdr-vista-btn" id="btnViewCargadas" onclick="switchView(viewMode==='cargadas'?'board':'cargadas')">✅ Terminados</button>
-      <button type="button" class="hdr-vista-btn sec" onclick="openHistorial()">📋 Historial</button>
-      <div class="header-stats" id="headerStats"></div>
-      <span class="hdr-total">Total <b id="bbTotal">—</b></span>
-      <div class="ml-auto flex items-center gap-2">
-        <div class="hdr-menu">
-          <button type="button" class="hdr-menu-btn" id="hdrMenuBtn" title="Opciones" aria-label="Opciones">⋮</button>
-          <div class="hdr-menu-list" id="hdrMenuList">
-            <button type="button" onclick="printOrders();cerrarHdrMenu()">🖨 Imprimir</button>
-            <button type="button" onclick="confirmCerrarDia();cerrarHdrMenu()">✅ Cerrar día</button>
-            <button type="button" onclick="confirmClearDay();cerrarHdrMenu()">🗑 Limpiar día</button>
-          </div>
-        </div>
+<header>
+  <div class="header-inner">
+    <div class="logo-wrap">
+      <img src="/favicon.png" class="logo-svg" alt="Apidelta">
+      <div style="display:flex;align-items:baseline">
+        <span class="logo-text">Apidelta</span>
+        <span class="logo-sub">Producción del Día</span>
+      </div>
+    </div>
+    <span class="header-date" style="display:flex;align-items:center;gap:4px">
+      <button class="dia-nav-btn" onclick="cambiarDiaFiltro(-1)" title="Día anterior">◀</button>
+      <span id="headerDate" onclick="openCalModal()" title="Ver calendario"></span>
+      <button class="dia-nav-btn" onclick="cambiarDiaFiltro(1)" title="Día siguiente">▶</button>
+    </span>
+    <div class="header-stats" id="headerStats"></div>
+    <span class="hdr-total">Total <b id="bbTotal">—</b></span>
+    <div class="hdr-menu">
+      <button class="hdr-menu-btn" id="hdrMenuBtn" title="Opciones" aria-label="Opciones">⋮</button>
+      <div class="hdr-menu-list" id="hdrMenuList">
+        <button onclick="openHistorial();cerrarHdrMenu()">📋 Historial</button>
+        <button onclick="printOrders();cerrarHdrMenu()">🖨 Imprimir</button>
+        <button onclick="confirmCerrarDia();cerrarHdrMenu()">✅ Cerrar día</button>
+        <button onclick="confirmClearDay();cerrarHdrMenu()">🗑 Limpiar día</button>
       </div>
     </div>
   </div>
-  <nav id="sectionNav" class="max-w-[1500px] mx-auto px-4 flex items-center gap-3">
-    <div class="nav-acciones">
-      <button type="button" class="nav-accion-btn" onclick="abrirTareaExtraModal()">⚡ Tarea extra</button>
-      <button type="button" class="nav-accion-btn" onclick="abrirCargaManualModal()">📦 Carga manual</button>
+</header>
+<div class="stripe"></div>
+<div class="stripe-green"></div>
+
+<nav class="section-nav" id="sectionNav">
+  <div class="section-inner">
+    <button class="nav-toggle-btn" style="background:#7c3aed;color:#fff;border-color:#7c3aed" onclick="abrirTareaExtraModal()">⚡ Tarea extra</button>
+    <button class="nav-toggle-btn" style="background:#1d4ed8;color:#fff;border-color:#1d4ed8" onclick="abrirCargaManualModal()">📦 Carga manual</button>
+    <div class="nav-divider"></div>
+    <div class="nav-toggle">
+      <button class="nav-toggle-btn active" data-mode="categoria" onclick="setNavMode('categoria')">📦 Categoría</button>
+      <button class="nav-toggle-btn" data-mode="responsable" onclick="setNavMode('responsable')">👤 Responsable</button>
     </div>
+    <div class="nav-divider"></div>
+    <button class="nav-toggle-btn" id="btnViewCargadas" onclick="switchView('cargadas')">✅ Terminados</button>
     <div class="nav-divider" id="navDividerChips"></div>
     <div class="sec-chips" id="sectionChips"></div>
-  </nav>
-</header>
+  </div>
+</nav>
+
 <div class="filter-bar">
   <div class="filter-inner" id="filterChips"></div>
-</div>
 </div>
 
 <div id="print-header">
@@ -397,6 +494,8 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL NUEVA ORDEN -->
 <div class="modal-overlay" id="addModal">
   <div class="modal">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📋</span>
       <h2 id="modalTitle">Nueva orden</h2>
@@ -411,7 +510,7 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
         <label class="form-label">Código de producto *</label>
         <div style="display:flex;gap:8px;align-items:center">
           <input class="form-input" id="fCodigoInput" placeholder="Ej: 1234" autocomplete="off"
-            style="font-weight:700;font-size:17px;letter-spacing:1px"
+            style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:17px;letter-spacing:1px"
             oninput="onCodigoInput()" onblur="lookupProducto()">
           <div id="codigoStatus" style="font-size:20px;flex-shrink:0;width:24px;text-align:center"></div>
         </div>
@@ -444,7 +543,7 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
           <label class="form-label" id="lbCantidad">Cantidad *</label>
           <div style="display:flex;align-items:center;gap:8px">
             <input class="form-input" id="fCantidad" type="number" min="0" step="1" placeholder="0" style="flex:1">
-            <span id="lbCantidadUnit" style="font-weight:700;font-size:16px;color:var(--text-muted);white-space:nowrap;min-width:24px">u.</span>
+            <span id="lbCantidadUnit" style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:16px;color:var(--text-muted);white-space:nowrap;min-width:24px">u.</span>
           </div>
         </div>
       </div>
@@ -494,6 +593,8 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
      módulo y no deja formatear el detalle de lo que se va a escribir en SiGA. -->
 <div class="modal-overlay" id="confirmProdModal">
   <div class="modal">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px" id="confirmProdIcono">⚠</span>
       <h2 id="confirmProdTitulo">Confirmar</h2>
@@ -511,6 +612,8 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 
 <div class="modal-overlay" id="sheetsModal">
   <div class="modal">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📊</span>
       <h2>Importar desde Google Sheets</h2>
@@ -526,7 +629,7 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
         <div class="sheets-status" id="sheetsStatus"></div>
       </div>
       <div style="background:var(--bg);border-radius:var(--radius-sm);padding:14px;margin-top:4px">
-        <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">Formato esperado</div>
+        <div style="font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">Formato esperado</div>
         <code style="font-size:12px;color:var(--text);line-height:1.8;display:block">
           seccion,producto,presentacion,cantidad,criticidad<br>
           MIELES,Miel Trébol,500g,120,Alta<br>
@@ -542,14 +645,12 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 
 <!-- HISTORIAL OVERLAY (pantalla completa) -->
 <div id="historialOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:300;overflow-y:auto">
-  <div class="hist-band"><div class="hist-band-inner">
-      <button onclick="closeHistorial()" class="hist-volver">← Volver</button>
-      <h2>Historial de producción</h2>
-      <input type="search" id="histBuscar" class="hist-buscar" placeholder="🔍 Buscar producto…" oninput="renderHistorial(_histRegistros)" style="margin-left:auto">
-      <input type="search" id="histBuscarTambor" class="hist-buscar" placeholder="🛢️ N° tambor" oninput="renderHistorial(_histRegistros)" style="width:140px">
-      <span id="historialCount" class="hist-count"></span>
-  </div></div>
   <div style="max-width:900px;margin:0 auto;padding:20px 16px 80px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;padding-bottom:14px;border-bottom:2px solid var(--border)">
+      <button onclick="closeHistorial()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;color:var(--text-muted)">← Volver</button>
+      <h2 style="font-family:system-ui,'Segoe UI',sans-serif;font-size:22px;font-weight:800;color:var(--text)">Historial de producción</h2>
+      <span id="historialCount" style="margin-left:auto;font-size:12px;color:var(--text-muted)"></span>
+    </div>
     <div id="historialBody"><div style="text-align:center;padding:48px;color:var(--text-muted)">Cargando...</div></div>
   </div>
 </div>
@@ -558,12 +659,12 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <div id="conciliacionOverlay" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:320;overflow-y:auto">
   <div style="max-width:1000px;margin:0 auto;padding:20px 16px 40px">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;padding-bottom:14px;border-bottom:2px solid var(--border);flex-wrap:wrap">
-      <button onclick="closeConciliacion()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:700;font-size:14px;color:var(--text-muted)">← Volver</button>
-      <h2 style="font-size:22px;font-weight:700;color:var(--text)">Verificación de producción</h2>
+      <button onclick="closeConciliacion()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:7px 14px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;color:var(--text-muted)">← Volver</button>
+      <h2 style="font-family:system-ui,'Segoe UI',sans-serif;font-size:22px;font-weight:800;color:var(--text)">Verificación de producción</h2>
       <span id="concFechaLabel" style="margin-left:auto;font-size:12px;color:var(--text-muted)"></span>
     </div>
     <div id="conciliacionBody"><div style="text-align:center;padding:48px;color:var(--text-muted)">Cargando conciliación…</div></div>
-    <div id="conciliacionFooter" style="display:none;position:sticky;bottom:0;margin-top:20px;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 -2px 10px rgba(0,0,0,.06);gap:10px;align-items:center;flex-wrap:wrap">
+    <div id="conciliacionFooter" style="display:none;position:sticky;bottom:0;margin-top:20px;padding:12px 14px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);box-shadow:0 -2px 10px rgba(0,0,0,.06);gap:10px;align-items:center;flex-wrap:wrap">
       <span class="hdr-suc" title="Sucursal a la que ingresan los productos terminados">
         <span class="hdr-suc-lbl">Sucursal destino</span>
         <select id="selSucursalProd" class="hdr-suc-select"></select>
@@ -586,11 +687,11 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
       <button id="concRegistrarBtn"
         title="Da de alta los productos terminados y de baja los componentes usados, en un único movimiento de SiGA."
         onclick="registrarMovimientoProduccion()"
-        style="background:var(--green);border:none;border-radius:8px;padding:9px 16px;cursor:pointer;font-size:14px;font-weight:600;color:#fff">✔ Registrar movimiento</button>
+        style="background:var(--green-dark);border:none;border-radius:var(--radius-chip);padding:10px 18px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:14px;font-weight:800;color:#fff;letter-spacing:.3px">✔ Registrar movimiento</button>
       <!-- Alternativa manual al movimiento automático: mismo CSV de siempre para subir a SiGA a mano. -->
       <button title="Genera el CSV de producción del día para subirlo a mano a SiGA (no escribe stock)"
         onclick="exportarConciliacionCSV()"
-        style="background:transparent;border:1px solid var(--border);border-radius:8px;padding:10px 18px;cursor:pointer;font-size:14px;font-weight:700;color:var(--text-muted)">⬇ Descargar CSV</button>
+        style="background:transparent;border:1.5px solid var(--border);border-radius:var(--radius-chip);padding:10px 18px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:var(--text-muted)">⬇ Descargar CSV</button>
       <span id="concRegistrarNota" style="font-size:11px;color:var(--text-muted);flex:1;min-width:180px">Escribe stock real en SiGA. Se puede revertir desde 🧾 Movimientos en Planificación.</span>
     </div>
   </div>
@@ -599,11 +700,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL FÓRMULA -->
 <div class="modal-overlay" id="formulaModal">
   <div class="modal" style="max-width:680px">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">🧪</span>
       <div>
         <h2 id="formulaTitle">Fórmula</h2>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px" id="formulaSubtitle"></div>
+        <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px" id="formulaSubtitle"></div>
       </div>
       <span id="formulaTambor" style="margin-left:auto"></span>
       <button class="modal-close" onclick="closeFormulaModal()">✕</button>
@@ -617,11 +720,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL TAMBOR (solo para MIEL) -->
 <div class="modal-overlay" id="tamborModal">
   <div class="modal" style="max-width:400px">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">🍯</span>
       <div>
         <h2>Número de tambor</h2>
-        <div id="tamborProducto" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
+        <div id="tamborProducto" style="font-size:12px;color:rgba(255,255,255,.7);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeTamborModal()">✕</button>
     </div>
@@ -629,7 +734,7 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
       <div class="form-group">
         <label class="form-label">Nº de tambor *</label>
         <input class="form-input" id="fTambor" type="text" placeholder="Ej: T-42" autocomplete="off"
-          style="font-weight:700;font-size:22px;letter-spacing:2px"
+          style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:22px;letter-spacing:2px"
           onkeydown="if(event.key==='Enter')confirmTambor()">
       </div>
       <button class="btn-primary" onclick="confirmTambor()">Confirmar</button>
@@ -640,6 +745,8 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL CALENDARIO -->
 <div class="modal-overlay" id="calModal">
   <div class="modal" style="max-width:500px">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📅</span>
       <h2>Calendario de producción</h2>
@@ -648,17 +755,17 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
     <div class="modal-body" style="padding:16px 20px 20px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
         <button class="dia-nav-btn" onclick="navCalMes(-1)" style="font-size:15px;padding:5px 14px">◀</button>
-        <span id="calMonthLabel" style="font-weight:700;font-size:18px;color:var(--text)"></span>
+        <span id="calMonthLabel" style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px;color:var(--text)"></span>
         <button class="dia-nav-btn" onclick="navCalMes(1)" style="font-size:15px;padding:5px 14px">▶</button>
       </div>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px">
-        <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">DOM</div>
-        <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">LUN</div>
-        <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">MAR</div>
-        <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">MIÉ</div>
-        <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">JUE</div>
-        <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">VIE</div>
-        <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">SÁB</div>
+        <div style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">DOM</div>
+        <div style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">LUN</div>
+        <div style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">MAR</div>
+        <div style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">MIÉ</div>
+        <div style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">JUE</div>
+        <div style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">VIE</div>
+        <div style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;font-weight:700;color:var(--text-muted);padding:3px">SÁB</div>
       </div>
       <div id="calGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px"></div>
       <div id="calPreview" style="margin-top:14px;min-height:56px"></div>
@@ -667,13 +774,37 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 </div>
 
 <!-- MODAL CONFIRMACIÓN GENÉRICO -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
+    <div class="modal-head">
+      <span id="confirmIcon" style="font-size:22px">❓</span>
+      <h2 id="confirmTitle">Confirmar</h2>
+      <button class="modal-close" onclick="resolveConfirm(false)">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="confirmMsg" style="font-size:15px;line-height:1.65;color:var(--text);margin-bottom:24px"></p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+        <button id="confirmCancelBtn" onclick="resolveConfirm(false)"
+          style="padding:11px 20px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:transparent;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
+<button id="confirmOkBtn" onclick="resolveConfirm(true)"
+          style="padding:11px 22px;border-radius:var(--radius-chip);border:none;background:var(--yellow);color:#111;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:14px;cursor:pointer;letter-spacing:.3px">Confirmar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDITAR REGISTRO TERMINADO -->
 <div class="modal-overlay" id="rcEditModal">
   <div class="modal" style="max-width:460px">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">✏️</span>
       <div>
         <h2 id="rcEditTitle">Editar registro</h2>
-        <div id="rcEditSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px"></div>
+        <div id="rcEditSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeRcEditModal()">✕</button>
     </div>
@@ -684,11 +815,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL COMPONENTES CARGADOS -->
 <div class="modal-overlay" id="rcCompModal">
   <div class="modal" style="max-width:460px">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">📦</span>
       <div>
         <h2 id="rcCompTitle">Componentes</h2>
-        <div id="rcCompSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px"></div>
+        <div id="rcCompSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeRcCompModal()">✕</button>
     </div>
@@ -699,11 +832,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL TAREA EXTRA -->
 <div class="modal-overlay" id="tareaExtraModal">
   <div class="modal" style="max-width:400px">
-    <div class="modal-head">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe" style="background:#7c3aed"></div>
+    <div class="modal-head" style="background:#7c3aed">
       <span style="font-size:20px">⚡</span>
       <div>
         <h2>Tarea extra</h2>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">No se exporta al CSV</div>
+        <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px">No se exporta al CSV</div>
       </div>
       <button class="modal-close" onclick="cerrarTareaExtraModal()">✕</button>
     </div>
@@ -718,10 +853,10 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
         <div style="flex:1"><label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);display:block;margin-bottom:4px">Hasta</label>
           <input type="time" id="te-hasta" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--surface1);color:var(--text);box-sizing:border-box"></div>
       </div>
-      <div id="te-err" style="display:none;color:var(--c-alta);font-size:12px;margin-bottom:8px"></div>
+      <div id="te-err" style="display:none;color:var(--error);font-size:12px;margin-bottom:8px"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button onclick="cerrarTareaExtraModal()" style="padding:8px 18px;border:1px solid var(--border);border-radius:8px;background:none;cursor:pointer;font-weight:700;font-size:14px;color:var(--text)">Cancelar</button>
-        <button onclick="guardarTareaExtra()" style="padding:8px 18px;border:none;border-radius:8px;background:var(--green);color:#fff;cursor:pointer;font-weight:700;font-size:14px">Guardar</button>
+        <button onclick="cerrarTareaExtraModal()" style="padding:8px 18px;border:1.5px solid var(--border);border-radius:8px;background:none;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;color:var(--text)">Cancelar</button>
+        <button onclick="guardarTareaExtra()" style="padding:8px 18px;border:none;border-radius:8px;background:#7c3aed;color:#fff;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px">Guardar</button>
       </div>
     </div>
   </div>
@@ -730,11 +865,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL CARGA MANUAL -->
 <div class="modal-overlay" id="cargaManualModal">
   <div class="modal" style="max-width:460px">
-    <div class="modal-head">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe" style="background:#1d4ed8"></div>
+    <div class="modal-head" style="background:#1d4ed8">
       <span style="font-size:20px">📦</span>
       <div>
         <h2>Carga manual</h2>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Buscá el producto por nombre o código</div>
+        <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px">Buscá el producto por nombre o código</div>
       </div>
       <button class="modal-close" onclick="cerrarCargaManualModal()">✕</button>
     </div>
@@ -755,11 +892,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL DETALLE DEL MOVIMIENTO EN SIGA (sólo lectura) -->
 <div class="modal-overlay" id="movSigaModal" style="z-index:400">
   <div class="modal" style="max-width:620px">
-    <div class="modal-head">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe" style="background:#37474F"></div>
+    <div class="modal-head" style="background:#37474F">
       <span style="font-size:20px">🔍</span>
       <div>
         <h2 id="msTitle">Movimiento en SiGA</h2>
-        <div id="msSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px">Detalle real del comprobante</div>
+        <div id="msSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px">Detalle real del comprobante</div>
       </div>
       <button class="modal-close" onclick="cerrarMovSigaModal()">✕</button>
     </div>
@@ -770,11 +909,13 @@ header.acrylic .hdr-menu-list button:hover{background:#f5f8f1}
 <!-- MODAL CARGAR PRODUCCIÓN FINAL -->
 <div class="modal-overlay" id="prodFinalModal">
   <div class="modal" style="max-width:540px">
+    <div class="modal-handle"><div class="modal-handle-bar"></div></div>
+    <div class="modal-stripe"></div>
     <div class="modal-head">
       <span style="font-size:20px">✅</span>
       <div>
         <h2 id="pfTitle">Cargar producción</h2>
-        <div id="pfSubtitle" style="font-size:11px;color:var(--text-muted);margin-top:2px"></div>
+        <div id="pfSubtitle" style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px"></div>
       </div>
       <button class="modal-close" onclick="closeProdFinalModal()">✕</button>
     </div>
@@ -1076,6 +1217,8 @@ function packChips(pk){
 function envaseCelda(o){
   return `<td style="line-height:1.9">${packDeOrden(o).map(packChips).join('<br>')}</td>`;
 }
+// Chips para cards mobile.
+function envaseTexto(o){ return packDeOrden(o).map(packChips).join(' '); }
 // ¿El componente es un insumo de packaging (envase/tapa/etiqueta)? Se asume disponible al producir.
 function _pfEsPackaging(c){
   const ru = String((c && c.Rubro) || '').toUpperCase();
@@ -1177,7 +1320,7 @@ function _pfSyncTapaBloque(blk){
   if (tapSel.value && _marcaDe(TAPAS_MAP[tapSel.value] || '') !== marcaEnv) tapSel.value = '';
 }
 const SECCION_UNICA='PRODUCCIÓN';   // todas las órdenes viven en una sola sección
-let ORDERS=[], activeFilters=new Set(['all']), activeSection='all', viewMode='board';
+let ORDERS=[], activeFilters=new Set(['all']), activeSection='all', navMode='categoria', viewMode='board';
 
 // Secciones predefinidas de la sala
 const SECTION_DEFS=[
@@ -1202,14 +1345,24 @@ function buildSectionNav(){
 
   const makeTab=(key,label,count)=>{
     const btn=document.createElement('button');
-    btn.type='button';
-    btn.className='navtab'+(activeSection===key?' on':'');
+    btn.className='sec-tab'+(activeSection===key?' active':'');
     btn.onclick=()=>setSection(key);
     btn.innerHTML=`${escEnv(label)} <span class="sec-badge">${count}</span>`;
     c.appendChild(btn);
   };
 
   makeTab('all','Todo',ORDERS.length);
+  if(navMode==='responsable'){
+    const counts={}; let sin=0;
+    ORDERS.forEach(o=>{
+      const encs=o.encargados?.length?o.encargados:(o.encargado?o.encargado.split('/').map(s=>s.trim()).filter(Boolean):[]);
+      if(!encs.length){sin++;}else{encs.forEach(e=>{counts[e]=(counts[e]||0)+1;});}
+    });
+    Object.keys(counts).sort().forEach(e=>makeTab(e,'\uD83D\uDC64 '+e,counts[e]));
+    if(sin)makeTab('__none__','Sin asignar',sin);
+    return;
+  }
+
   // Secciones predefinidas con órdenes
   const cubiertasPorDef=new Set();
   SECTION_DEFS.forEach(def=>{
@@ -1226,6 +1379,13 @@ function buildSectionNav(){
 }
 
 function setSection(k){activeSection=k;buildSectionNav();buildFilterBar();renderBoard();}
+function setNavMode(m){
+  if(viewMode==='cargadas') switchView('board');
+  if(navMode===m)return;
+  navMode=m; activeSection='all';
+  document.querySelectorAll('.nav-toggle-btn[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
+  buildSectionNav(); buildFilterBar(); renderBoard();
+}
 
 function buildFilterBar(){
   const c=document.getElementById('filterChips'); c.innerHTML='';
@@ -1549,9 +1709,15 @@ function presItemsHTML(o){
 function baseBySection(){
   let base=ORDERS;
   if(activeSection!=='all'){
-    const def=SECTION_DEFS.find(d=>d.key===activeSection);
-    if(def) base=base.filter(o=>def.match(o.seccion));
-    else base=base.filter(o=>o.seccion===activeSection);
+    if(navMode==='responsable'){
+      const getEncs=o=>o.encargados?.length?o.encargados:(o.encargado?o.encargado.split('/').map(s=>s.trim()).filter(Boolean):[]);
+      if(activeSection==='__none__') base=base.filter(o=>!getEncs(o).length);
+      else base=base.filter(o=>getEncs(o).includes(activeSection));
+    }else{
+      const def=SECTION_DEFS.find(d=>d.key===activeSection);
+      if(def) base=base.filter(o=>def.match(o.seccion));
+      else base=base.filter(o=>o.seccion===activeSection);
+    }
   }
   return base;
 }
@@ -1601,12 +1767,12 @@ function renderBoard(){
         <button class="btn-del" onclick="openEditModal(${o.id})" title="Editar">✏️</button>
         <button class="btn-del" onclick="deleteOrder(${o.id})" title="Eliminar">🗑</button>
       </td>`;
-      const qtyTd=`<td style="text-align:center;font-weight:700;font-size:28px;color:var(--green-dark);white-space:nowrap">${o.cantidad}</td>`;
+      const qtyTd=`<td style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:28px;color:var(--green-dark);white-space:nowrap">${o.cantidad}</td>`;
       const multi=Array.isArray(o.presentaciones)&&o.presentaciones.length>0;
       if(multi){
         const det=presItemsHTML(o);
         return `<tr class="crit-${(o.criticidad||'media').toLowerCase()}">
-          <td style="font-weight:700;font-size:18px">${escEnv(cleanNombre(o.producto))}${o.tambor?`<span class="tambor-chip">🥁 ${escEnv(o.tambor)}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}${reservaChipsHTML(o)}</td>
+          <td style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px">${escEnv(cleanNombre(o.producto))}${o.tambor?`<span class="tambor-chip">🥁 ${escEnv(o.tambor)}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}${reservaChipsHTML(o)}</td>
           <td>${presPillHTML(o, o.id)}</td>
           ${env}
           ${qtyTd}
@@ -1616,7 +1782,7 @@ function renderBoard(){
           <tr class="pres-detail-row" id="presdet-${o.id}" style="display:none"><td colspan="7"><div class="pres-detail">${det}</div></td></tr>`;
       }
       return `<tr class="crit-${(o.criticidad||'media').toLowerCase()}">
-        <td style="font-weight:700;font-size:18px">${escEnv(cleanNombre(o.producto))}${o.tambor?`<span class="tambor-chip">🥁 ${escEnv(o.tambor)}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}${reservaChipsHTML(o)}</td>
+        <td style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:18px">${escEnv(cleanNombre(o.producto))}${o.tambor?`<span class="tambor-chip">🥁 ${escEnv(o.tambor)}</span>`:''}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}${reservaChipsHTML(o)}</td>
         <td style="color:var(--text-muted)">${escEnv(o.presentacion)}</td>
         ${env}
         ${qtyTd}
@@ -1625,7 +1791,35 @@ function renderBoard(){
         ${acc}</tr>`;
     }).join('');
 
-    html+=`<div class="section">
+    const cards=prods.map(o=>{
+      const multi=Array.isArray(o.presentaciones)&&o.presentaciones.length>0;
+      const presBlock=multi
+        ? `<div style="margin-top:4px">${presPillHTML(o, 'c-'+o.id)}</div>
+           <div class="pres-detail" id="presdet-c-${o.id}" style="display:none;padding-left:0;margin-top:8px">${presItemsHTML(o)}</div>`
+        : `<div class="card-pres">${escEnv(o.presentacion)}</div>`;
+      return `<div class="prod-card estado-${o.estado} crit-${(o.criticidad||'media').toLowerCase()}">
+      <div class="card-top">
+        <div style="flex:1;min-width:0">
+          <div class="card-name">${escEnv(cleanNombre(o.producto))}${reservaChipsHTML(o)}</div>
+          ${presBlock}
+        </div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap">
+          <button class="btn-formula" onclick="openProdFinalModal(${o.id})" title="Registrar carga de producción">📥 Cargar</button>
+            <button class="btn-formula" onclick="openFormula(${o.id})">🧪 Fórmula</button>
+          <button class="btn-del" onclick="openEditModal(${o.id})">✏️</button>
+          <button class="btn-del" onclick="deleteOrder(${o.id})">🗑</button>
+        </div>
+      </div>
+      <div class="card-chips">${critChip(o)}${estChip(o)}${o.cliente?`<span class="cliente-chip">👤 ${escEnv(o.cliente)}</span>`:''}</div>
+      <div class="card-bottom">
+        <div><div class="card-qty-label">Cantidad</div><div class="card-qty">${o.cantidad}</div></div>
+        ${o.encargado?`<div style="font-size:12px;color:var(--text-muted)">👤 ${escEnv(o.encargado)}</div>`:''}
+        <div style="font-size:12px;color:var(--text-muted)">${envaseTexto(o)}</div>
+      </div>
+    </div>`;
+    }).join('');
+
+    html+=`<div class="section" style="animation-delay:${si*.05}s">
       <div class="section-header">
         <span class="section-badge">${si+1}</span>
         <span class="section-title">${escEnv(sec)}</span>
@@ -1643,6 +1837,7 @@ function renderBoard(){
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
+      <div class="prod-cards">${cards}</div>
     </div>`;
   });
   board.innerHTML=html;
@@ -1677,6 +1872,18 @@ function renderNotas(){
 }
 function renderAll(){buildSectionNav();renderBoard();renderStats();refreshSecList();renderNotas();}
 
+function openAddModal(){
+  document.getElementById('editId').value='';
+  document.getElementById('modalTitle').textContent='Nueva orden';
+  ['fCodigo','fCodigoInput','fSeccion','fProducto','fPresentacion','fCantidad','fEncargado'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('fEstado').value='pendiente';
+  document.getElementById('codigoStatus').textContent='';
+  document.getElementById('codigoMsg').textContent='';
+  document.querySelector('input[name=criticidad][value=Media]').checked=true;
+  onPresInput();
+  document.getElementById('addModal').classList.add('open');
+  setTimeout(()=>document.getElementById('fCodigoInput').focus(), 150);
+}
 function openEditModal(id){
   const o=ORDERS.find(o=>o.id===id); if(!o)return;
   document.getElementById('editId').value=id;
@@ -1752,6 +1959,7 @@ document.addEventListener('click',e=>{
   if(e.target.id==='addModal')closeAddModal();
   if(e.target.id==='sheetsModal')closeSheetsModal();
   if(e.target.id==='tamborModal')closeTamborModal();
+  if(e.target.id==='confirmModal')resolveConfirm(false);
   if(e.target.id==='calModal')closeCalModal();
 });
 
@@ -1765,12 +1973,23 @@ function refreshSecList(){
 }
 
 // ── MODAL CONFIRM ─────────────────────────────────────────────────────────────
-// Diálogo compartido (apd-dialogo.js). Los mensajes llegan armados con <b>/<br> y con los textos
-// de SiGA ya escapados: DOMParser los pasa a texto plano sin cargar ni ejecutar nada.
+let _confirmResolve = null;
 function showConfirm({ icon='❓', title, msg, ok='Confirmar', cancel='Cancelar', danger=false }) {
-  const html = String(msg || '').replace(/<br\s*\/?>/gi, '\n');
-  const texto = new DOMParser().parseFromString(html, 'text/html').body.textContent;
-  return apdConfirmar(texto, { titulo: `${icon} ${title}`, aceptar: ok, cancelar: cancel, peligro: danger });
+  return new Promise(resolve => {
+    _confirmResolve = resolve;
+    document.getElementById('confirmIcon').textContent = icon;
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmMsg').innerHTML = msg;
+    document.getElementById('confirmOkBtn').textContent = ok;
+    document.getElementById('confirmOkBtn').style.background = danger ? 'var(--c-alta)' : 'var(--yellow)';
+    document.getElementById('confirmOkBtn').style.color = danger ? '#fff' : '#111';
+    document.getElementById('confirmCancelBtn').textContent = cancel;
+    document.getElementById('confirmModal').classList.add('open');
+  });
+}
+function resolveConfirm(val) {
+  document.getElementById('confirmModal').classList.remove('open');
+  if (_confirmResolve) { _confirmResolve(val); _confirmResolve = null; }
 }
 
 let snkT;
@@ -1844,8 +2063,9 @@ async function loadHistorial() {
   const body = document.getElementById('historialBody');
   body.innerHTML = '<div style="text-align:center;padding:48px;color:var(--text-muted)">⏳ Cargando...</div>';
   try {
-    _histRegistros = await api('GET', '/api/registros');
-    renderHistorial(_histRegistros);
+    const registros = await api('GET', '/api/registros');
+    document.getElementById('historialCount').textContent = registros.length + ' registro' + (registros.length!==1?'s':'');
+    renderHistorial(registros);
   } catch(e) {
     body.innerHTML = '<div style="text-align:center;padding:48px;color:var(--c-alta)">⚠ Error al cargar historial</div>';
   }
@@ -1854,7 +2074,7 @@ async function loadHistorial() {
 function renderHistorial(registros) {
   const body = document.getElementById('historialBody');
   if (!registros.length) {
-    body.innerHTML = '<div style="text-align:center;padding:64px;color:var(--text-muted)"><div style="font-size:48px;margin-bottom:12px">📋</div><div style="font-size:18px;font-weight:700">Sin registros todavía</div><div style="font-size:13px;margin-top:6px">Usá "Cerrar día" para guardar el primer registro.</div></div>';
+    body.innerHTML = '<div style="text-align:center;padding:64px;color:var(--text-muted)"><div style="font-size:48px;margin-bottom:12px">📋</div><div style="font-family:system-ui,\'Segoe UI\',sans-serif;font-size:18px;font-weight:700">Sin registros todavía</div><div style="font-size:13px;margin-top:6px">Usá "Cerrar día" para guardar el primer registro.</div></div>';
     return;
   }
 
@@ -1893,25 +2113,11 @@ function renderHistorial(registros) {
     (_histCargasPorDia[diaReg] = _histCargasPorDia[diaReg] || []).push(...(reg.cargas || []));
   }
 
-  // Buscador: filtra sólo lo que se muestra; _histPorDia/_histCargasPorDia quedan completos
-  // para que "Borrar día" y el CSV sigan tomando el día entero.
-  const q = _normBusq(document.getElementById('histBuscar')?.value || '');
-  const qt = _normBusq(document.getElementById('histBuscarTambor')?.value || '');
-  const filtrando = !!(q || qt);
-  const coincide = c => _normBusq(`${c.nombre || c.producto || ''} ${c.codigo || ''}`).includes(q)
-    && (!qt || (c.tambor != null && _normBusq(c.tambor).includes(qt)));
-  const bloques = [...grupos.values()]
-    .map(g => filtrando ? { ...g, cargas: g.cargas.filter(coincide) } : g)
-    .filter(g => !filtrando || g.cargas.length)
-    .sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
+  const bloques = [...grupos.values()].sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
 
   const cnt = document.getElementById('historialCount');
   if (cnt) {
     cnt.textContent = `${bloques.length} día${bloques.length !== 1 ? 's' : ''}`;
-  }
-  if (filtrando && !bloques.length) {
-    body.innerHTML = '<div style="text-align:center;padding:48px;color:var(--text-muted)">Ningún día tiene productos que coincidan con la búsqueda.</div>';
-    return;
   }
 
   let html = '';
@@ -1927,41 +2133,41 @@ function renderHistorial(registros) {
       id, hora: fh ? new Date(fh).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}) : null
     }));
 
-    html += `<div class="hist-card">
+    html += `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:16px;overflow:hidden">
       <!-- Header del día -->
-      <div class="hist-card-hdr">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <div class="hist-fecha">
+          <div style="font-family:system-ui,'Segoe UI',sans-serif;font-size:17px;font-weight:800;color:var(--text)">
             ${escEnv(fechaDisplay.charAt(0).toUpperCase()+fechaDisplay.slice(1))}
           </div>
         </div>
         <!-- Contadores -->
         <div style="flex:1;min-width:140px;display:flex;gap:22px;flex-wrap:wrap">
           <div>
-            <div class="hist-num">${cargas.length}</div>
+            <div style="font-family:system-ui,'Segoe UI',sans-serif;font-size:24px;font-weight:900;color:var(--text)">${cargas.length}</div>
             <div style="font-size:11px;color:var(--text-muted)">productos · ${unidadesCargadas} u.</div>
           </div>
         </div>
         <!-- Botones -->
         <div style="display:flex;gap:8px;margin-left:auto">
-          <button onclick="toggleDetalle('${detId}')" class="hist-btn prim">Ver detalle</button>
-          <button onclick="exportHistorialCSV('${grupo.dia}')" title="Genera el CSV de producción de este día para subirlo a mano a SiGA" class="hist-btn">⬇ CSV</button>
-          <button onclick="deleteDiaHistorial('${grupo.dia}')" title="Borra del historial todos los cierres de este día" class="hist-btn peligro">🗑 Borrar día</button>
+          <button onclick="toggleDetalle('${detId}')" style="background:none;border:1px solid var(--border);border-radius:6px;padding:5px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:var(--text-muted)">Ver detalle</button>
+          <button onclick="exportHistorialCSV('${grupo.dia}')" title="Genera el CSV de producción de este día para subirlo a mano a SiGA" style="background:none;border:1px solid var(--border);border-radius:6px;padding:5px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:var(--text-muted)">⬇ CSV</button>
+          <button onclick="deleteDiaHistorial('${grupo.dia}')" title="Borra del historial todos los cierres de este día" style="background:none;border:1px solid rgba(164,38,44,.35);border-radius:6px;padding:5px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:#a4262c">🗑 Borrar día</button>
         </div>
       </div>
       <!-- Detalle (oculto por defecto) -->
-      <div id="${detId}" style="display:${filtrando ? '' : 'none'}">
+      <div id="${detId}" style="display:none">
         <div style="padding:14px 18px">
-          ${cargas.length ? `<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin:0 0 6px">Productos producidos</div>
-          <table class="hist-tabla">
-            <thead><tr>
-              <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Fecha carga</th>
-              <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Producto</th>
-              <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Presentación</th>
-              <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Familia</th>
-              <th style="padding:6px 10px;text-align:center;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Cant.</th>
-              <th style="padding:6px 10px;text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Responsables</th>
-              <th style="padding:6px 10px;text-align:center;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Horario</th>
+          ${cargas.length ? `<div style="font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin:0 0 6px">Productos producidos</div>
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead><tr style="background:#F8F8F8">
+              <th style="padding:6px 10px;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Fecha carga</th>
+              <th style="padding:6px 10px;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Producto</th>
+              <th style="padding:6px 10px;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Presentación</th>
+              <th style="padding:6px 10px;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Familia</th>
+              <th style="padding:6px 10px;text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Cant.</th>
+              <th style="padding:6px 10px;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Responsables</th>
+              <th style="padding:6px 10px;text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Horario</th>
             </tr></thead>
             <tbody>${cargas.map((c, ci) => {
               const resp = Array.isArray(c.responsables) && c.responsables.length
@@ -1979,18 +2185,18 @@ function renderHistorial(registros) {
                 .map(g => ({ nom: g.nombreGranel || 'Granel', cant: `${fmtN(g.granelConsumido || 0)} kg` }));
               _packagingDeCarga(c).forEach(k => comps.push({ nom: k.nom, cant: _fmtPackCant(k.cant) }));
               const compId = `comp-h${idx}-${ci}`;
-              const filaComp = `<tr id="${compId}" style="display:none;background:#f7f9f4">
+              const filaComp = `<tr id="${compId}" style="display:none;background:#FAFAFA">
                 <td colspan="7" style="padding:8px 22px 12px">
                   ${comps.length ? `<table style="width:100%;border-collapse:collapse;font-size:12.5px">
                     ${comps.map(k => `<tr>
                       <td style="padding:4px 0;color:var(--text)">${escEnv(k.nom)}</td>
-                      <td style="padding:4px 0;text-align:right;font-weight:700;font-size:15px;color:var(--green-dark);white-space:nowrap">${k.cant}</td>
+                      <td style="padding:4px 0;text-align:right;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:15px;color:var(--green-dark);white-space:nowrap">${k.cant}</td>
                     </tr>`).join('')}
                   </table>` : '<div style="color:var(--text-muted)">Sin componentes registrados</div>'}
                   ${c.observacion ? `<div style="margin-top:8px;font-size:12.5px;color:#7c3aed;font-style:italic">📝 ${escEnv(c.observacion)}</div>` : ''}
                 </td>
               </tr>`;
-              return `<tr class="hist-fila" style="border-bottom:1px solid #eef1ea">
+              return `<tr style="border-bottom:1px solid #F0F0F0">
                 <td style="padding:7px 10px;color:var(--text-muted);white-space:nowrap">${fechaC}</td>
                 <td style="padding:7px 10px;font-weight:500">
                   <button onclick="toggleDetalle('${compId}')" title="Ver componentes y observaciones" style="background:none;border:1px solid var(--border);border-radius:5px;padding:1px 6px;margin-right:6px;cursor:pointer;font-size:11px;color:var(--text-muted)">▾</button>
@@ -1998,14 +2204,14 @@ function renderHistorial(registros) {
                 </td>
                 <td style="padding:7px 10px;color:var(--text-muted)">${c.presentacion||'—'}</td>
                 <td style="padding:7px 10px;color:var(--text-muted)">${escEnv(c.seccion||'—')}</td>
-                <td class="hist-cant" style="padding:7px 10px;text-align:center">${c.cantFraccionada??'—'}</td>
+                <td style="padding:7px 10px;text-align:center">${c.cantFraccionada??'—'}</td>
                 <td style="padding:7px 10px;color:var(--text-muted)">${escEnv(resp)}</td>
                 <td style="padding:7px 10px;text-align:center;color:var(--text-muted)">${hora}</td>
               </tr>${filaComp}`;
             }).join('')}</tbody>
           </table>` : '<div style="padding:12px 0;color:var(--text-muted);font-size:13px">Sin productos registrados.</div>'}
           ${fuentes.length ? `<div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--border)">
-            <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">
+            <div style="font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px">
               ${fuentes.length === 1 ? 'Cierre de origen' : `Cierres de origen (${fuentes.length})`}
             </div>
             <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
@@ -2013,7 +2219,7 @@ function renderHistorial(registros) {
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               ${fuentes.map(f => `<button onclick="deleteRegistroHistorial(${f.id})"
-                  style="background:none;border:1px solid rgba(164,38,44,.35);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;color:#a4262c">
+                  style="background:none;border:1px solid rgba(164,38,44,.35);border-radius:6px;padding:5px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:#a4262c">
                   🗑 ${f.hora ? 'Cierre de las ' + escEnv(f.hora) : 'Cierre #' + escEnv(String(f.id))}
                 </button>`).join('')}
             </div>
@@ -2035,8 +2241,6 @@ function toggleDetalle(id) {
 
 let _histPorDia = {};
 let _histCargasPorDia = {};
-let _histRegistros = [];
-const _normBusq = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 async function exportHistorialCSV(dia) {
   const cargas = _histCargasPorDia[dia] || [];
@@ -2273,22 +2477,15 @@ let _pfOrden = null, _pfFactoresPorElem = [], _pfEncargados = [], _pfElementos =
 let _pfPackPorElem = [];
 function _pfFactoresDe(eidx){ return _pfFactoresPorElem[Number(eidx)] || []; }
 
-// ¿La carga consume envase, tapa, etiqueta o insumos (graneles y demás)? Copia de consume() en
-// lib/produccion_packaging.js: con marcas manda roles[].consume (sale de los Procesos del producto);
-// sin marcas, por nombre del rol (Envasado = insumos + envase + tapa, Etiquetado = etiqueta).
-const _RE_CONSUMO_LEGACY = { insumos: /envasad/i, envase: /envasad/i, tapa: /envasad/i, etiqueta: /etiquetad/i };
-function _consumeCarga(r, tipo) {
-  const roles = Array.isArray(r && r.roles) ? r.roles : (Array.isArray(r && r.responsables) ? r.responsables : []);
-  const conMarcas = roles.some(x => x && Array.isArray(x.consume));
-  return roles.some(x => x && String(x.nombre || '').trim() && (conMarcas
-    ? Array.isArray(x.consume) && x.consume.includes(tipo)
-    : _RE_CONSUMO_LEGACY[tipo].test(x.rol || '')));
+// Rol con alguien asignado (roles = clave nueva, responsables = la vieja). Envasado = alta +
+// graneles + envase/tapa; Etiquetado = etiqueta (con o sin Envasado).
+function _tieneRolCarga(r, re) {
+  return (Array.isArray(r && r.roles) ? r.roles : (Array.isArray(r && r.responsables) ? r.responsables : []))
+    .some(x => re.test((x && x.rol) || '') && String((x && x.nombre) || '').trim());
 }
-// Da de alta el producto: cualquier consumo que no sea sólo la etiqueta. Misma regla que daAlta.
-const _daAltaCarga = r => ['insumos', 'envase', 'tapa'].some(t => _consumeCarga(r, t));
 // Carga sólo de Etiquetado: consume la etiqueta y nada más. Misma regla que esSoloEtiquetado.
 const _esSoloEtiquetado = r => String((r && r.plu) || '').trim().toUpperCase() !== 'ACT'
-  && !_daAltaCarga(r) && _consumeCarga(r, 'etiqueta');
+  && !_tieneRolCarga(r, /envasad/i) && _tieneRolCarga(r, /etiquetad/i);
 const _esEtiquetaComp = c => String((c && c.Rubro) || '').toUpperCase().includes('ETIQUET') || /^\s*etiquetas?\b/i.test(String((c && c.Componente) || ''));
 // Cantidades de packaging que se guardan en la carga. Factor = CantPorUnidad del componente de la
 // fórmula con ese código; si lo elegido no está en la fórmula, el del componente que reemplaza
@@ -2298,12 +2495,13 @@ function _pfPackagingGuardado(el, cant, roles) {
   const { comps = [], sugerido = null } = _pfPackPorElem[el.eidx] || {};
   const factorDe = cod => { const c = comps.find(x => String(x.IdComponente) === String(cod)); return c ? (parseFloat(c.CantPorUnidad) || 1) : null; };
   const out = {};
+  const conEnvasado = _tieneRolCarga({ roles }, /envasad/i);
   for (const [tipo, campo] of [['envase', 'cantEnvase'], ['tapa', 'cantTapa']]) {
-    if (!el[tipo] || !_consumeCarga({ roles }, tipo)) continue;
+    if (!conEnvasado || !el[tipo]) continue;
     const f = factorDe(el[tipo]) ?? (sugerido && sugerido[tipo] ? factorDe(sugerido[tipo].codigo) : null) ?? 1;
     out[campo] = +(cant * f).toFixed(4);
   }
-  const et = _consumeCarga({ roles }, 'etiqueta') ? comps.find(_esEtiquetaComp) : null;
+  const et = _tieneRolCarga({ roles }, /etiquetad/i) ? comps.find(_esEtiquetaComp) : null;
   if (et) Object.assign(out, { etiqueta: String(et.IdComponente), etiquetaNombre: et.Componente || '', cantEtiqueta: +(cant * (parseFloat(et.CantPorUnidad) || 1)).toFixed(4) });
   return out;
 }
@@ -2317,63 +2515,39 @@ function _packagingDeCarga(r) {
   if (conEnvTapa && (r.envase || r.envaseNombre)) out.push({ nom: r.envaseNombre || envaseLabel(r.envase), cant: r.cantEnvase ?? cant });
   if (conEnvTapa && (r.tapa || r.tapaNombre))     out.push({ nom: r.tapaNombre   || tapaLabel(r.tapa),     cant: r.cantTapa   ?? cant });
   if (r.cantEtiqueta != null) out.push({ nom: r.etiquetaNombre || `Etiqueta ${r.etiqueta || ''}`.trim(), cant: r.cantEtiqueta });
-  else if (_consumeCarga(r, 'etiqueta')) out.push({ nom: 'Etiqueta', cant: null });
+  else if (_tieneRolCarga(r, /etiquetad/i)) out.push({ nom: 'Etiqueta', cant: null });
   return out;
 }
 const _fmtPackCant = q => q == null ? 'no registrada' : `${fmtN(q)} u`;
 
 function closeProdFinalModal() {
   document.getElementById('prodFinalModal').classList.remove('open');
-  _pfOrden = null; _pfFactoresPorElem = []; _pfEncargados = []; _pfElementos = []; _pfTareas = [];
+  _pfOrden = null; _pfFactoresPorElem = []; _pfEncargados = []; _pfElementos = [];
 }
 
 // Tareas de la línea: cada una admite varios responsables que comparten un único horario.
-// Sin plantilla del producto en Planificación quedan las tres de siempre.
 const PF_ROLES = ['Etiquetado', 'Envasado', 'Empaquetado'];
-let _pfTareas = [];   // [{ rol, responsables, consume? }] del modal abierto
-// Plantilla de tareas del producto: primero por PLU (alcance producto), después por el nombre de
-// la orden contra el rubro (las órdenes multi-presentación se llaman como el rubro). Si falla
-// la lectura de plantillas se cae a las tres fijas: la carga no puede quedar bloqueada por esto.
-async function _pfTareasDe(plus, producto) {
-  let plantillas = [];
-  try { plantillas = await api('GET', '/api/plantillas-tareas') || []; } catch (_) {}
-  const pl = [...plus, ''].map(plu => BloquesTareas.resolverPlantilla(plantillas, { idProducto: plu, rubro: producto }))
-    .find(p => p && Array.isArray(p.tareas) && p.tareas.length);
-  if (!pl) return PF_ROLES.map(rol => ({ rol, responsables: [] }));
-  // Sólo si la plantilla marca consumos viajan en la carga; si no, rige la regla por nombre.
-  const conMarcas = pl.tareas.some(t => BloquesTareas.consumosDe(t).length);
-  return pl.tareas.map(t => ({ rol: t.nombre, responsables: t.responsables || [],
-    ...(conMarcas ? { consume: BloquesTareas.consumosDe(t) } : {}) }));
-}
-const _PF_ICONO_CONSUMO = { envase: '📦 envase', tapa: '⭕ tapa', etiqueta: '🏷 etiqueta', insumos: '🧪 otros insumos' };
 function _pfRespRolesHTML() {
-  const th = 'padding:6px 8px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)';
+  const th = 'padding:6px 8px;font-family:system-ui,\'Segoe UI\',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)';
   const attr = s => escEnv(s).replace(/"/g, '&quot;');
-  const norm = s => String(s || '').trim().toLowerCase();
-  // Los responsables de la plantilla vienen tildados si existen en la lista de encargados.
-  const multi = pre => {
-    const preN = new Set(pre.map(norm));
-    const elegidos = _pfEncargados.filter(n => preN.has(norm(n)));
-    const opts = _pfEncargados.map(n => `<label style="display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap">
-      <input type="checkbox" class="pf-rol-resp" value="${attr(n)}"${preN.has(norm(n)) ? ' checked' : ''}>${escEnv(n)}</label>`).join('')
-      || '<div style="padding:6px 10px;font-size:12px;color:var(--text-muted)">Sin responsables cargados</div>';
-    // ponytail: <details> hace de select múltiple sin librería; el texto del summary lo sincroniza _pfMsSync.
-    return `<details class="pf-ms" ontoggle="_pfMsCerrarOtros(this)" onchange="_pfMsSync(this)" style="position:relative">
-      <summary class="form-select" style="padding:5px 8px;font-size:13px;cursor:pointer;list-style:none;min-width:160px"><span class="pf-ms-txt">${elegidos.length ? escEnv(elegidos.join(', ')) : '— sin asignar —'}</span></summary>
+  const opts = _pfEncargados.map(n => `<label style="display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap">
+      <input type="checkbox" class="pf-rol-resp" value="${attr(n)}">${escEnv(n)}</label>`).join('')
+    || '<div style="padding:6px 10px;font-size:12px;color:var(--text-muted)">Sin responsables cargados</div>';
+  // ponytail: <details> hace de select múltiple sin librería; el texto del summary lo sincroniza _pfMsSync.
+  const multi = `<details class="pf-ms" ontoggle="_pfMsCerrarOtros(this)" onchange="_pfMsSync(this)" style="position:relative">
+      <summary class="form-select" style="padding:5px 8px;font-size:13px;cursor:pointer;list-style:none;min-width:160px"><span class="pf-ms-txt">— sin asignar —</span></summary>
       <div style="position:absolute;z-index:20;left:0;top:100%;margin-top:2px;min-width:100%;max-height:220px;overflow:auto;background:var(--surface,#fff);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.12)">${opts}</div>
     </details>`;
-  };
-  const chips = t => (t.consume || []).map(c => `<span style="display:inline-block;margin:2px 4px 0 0;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:6px;background:var(--green-light);color:var(--green-dark)">${_PF_ICONO_CONSUMO[c] || escEnv(c)}</span>`).join('');
   return `<table style="width:100%;border-collapse:collapse;font-size:13px">
-    <thead><tr style="background:#f7f9f4">
+    <thead><tr style="background:#F8F8F8">
       <th style="${th};text-align:left">Tarea</th>
       <th style="${th};text-align:left">Responsables</th>
       <th style="${th};text-align:center">Inicio</th>
       <th style="${th};text-align:center">Fin</th>
     </tr></thead>
-    <tbody>${_pfTareas.map((t, i) => `<tr data-tarea="${i}" style="border-bottom:1px solid #eef1ea">
-      <td style="padding:6px 8px;font-weight:700;">${escEnv(t.rol)}<div>${chips(t)}</div></td>
-      <td style="padding:4px 8px">${multi(t.responsables || [])}</td>
+    <tbody>${PF_ROLES.map(rol => `<tr data-rol="${rol}" style="border-bottom:1px solid #F0F0F0">
+      <td style="padding:6px 8px;font-weight:700;font-family:system-ui,'Segoe UI',sans-serif">${rol}</td>
+      <td style="padding:4px 8px">${multi}</td>
       <td style="padding:4px 8px"><input type="time" class="form-input pf-rol-desde" style="padding:5px 8px;font-size:13px;width:100px"></td>
       <td style="padding:4px 8px"><input type="time" class="form-input pf-rol-hasta" style="padding:5px 8px;font-size:13px;width:100px"></td>
     </tr>`).join('')}</tbody>
@@ -2394,19 +2568,17 @@ document.addEventListener('click', e => {
 
 // Una entrada de roles[] por persona, todas con el horario de su tarea: productividad e
 // historial ya miden por persona, así que no necesitan saber que venían agrupadas.
-// consume (si la plantilla lo marca) va en cada entrada: es lo que lee la regla de packaging.
 function _pfLeerRoles() {
   return [...document.querySelectorAll('#pfRespRoles tbody tr')].flatMap(tr => {
-    const t = _pfTareas[Number(tr.dataset.tarea)] || {};
     const desde = tr.querySelector('.pf-rol-desde')?.value || '';
     const hasta = tr.querySelector('.pf-rol-hasta')?.value || '';
     return [...tr.querySelectorAll('.pf-rol-resp:checked')]
-      .map(cb => ({ rol: t.rol || '', nombre: cb.value, desde, hasta, ...(t.consume ? { consume: t.consume.slice() } : {}) }));
+      .map(cb => ({ rol: tr.dataset.rol || '', nombre: cb.value, desde, hasta }));
   });
 }
 
 function _pfGranelRowHTML(nombre, cant, unidad) {
-  const s = 'font-family:inherit;background:var(--surface,#f7f9f4);border:1px solid var(--border,#ddd);color:var(--text);padding:5px 8px;border-radius:6px;font-size:13px;outline:none';
+  const s = 'font-family:inherit;background:var(--surface,#f8f8f8);border:1px solid var(--border,#ddd);color:var(--text);padding:5px 8px;border-radius:6px;font-size:13px;outline:none';
   return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
     <span style="flex:1;font-size:13px">${escEnv(nombre)}</span>
     <input class="pf-grn-cant" type="number" step="any" min="0" value="${cant}" style="${s};width:90px">
@@ -2443,7 +2615,7 @@ function _pfElemBlockHTML(el, eidx, multi) {
   const disEnv = bloqEnv ? ' disabled data-bloq="1" title="La fórmula del producto no tiene envase"' : disPack;
   const disTap = bloqTap ? ' disabled data-bloq="1" title="La fórmula del producto no tiene tapa"' : disPack;
   const head = multi ? `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-    <span style="font-weight:700;font-size:16px">${escEnv(el.presentacion||'—')}</span>
+    <span style="font-weight:800;font-family:system-ui,'Segoe UI',sans-serif;font-size:16px">${escEnv(el.presentacion||'—')}</span>
     ${el.cargado ? '<span style="font-size:11px;font-weight:700;color:var(--green-dark)">✅ ya cargado</span>' : ''}
   </div>` : '';
   const pres = String(el.presentacion || '').replace(/"/g, '&quot;');
@@ -2503,12 +2675,12 @@ let _pfReintentar = null;
 function _pfMostrarErrorFormula(err, reintentar) {
   _pfReintentar = reintentar;
   document.getElementById('pfBody').innerHTML = `
-    <div style="background:rgba(164,38,44,.12);border:1px solid var(--c-alta);color:var(--c-alta);padding:12px 14px;border-radius:8px;font-size:13px;font-weight:600">
+    <div style="background:rgba(164,38,44,.12);border:1.5px solid var(--c-alta);color:var(--c-alta);padding:12px 14px;border-radius:8px;font-size:13px;font-weight:600">
       No se pudo leer la fórmula de SiGA: ${escEnv(err && err.message || err)}. Sin la fórmula la carga no descuenta granel, bolsas ni etiqueta.
     </div>
     <div style="display:flex;gap:10px;margin-top:12px">
       <button class="btn-primary" onclick="_pfReintentar()">Reintentar</button>
-      <button onclick="closeProdFinalModal()" style="padding:10px 18px;border-radius:8px;border:1px solid var(--border);background:#fff;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
+      <button onclick="closeProdFinalModal()" style="padding:10px 18px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:transparent;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
     </div>`;
 }
 
@@ -2586,7 +2758,6 @@ async function openProdFinalModal(id, presIndex = null) {
     _pfBloquearPackSinFormula(el, sugerido);
   });
   _pfEncargados = (Array.isArray(respData) ? respData : []).map(r => typeof r === 'string' ? r : r.nombre || '').filter(Boolean);
-  _pfTareas = await _pfTareasDe(plusElementos, o.producto);
   // Editables por elemento: todos los componentes salvo envase/tapa/etiqueta.
   const editablesDe = el => compsDe(el).filter(c => !_pfSeDescuentaAparte(c, packagingPorPlu[el.plu]));
   _pfPackPorElem = _pfElementos.map(el => ({ comps: compsDe(el), sugerido: packagingPorPlu[el.plu] || null }));
@@ -2601,21 +2772,21 @@ async function openProdFinalModal(id, presIndex = null) {
   const elementosHTML = _pfElementos.map((el, i) => _pfElemBlockHTML(el, i, multi)).join('');
   const formulaSection = compsVisibles.length ? `<div class="form-group">
     <details class="acordeon">
-      <summary style="font-weight:700;font-size:12px;letter-spacing:1.5px;text-transform:uppercase">
+      <summary style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:12px;letter-spacing:1.5px;text-transform:uppercase">
         <span class="caret">▸</span>
         🧪 Fórmula <span style="font-size:11px;font-weight:400;color:var(--text-muted)">(${compsVisibles.length} componentes · sin envase/tapa/etiqueta)</span>
       </summary>
       <div class="cuerpo">
         <table style="width:100%;border-collapse:collapse;font-size:13px">
           <thead><tr>
-            <th style="text-align:left;padding:4px 6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Componente</th>
-            <th style="text-align:right;padding:4px 6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Por unidad</th>
-            <th id="pfFormulaCantHeader" style="text-align:right;padding:4px 6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Para ${o.cantidad} u.</th>
+            <th style="text-align:left;padding:4px 6px;font-family:system-ui,'Segoe UI',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Componente</th>
+            <th style="text-align:right;padding:4px 6px;font-family:system-ui,'Segoe UI',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Por unidad</th>
+            <th id="pfFormulaCantHeader" style="text-align:right;padding:4px 6px;font-family:system-ui,'Segoe UI',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Para ${o.cantidad} u.</th>
           </tr></thead>
           <tbody>${compsVisibles.map(c => {
             const factor = parseFloat(c.CantPorUnidad) || 0;
             const isGranel = /granel|tambor/i.test(c.Componente);
-            return `<tr style="border-bottom:1px solid #eef1ea">
+            return `<tr style="border-bottom:1px solid #F0F0F0">
               <td style="padding:5px 6px${isGranel ? ';font-weight:600;color:var(--green-dark)' : ''}">${escEnv(c.Componente)}</td>
               <td style="text-align:right;padding:5px 6px;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${escEnv(c.Unidad)}</td>
               <td class="pf-fc-total" style="text-align:right;padding:5px 6px;font-weight:700;color:var(--green-dark)" data-factor="${factor}" data-unit="${escEnv(c.Unidad)}">${fmtN(+(factor*o.cantidad).toFixed(3))} ${escEnv(c.Unidad)}</td>
@@ -2641,7 +2812,7 @@ async function openProdFinalModal(id, presIndex = null) {
     </div>
     <div style="display:flex;gap:10px;margin-top:8px;align-items:center">
       <button class="btn-primary" onclick="guardarProduccionFinal(event)">Guardar</button>
-      <button onclick="closeProdFinalModal()" style="padding:10px 18px;border-radius:8px;border:1px solid var(--border);background:#fff;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
+      <button onclick="closeProdFinalModal()" style="padding:10px 18px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:transparent;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
       <span id="pfErr" style="color:var(--c-alta);font-size:12px;display:none"></span>
     </div>`;
   _pfRecalcGraneles();
@@ -2659,10 +2830,8 @@ async function guardarProduccionFinal(ev) {
 
   // Datos compartidos (una sola vez para toda la orden).
   const roles = _pfLeerRoles();
-  // Cada cosa se guarda sólo si algún ítem con persona la consume.
-  const conInsumos = _consumeCarga({ roles }, 'insumos');
-  const conEnvase  = _consumeCarga({ roles }, 'envase');
-  const conTapa    = _consumeCarga({ roles }, 'tapa');
+  // Sin Envasado (sólo Etiquetado) la carga no consume granel/envase/tapa: no se guardan.
+  const conEnvasado = _tieneRolCarga({ roles }, /envasad/i);
   const desdeVals = roles.map(r => r.desde).filter(Boolean).sort();
   const hastaVals = roles.map(r => r.hasta).filter(Boolean).sort();
   const desde = desdeVals[0] || '';
@@ -2687,9 +2856,9 @@ async function guardarProduccionFinal(ev) {
       presentacion: blk.dataset.presentacion || '',
       plu: blk.dataset.plu || '',
       cargado: blk.dataset.cargado === '1',
-      envase: conEnvase ? (blk.querySelector('.pf-elem-envase')?.value || '') : '',
-      tapa:   conTapa   ? (blk.querySelector('.pf-elem-tapa')?.value || '') : '',
-      graneles: conInsumos ? graneles : [],
+      envase: conEnvasado ? (blk.querySelector('.pf-elem-envase')?.value || '') : '',
+      tapa:   conEnvasado ? (blk.querySelector('.pf-elem-tapa')?.value || '') : '',
+      graneles: conEnvasado ? graneles : [],
     };
   }).filter(e => !e.cargado && !isNaN(e.cant) && e.cant > 0);
 
@@ -2788,10 +2957,13 @@ function switchView(mode) {
   if (filterBar) filterBar.style.display = inCargadas ? 'none' : '';
   if (secChips) secChips.style.display = inCargadas ? 'none' : '';
   if (divChips) divChips.style.display = inCargadas ? 'none' : '';
-  btnCargadas.classList.toggle('on', inCargadas);
-  // Mismo botón entra y sale de Terminados.
-  btnCargadas.textContent = inCargadas ? '← Órdenes' : '✅ Terminados';
-  if (inCargadas) loadRegistrosCargados();
+  btnCargadas.classList.toggle('active', inCargadas);
+  if (!inCargadas) {
+    document.querySelectorAll('.nav-toggle-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === navMode));
+  } else {
+    document.querySelectorAll('.nav-toggle-btn[data-mode]').forEach(b => b.classList.remove('active'));
+    loadRegistrosCargados();
+  }
 }
 
 async function loadRegistrosCargados() {
@@ -2863,18 +3035,18 @@ function renderRegistrosCargados(registros, ordenesById = {}) {
 
       return `<tr>
         <td>
-          <strong style="font-size:16px">${escEnv(nombre)}</strong>
+          <strong style="font-family:system-ui,'Segoe UI',sans-serif;font-size:16px">${escEnv(nombre)}</strong>
           ${r.presentacion ? `<span class="envase-chip${r.presentacion === 'Granel' ? ' granel' : ''}" style="margin-left:6px">${r.presentacion === 'Granel' ? '🛢️ Granel' : escEnv(r.presentacion)}</span>` : ''}
           ${r.tambor ? `<span class="tambor-chip">🛢️ Tambor ${escEnv(String(r.tambor))}</span>` : ''}
           ${badgeSinConciliar}
           ${r.seccion ? `<div style="font-size:11px;color:var(--text-muted);margin-top:1px">${escEnv(r.seccion)}</div>` : ''}
           ${r.plu === 'ACT' && r.observacion ? `<div style="font-size:12px;color:#7c3aed;margin-top:2px;font-style:italic">${escEnv(r.observacion)}</div>` : ''}
         </td>
-        <td style="text-align:center;font-weight:700;font-size:24px;color:var(--green-dark)">${cant}</td>
+        <td style="text-align:center;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:24px;color:var(--green-dark)">${cant}</td>
         <td style="font-size:14px">${escEnv(resp)}</td>
         <td style="font-size:13px;color:var(--text-muted)">${hora}</td>
         <td style="text-align:center;white-space:nowrap">
-          <button onclick="openRcCompModal(${idx})" ${r.plu==='ACT'?'disabled':''} style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text-muted);${r.plu==='ACT'?'opacity:0.3;cursor:not-allowed':''}">📦 Componentes</button>
+          <button onclick="openRcCompModal(${idx})" ${r.plu==='ACT'?'disabled':''} style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:var(--text-muted);${r.plu==='ACT'?'opacity:0.3;cursor:not-allowed':''}">📦 Componentes</button>
           <button class="btn-del" onclick="openRcEditModal(${idx})" title="Editar" ${r.plu==='ACT'?'disabled style="opacity:0.3;cursor:not-allowed"':''}>✏️</button>
           <button class="btn-del" onclick="deleteRcRegistro(${idx})" title="Eliminar">🗑</button>
         </td>
@@ -2885,10 +3057,10 @@ function renderRegistrosCargados(registros, ordenesById = {}) {
       <div class="section-header">
         <span class="section-title" style="text-transform:capitalize">${label}</span>
         <span class="section-count">${items.length} registro${items.length!==1?'s':''} · ${fmtN(totalCant)} u.</span>
-        <button onclick="abrirConciliacion('${fecha}')" title="Conciliar reserva, producción y diferencias, y registrar el movimiento de stock en SiGA" style="margin-left:auto;background:var(--green);border:none;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:700;color:#fff">✔ Conciliar y registrar</button>
-        <button onclick="exportTerminadosCSV('${fecha}')" title="Genera el CSV del día para subirlo a mano a SiGA (no escribe stock)" style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text-muted)">⬇ CSV</button>
-        <button onclick="archivarDiaHistorial('${fecha}')" title="Archiva la producción de este día en el historial y la quita de Terminados" style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text-muted)">📋 Al historial</button>
-        <button onclick="deleteRegistrosFecha('${fecha}')" style="background:none;border:1px solid #a4262c;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:700;color:#a4262c">🗑 Borrar día · a pendiente</button>
+        <button onclick="abrirConciliacion('${fecha}')" title="Conciliar reserva, producción y diferencias, y registrar el movimiento de stock en SiGA" style="margin-left:auto;background:var(--green-dark);border:none;border-radius:6px;padding:4px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:#fff">✔ Conciliar y registrar</button>
+        <button onclick="exportTerminadosCSV('${fecha}')" title="Genera el CSV del día para subirlo a mano a SiGA (no escribe stock)" style="background:none;border:1.5px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:var(--text-muted)">⬇ CSV</button>
+        <button onclick="archivarDiaHistorial('${fecha}')" title="Archiva la producción de este día en el historial y la quita de Terminados" style="background:none;border:1.5px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:var(--text-muted)">📋 Al historial</button>
+        <button onclick="deleteRegistrosFecha('${fecha}')" style="background:none;border:1.5px solid #a4262c;border-radius:6px;padding:4px 12px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:#a4262c">🗑 Borrar día · a pendiente</button>
       </div>
       <table class="registros-table">
         <thead><tr>
@@ -2905,9 +3077,9 @@ function renderRegistrosCargados(registros, ordenesById = {}) {
 
   el.innerHTML = `
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap">
-      <h2 style="font-size:22px;font-weight:700;color:var(--text)">Producción cargada</h2>
+      <h2 style="font-family:system-ui,'Segoe UI',sans-serif;font-size:22px;font-weight:800;color:var(--text)">Producción cargada</h2>
       <span style="font-size:12px;color:var(--text-muted)">${registros.length} registro${registros.length!==1?'s':''}</span>
-      <button onclick="loadRegistrosCargados()" style="margin-left:auto;background:none;border:1px solid var(--border);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text-muted)">↺ Actualizar</button>
+      <button onclick="loadRegistrosCargados()" style="margin-left:auto;background:none;border:1px solid var(--border);border-radius:8px;padding:6px 14px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:var(--text-muted)">↺ Actualizar</button>
     </div>
     ${seccionesHTML}`;
 }
@@ -3009,7 +3181,7 @@ async function buscarProductoManual() {
     }
     resEl.innerHTML = '<div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">' +
       _cmResultados.map((p, i) => `<button onclick="seleccionarProductoManual(${i})"
-        style="background:#f7f9f4;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;cursor:pointer;text-align:left;width:100%">
+        style="background:#F8F8F8;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;cursor:pointer;text-align:left;font-family:system-ui,'Segoe UI',sans-serif;width:100%">
         <strong style="font-size:15px">${escEnv(p.nombre)}</strong>
         <span style="font-size:11px;color:var(--text-muted);margin-left:8px">${escEnv(p.codigo)}</span>
       </button>`).join('') + '</div>';
@@ -3061,7 +3233,6 @@ async function openProdFinalModalManual(nombre, codigo, tambor) {
   const compsVisibles = allComps.filter(c => !_pfSeDescuentaAparte(c, sugerido));
   _pfEnriquecerNombres(allComps);
   _pfEncargados = (Array.isArray(respData) ? respData : []).map(r => typeof r === 'string' ? r : r.nombre || '').filter(Boolean);
-  _pfTareas = await _pfTareasDe(pluManual ? [pluManual] : [], nombre);
   // Editables: todos los componentes salvo packaging (envase/tapa/etiqueta), no solo los graneles.
   _pfPackPorElem = [{ comps: allComps, sugerido: sugerido || null }];
   _pfFactoresPorElem = [compsVisibles.map(c => ({ id: c.IdComponente, nombre: c.Componente, factorPorUnidad: parseFloat(c.CantPorUnidad) || 0, unidad: c.Unidad || 'kg' }))];
@@ -3070,21 +3241,21 @@ async function openProdFinalModalManual(nombre, codigo, tambor) {
   const elementosHTML = _pfElementos.map((el, i) => _pfElemBlockHTML(el, i, false)).join('');
   const formulaSection = compsVisibles.length ? `<div class="form-group">
     <details class="acordeon">
-      <summary style="font-weight:700;font-size:12px;letter-spacing:1.5px;text-transform:uppercase">
+      <summary style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:12px;letter-spacing:1.5px;text-transform:uppercase">
         <span class="caret">▸</span>
         🧪 Fórmula <span style="font-size:11px;font-weight:400;color:var(--text-muted)">(${compsVisibles.length} componentes · sin envase/tapa/etiqueta)</span>
       </summary>
       <div class="cuerpo">
         <table style="width:100%;border-collapse:collapse;font-size:13px">
           <thead><tr>
-            <th style="text-align:left;padding:4px 6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Componente</th>
-            <th style="text-align:right;padding:4px 6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Por unidad</th>
-            <th id="pfFormulaCantHeader" style="text-align:right;padding:4px 6px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Total</th>
+            <th style="text-align:left;padding:4px 6px;font-family:system-ui,'Segoe UI',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Componente</th>
+            <th style="text-align:right;padding:4px 6px;font-family:system-ui,'Segoe UI',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Por unidad</th>
+            <th id="pfFormulaCantHeader" style="text-align:right;padding:4px 6px;font-family:system-ui,'Segoe UI',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)">Total</th>
           </tr></thead>
           <tbody>${compsVisibles.map(c => {
             const factor = parseFloat(c.CantPorUnidad) || 0;
             const isGranel = /granel|tambor/i.test(c.Componente);
-            return `<tr style="border-bottom:1px solid #eef1ea">
+            return `<tr style="border-bottom:1px solid #F0F0F0">
               <td style="padding:5px 6px${isGranel ? ';font-weight:600;color:var(--green-dark)' : ''}">${escEnv(c.Componente)}</td>
               <td style="text-align:right;padding:5px 6px;color:var(--text-muted)">${fmtN(c.CantPorUnidad)} ${escEnv(c.Unidad)}</td>
               <td class="pf-fc-total" style="text-align:right;padding:5px 6px;font-weight:700;color:var(--green-dark)" data-factor="${factor}" data-unit="${escEnv(c.Unidad)}">0 ${escEnv(c.Unidad)}</td>
@@ -3107,7 +3278,7 @@ async function openProdFinalModalManual(nombre, codigo, tambor) {
     </div>
     <div style="display:flex;gap:10px;margin-top:8px;align-items:center">
       <button class="btn-primary" onclick="guardarProduccionFinal(event)">Guardar</button>
-      <button onclick="closeProdFinalModal()" style="padding:10px 18px;border-radius:8px;border:1px solid var(--border);background:#fff;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
+      <button onclick="closeProdFinalModal()" style="padding:10px 18px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:transparent;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
       <span id="pfErr" style="color:var(--c-alta);font-size:12px;display:none"></span>
     </div>`;
   _pfRecalcGraneles();
@@ -3179,7 +3350,7 @@ function _concFechaHora(s) {
   return escEnv(d.toLocaleString('es-AR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }));
 }
 
-const _CONC_MOTIVOS = { 'tarea-extra': 'tarea extra', 'sin-rol-envasado': 'sin tarea de insumos' };
+const _CONC_MOTIVOS = { 'tarea-extra': 'tarea extra', 'sin-rol-envasado': 'sin rol Envasado' };
 
 function closeConciliacion() {
   document.getElementById('conciliacionOverlay').style.display = 'none';
@@ -3214,7 +3385,7 @@ async function abrirConciliacion(fecha) {
     data = await api('GET', conSucursalProd(`/api/produccion/${encodeURIComponent(fecha)}/conciliacion`));
   } catch (e) {
     showSnack('⚠ No se pudo cargar la conciliación');
-    body.innerHTML = `<div style="background:rgba(164,38,44,.12);border:1px solid var(--c-alta);border-radius:var(--radius-sm);padding:16px;color:var(--c-alta);font-size:14px">
+    body.innerHTML = `<div style="background:rgba(164,38,44,.12);border:1.5px solid var(--c-alta);border-radius:var(--radius-sm);padding:16px;color:var(--c-alta);font-size:14px">
       No se pudo cargar la conciliación del día. Podés exportar el CSV igual, pero sin verificar reserva contra consumo.</div>`;
     // Sin conciliación no hay depósitos válidos que ofrecer: se vacían para no registrar
     // contra una elección vieja de otra sucursal.
@@ -3240,14 +3411,14 @@ function renderConciliacion(d) {
   const compManual = Array.isArray(d.componentesManual) ? d.componentesManual : [];
   const tot = d.totales || {};
 
-  const TH = 'text-align:left;padding:6px 8px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)';
+  const TH = 'text-align:left;padding:6px 8px;font-family:system-ui,\'Segoe UI\',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1.5px solid var(--border)';
   const THR = TH.replace('text-align:left', 'text-align:right');
   const THC = TH.replace('text-align:left', 'text-align:center');
-  const CARD = 'background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:18px';
-  const TITLE = 'font-weight:700;font-size:16px;color:var(--text);margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+  const CARD = 'background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:18px';
+  const TITLE = 'font-family:system-ui,\'Segoe UI\',sans-serif;font-weight:800;font-size:16px;color:var(--text);margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap';
 
-  const avisosHTML = avisos.length ? `<div style="background:#FFF8E1;border:1px solid rgba(138,93,0,.35);border-left:5px solid var(--c-media);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:18px">
-    <div style="font-weight:700;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#8a5d00;margin-bottom:6px">⚠ Avisos</div>
+  const avisosHTML = avisos.length ? `<div style="background:#FFF8E1;border:1.5px solid rgba(138,93,0,.35);border-left:5px solid var(--c-media);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:18px">
+    <div style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#8a5d00;margin-bottom:6px">⚠ Avisos</div>
     <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--text)">${avisos.map(a => `<li>${escEnv(a)}</li>`).join('')}</ul>
   </div>` : '';
 
@@ -3267,7 +3438,7 @@ function renderConciliacion(d) {
     const n = Array.isArray(m.lineas) ? m.lineas.length : 0;
     return `<button onclick="verMovimientoSiga(${Number(num)},${suc},'${tipo}')"
       title="Ver en SiGA el detalle real de este comprobante (${n} línea${n === 1 ? '' : 's'} en el log)"
-      style="background:none;border:1px solid var(--border);border-radius:6px;padding:3px 10px;cursor:pointer;font-weight:700;font-size:12px;color:var(--text);text-decoration:none">🔍 ver</button>`;
+      style="background:none;border:1px solid var(--border);border-radius:6px;padding:3px 10px;cursor:pointer;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:12px;color:var(--text);text-decoration:none">🔍 ver</button>`;
   };
 
   let movsHTML;
@@ -3299,7 +3470,7 @@ function renderConciliacion(d) {
         const numRevertido   = esReversion ? _concNumeroDeMov(movs, m.revierteA)     : null;
         const numQueRevirtio = revertido   ? _concNumeroDeMov(movs, m.revertidoPor)  : null;
         const anulado = revertido || esReversion;
-        let rowStyle = 'border-bottom:1px solid #eef1ea';
+        let rowStyle = 'border-bottom:1px solid #F0F0F0';
         let badge = 'background:var(--s-done-bg);color:var(--s-done-c)';
         let nota = '';
         if (anulado) {
@@ -3332,7 +3503,7 @@ function renderConciliacion(d) {
         if (!anulado && esRecepcion)       marca = '<span class="chip-mov-ok">📦 recepción</span>';
         else if (!anulado && yaConciliado) marca = '<span class="chip-mov-ok">✔ conciliada</span>';
         return `<tr style="${rowStyle}">
-          <td style="padding:7px 8px;font-weight:700;font-size:15px">#${escEnv(m.numeroMovimiento ?? m.id ?? '—')}</td>
+          <td style="padding:7px 8px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:15px">#${escEnv(m.numeroMovimiento ?? m.id ?? '—')}</td>
           <td style="padding:7px 8px">${escEnv(origenTexto)} ${marca}</td>
           <td style="padding:7px 8px;color:var(--text-muted)">${_concFechaHora(m.fechaHora)}</td>
           <td style="padding:7px 8px;text-align:center">
@@ -3358,14 +3529,14 @@ function renderConciliacion(d) {
     else if (p.parcial) extra = chipReg(p.parcial.numeroMovimiento, 'parcial');
     // Carga manual: no se planificó, así que no hay reserva contra la cual conciliarla.
     if (p.manual) extra += `<span title="Carga manual: sin orden planificada. Los componentes se descuentan del depósito de recepción, donde también entra el terminado, y no se concilian contra la reserva." style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:var(--radius-chip);font-size:10px;font-weight:700;background:#E3F2FD;color:#1565C0">✋ manual</span>`;
-    return `<tr style="border-bottom:1px solid #eef1ea${gris ? ';color:var(--text-muted);background:#f7f9f4' : ''}">
-      <td style="padding:7px 8px;font-weight:700">${escEnv(p.pluTexto || p.plu || '—')}</td>
+    return `<tr style="border-bottom:1px solid #F0F0F0${gris ? ';color:var(--text-muted);background:#FAFAFA' : ''}">
+      <td style="padding:7px 8px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700">${escEnv(p.pluTexto || p.plu || '—')}</td>
       <td style="padding:7px 8px">${escEnv(p.nombre || '')}${extra}</td>
-      <td style="padding:7px 8px;text-align:right;font-weight:700;font-size:17px${gris ? '' : ';color:var(--green-dark)'}">${fmtN(p.cantidad)}</td>
+      <td style="padding:7px 8px;text-align:right;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:17px${gris ? '' : ';color:var(--green-dark)'}">${fmtN(p.cantidad)}</td>
       <td style="padding:7px 8px;text-align:right;color:var(--text-muted)">${fmtN(p.registros)}</td>
     </tr>`;
   };
-  const seccionProd = (txt, n) => `<tr><td colspan="4" style="padding:8px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);background:#f7f9f4">${escEnv(txt)} (${n})</td></tr>`;
+  const seccionProd = (txt, n) => `<tr><td colspan="4" style="padding:8px;font-family:system-ui,'Segoe UI',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);background:#F4F4F4">${escEnv(txt)} (${n})</td></tr>`;
 
   // Los ya registrados (recepción hecha) no se listan: el resumen es lo que falta mover.
   const productosHTML = !productos.length
@@ -3402,13 +3573,13 @@ function renderConciliacion(d) {
           let bg = 'var(--s-done-bg)', difColor = 'var(--s-done-c)';
           if (c.falta || dif > 0) { bg = 'rgba(164,38,44,.12)'; difColor = 'var(--c-alta)'; }
           else if (c.sobra || dif < 0) { bg = '#FFF8E1'; difColor = '#8a5d00'; }
-          return `<tr style="border-bottom:1px solid #eef1ea;background:${bg}">
-            <td style="padding:7px 8px;font-weight:700">${escEnv(c.plu ?? '—')}</td>
+          return `<tr style="border-bottom:1px solid #F0F0F0;background:${bg}">
+            <td style="padding:7px 8px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700">${escEnv(c.plu ?? '—')}</td>
             <td style="padding:7px 8px">${escEnv(c.nombre || '')}</td>
             <td style="padding:7px 8px;font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">${escEnv(c.tipo || '—')}</td>
             <td style="padding:7px 8px;text-align:right">${fmtN(c.reservado)}</td>
             <td style="padding:7px 8px;text-align:right;font-weight:700">${fmtN(c.usado)}</td>
-            <td style="padding:7px 8px;text-align:right;font-weight:700;font-size:16px;color:${difColor}">${_concDif(dif)}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:16px;color:${difColor}">${_concDif(dif)}</td>
           </tr>`;
         }).join('')}</tbody>
       </table></div>
@@ -3432,8 +3603,8 @@ function renderConciliacion(d) {
           <th style="${TH}">Tipo</th>
           <th style="${THR}">Usado</th>
         </tr></thead>
-        <tbody>${compManual.map(c => `<tr style="border-bottom:1px solid #eef1ea">
-          <td style="padding:7px 8px;font-weight:700">${escEnv(c.plu ?? '—')}</td>
+        <tbody>${compManual.map(c => `<tr style="border-bottom:1px solid #F0F0F0">
+          <td style="padding:7px 8px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700">${escEnv(c.plu ?? '—')}</td>
           <td style="padding:7px 8px">${escEnv(c.nombre || '')}</td>
           <td style="padding:7px 8px;font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">${escEnv(c.tipo || '—')}</td>
           <td style="padding:7px 8px;text-align:right;font-weight:700">${fmtN(c.usado)}</td>
@@ -3467,7 +3638,7 @@ function renderConciliacion(d) {
                 const usadoN = _parseNum(c.usado);
                 const sobranteN = _parseNum(c.sobrante);
                 const alerta = sobranteN > 0 || usadoN > reservadoN;
-                return `<tr style="border-bottom:1px solid #eef1ea${alerta ? ';background:rgba(164,38,44,.12)' : ''}">
+                return `<tr style="border-bottom:1px solid #F0F0F0${alerta ? ';background:rgba(164,38,44,.12)' : ''}">
                   <td style="padding:7px 8px">${escEnv(c.nombre || '')}</td>
                   <td style="padding:7px 8px;text-align:right">${fmtN(c.reservado)}</td>
                   <td style="padding:7px 8px;text-align:right;font-weight:700${alerta ? ';color:var(--c-alta)' : ''}">${fmtN(c.usado)}</td>
@@ -3495,8 +3666,8 @@ function renderConciliacion(d) {
     const titulo = full
       ? `La producción del ${escEnv(_concFecha)} ya fue registrada con el movimiento #${num} el ${cuando}.`
       : `Parte de la producción del ${escEnv(_concFecha)} ya fue registrada (movimiento #${num}, ${cuando}). Sólo se registrará lo pendiente.`;
-    return `<div style="background:rgba(14,112,14,.10);border:1px solid rgba(14,112,14,.30);border-left:5px solid var(--green-dark);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:18px">
-      <div style="font-weight:700;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--green-dark);margin-bottom:6px">✔ Producción registrada</div>
+    return `<div style="background:rgba(14,112,14,.10);border:1.5px solid rgba(14,112,14,.30);border-left:5px solid var(--green-dark);border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:18px">
+      <div style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--green-dark);margin-bottom:6px">✔ Producción registrada</div>
       <div style="font-size:13px;line-height:1.6;color:var(--text)">${titulo} Se puede revertir desde 🧾 Movimientos en Planificación.</div>
     </div>`;
   })() : '';
@@ -3553,7 +3724,7 @@ async function verMovimientoSiga(numero, idSucursal, idTipoMovimiento) {
   const lineas = Array.isArray(d.lineas) ? d.lineas : [];
   const dato = (k, v) => `<div><div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted)">${escEnv(k)}</div>
     <div style="font-size:13px;font-weight:600">${escEnv(v || '—')}</div></div>`;
-  const TH = 'text-align:left;padding:6px 8px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1px solid var(--border)';
+  const TH = 'text-align:left;padding:6px 8px;font-family:system-ui,\'Segoe UI\',sans-serif;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);border-bottom:1.5px solid var(--border)';
   const THR = TH.replace('text-align:left', 'text-align:right');
 
   const tabla = !lineas.length
@@ -3567,11 +3738,11 @@ async function verMovimientoSiga(numero, idSucursal, idTipoMovimiento) {
         </tr></thead>
         <tbody>${lineas.map(l => {
           const cant = _parseNum(l.cantidad);
-          return `<tr style="border-bottom:1px solid #eef1ea">
-            <td style="padding:7px 8px;font-weight:700">${escEnv(l.plu || '—')}</td>
+          return `<tr style="border-bottom:1px solid #F0F0F0">
+            <td style="padding:7px 8px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700">${escEnv(l.plu || '—')}</td>
             <td style="padding:7px 8px">${escEnv(l.nombre || '')}</td>
             <td style="padding:7px 8px;color:var(--text-muted)">${escEnv(l.nombreDeposito || (l.idDeposito != null ? 'Depósito ' + l.idDeposito : '—'))}</td>
-            <td style="padding:7px 8px;text-align:right;font-weight:700;font-size:15px;color:${cant < 0 ? 'var(--c-alta)' : 'var(--green-dark)'}">${fmtN(cant)}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:15px;color:${cant < 0 ? 'var(--c-alta)' : 'var(--green-dark)'}">${fmtN(cant)}</td>
           </tr>`;
         }).join('')}</tbody>
       </table></div>`;
@@ -3680,10 +3851,12 @@ async function exportTerminadosCSV(fecha) {
 async function generarCSVProduccion(items, fecha) {
   if (!items.length) { showSnack('Sin registros para exportar'); return; }
 
-  // Qué mueve cada carga: _daAltaCarga (alta del producto) y _consumeCarga por tipo.
-  // Una carga que sólo consume la etiqueta entra al CSV pero sólo mueve la etiqueta.
-  const exportables = items.filter(r => r.plu !== 'ACT' && (_daAltaCarga(r) || _consumeCarga(r, 'etiqueta')));
-  if (!exportables.length) { showSnack('Sin cargas con insumos o etiqueta para exportar'); return; }
+  // Rol con alguien asignado. Envasado = alta + graneles + envase/tapa; Etiquetado = etiqueta.
+  // Una carga sólo con Etiquetado entra al CSV pero sólo mueve la etiqueta.
+  const tieneRol = (r, re) => (Array.isArray(r.roles) ? r.roles : (Array.isArray(r.responsables) ? r.responsables : []))
+    .some(x => re.test((x && x.rol) || '') && String((x && x.nombre) || '').trim());
+  const exportables = items.filter(r => r.plu !== 'ACT' && (tieneRol(r, /envasad/i) || tieneRol(r, /etiquetad/i)));
+  if (!exportables.length) { showSnack('Sin órdenes con rol Envasado o Etiquetado cargado para exportar'); return; }
 
   // Buscar IDs de componentes por PLU en SIGA para todos los productos únicos
   const plusUnicos = [...new Set(exportables.map(r => r.plu).filter(Boolean))];
@@ -3731,14 +3904,14 @@ async function generarCSVProduccion(items, fecha) {
     const cant = _parseNum(r.cantFraccionada ?? r.cantidad);
     // La etiqueta sólo se descuenta si la carga tiene la tarea Etiquetado con alguien asignado.
     // Cargas nuevas: la etiqueta y su cantidad quedaron guardadas; las viejas usan la fórmula actual.
-    const et = !_consumeCarga(r, 'etiqueta') ? null
+    const et = !tieneRol(r, /etiquetad/i) ? null
       : (r.cantEtiqueta != null && r.etiqueta) ? { id: r.etiqueta, nombre: r.etiquetaNombre, cant: _parseNum(r.cantEtiqueta) }
       : (etiquetaMap[plu] ? { ...etiquetaMap[plu], cant: _parseNum(cant * etiquetaMap[plu].factor) } : null);
     const filaEtiqueta = () => { if (et) rows.push([1, esc(et.id), esc(nom(et.id, et.nombre)), -et.cant, 1, esc(et.id)].join(SEP)); };
     // Sólo Etiquetado (sin Envasado): no hay alta ni consumo de granel/envase/tapa, sólo la etiqueta.
-    if (!_daAltaCarga(r)) { filaEtiqueta(); return; }
+    if (!tieneRol(r, /envasad/i)) { filaEtiqueta(); return; }
     rows.push([1, esc(plu), esc(nombre), cant, 1, esc(plu)].join(SEP));
-    const graneles = !_consumeCarga(r, 'insumos') ? [] : Array.isArray(r.graneles) && r.graneles.length
+    const graneles = Array.isArray(r.graneles) && r.graneles.length
       ? r.graneles
       : (r.nombreGranel ? [{ granel: r.granel || null, nombreGranel: r.nombreGranel, granelConsumido: r.granelConsumido }] : []);
     const lookup = compMap[plu] || {};
@@ -3751,8 +3924,8 @@ async function generarCSVProduccion(items, fecha) {
     });
     // Insumos de packaging: envase/tapa (seleccionados en la carga) y etiqueta (de la fórmula).
     // Van como consumo (cantidad negativa): lo guardado en la carga, o 1 por unidad si es vieja.
-    if (_consumeCarga(r, 'envase') && r.envase) rows.push([1, esc(r.envase), esc(nom(r.envase, r.envaseNombre || envaseLabel(r.envase))), -_parseNum(r.cantEnvase ?? cant), 1, esc(r.envase)].join(SEP));
-    if (_consumeCarga(r, 'tapa') && r.tapa)   rows.push([1, esc(r.tapa),   esc(nom(r.tapa,   r.tapaNombre   || tapaLabel(r.tapa))),       -_parseNum(r.cantTapa   ?? cant), 1, esc(r.tapa)].join(SEP));
+    if (r.envase) rows.push([1, esc(r.envase), esc(nom(r.envase, r.envaseNombre || envaseLabel(r.envase))), -_parseNum(r.cantEnvase ?? cant), 1, esc(r.envase)].join(SEP));
+    if (r.tapa)   rows.push([1, esc(r.tapa),   esc(nom(r.tapa,   r.tapaNombre   || tapaLabel(r.tapa))),       -_parseNum(r.cantTapa   ?? cant), 1, esc(r.tapa)].join(SEP));
     filaEtiqueta();
   });
 
@@ -3780,7 +3953,7 @@ function openRcCompModal(idx) {
     body.innerHTML = `<table style="width:100%;border-collapse:collapse">
       ${filas.map(f => `<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:12px 4px;font-size:15px">${escEnv(f.nom)}</td>
-        <td style="text-align:right;padding:12px 4px;font-weight:700;font-size:${f.uni ? 22 : 14}px;color:var(--green-dark)">${f.cant}</td>
+        <td style="text-align:right;padding:12px 4px;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:${f.uni ? 22 : 14}px;color:var(--green-dark)">${f.cant}</td>
         <td style="padding:12px 4px 12px 6px;font-size:13px;color:var(--text-muted)">${f.uni}</td>
       </tr>`).join('')}
     </table>`;
@@ -3816,7 +3989,7 @@ function openRcEditModal(idx) {
     body.innerHTML = rows + `
       <div style="display:flex;gap:10px;margin-top:4px">
         <button class="btn-primary" onclick="saveRcEdit()">Guardar</button>
-        <button onclick="closeRcEditModal()" style="padding:10px 18px;border-radius:8px;border:1px solid var(--border);background:#fff;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
+        <button onclick="closeRcEditModal()" style="padding:10px 18px;border-radius:var(--radius-chip);border:1.5px solid var(--border);background:transparent;font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;cursor:pointer;color:var(--text-muted)">Cancelar</button>
         <span id="rcEditErr" style="color:var(--c-alta);font-size:12px;display:none"></span>
       </div>`;
   }
@@ -4019,15 +4192,15 @@ function renderCalPreview(fecha){
   const rows=orders.map(o=>`<div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:var(--radius-sm);background:var(--bg);margin-bottom:3px">
     <span style="font-size:13px">${ico[o.estado]||'⬜'}</span>
     <span style="flex:1;font-size:13px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${escEnv(cleanNombre(o.producto))}</span>
-    <span style="font-weight:700;font-size:16px;color:var(--green-dark)">${o.cantidad}</span>
+    <span style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:16px;color:var(--green-dark)">${o.cantidad}</span>
   </div>`).join('');
   preview.innerHTML=`
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <span style="font-weight:700;font-size:14px;flex:1;text-transform:capitalize;color:var(--text)">${label}</span>
+      <span style="font-family:system-ui,'Segoe UI',sans-serif;font-weight:700;font-size:14px;flex:1;text-transform:capitalize;color:var(--text)">${label}</span>
       <span style="font-size:12px;color:var(--text-muted)">${comp}/${orders.length} completas</span>
     </div>
     <div style="max-height:200px;overflow-y:auto;margin-bottom:10px">${rows}</div>
-    <button onclick="goToCalDay('${fecha}')" style="width:100%;padding:11px;border:none;border-radius:8px;background:var(--green);color:#fff;font-weight:700;font-size:14px;cursor:pointer;letter-spacing:.3px">Ir a este día →</button>`;
+    <button onclick="goToCalDay('${fecha}')" style="width:100%;padding:11px;border:none;border-radius:var(--radius-chip);background:var(--green);color:#fff;font-family:system-ui,'Segoe UI',sans-serif;font-weight:800;font-size:14px;cursor:pointer;letter-spacing:.3px">Ir a este día →</button>`;
 }
 async function goToCalDay(fecha){ closeCalModal(); await setFechaFiltro(fecha); }
 
@@ -4044,7 +4217,7 @@ function renderEncargadosCheckboxes(selected=[]) {
   const container = document.getElementById('encargadosCheckboxes');
   if (!container) return;
   if (!all.length) {
-    container.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">Sin responsables registrados</span>';
+    container.innerHTML = '<span style="font-size:12px;color:#999">Sin responsables registrados</span>';
     return;
   }
   container.innerHTML = all.map(e =>
@@ -4055,7 +4228,7 @@ function renderEncargadosCheckboxes(selected=[]) {
   ).join('');
 }
 </script>
-<script>/*hdr-menu-init*/(function(){var b=document.getElementById("hdrMenuBtn"),l=document.getElementById("hdrMenuList");window.cerrarHdrMenu=function(){if(l)l.classList.remove("open");};if(b&&l){b.addEventListener("click",function(e){e.stopPropagation();l.classList.toggle("open");});document.addEventListener("click",function(e){if(!l.contains(e.target)&&e.target!==b)l.classList.remove("open");});}})();</script>
+<script>/*hdr-menu-init*/(function(){var b=document.getElementById("hdrMenuBtn"),l=document.getElementById("hdrMenuList");window.cerrarHdrMenu=function(){if(l)l.classList.remove("open");};if(b&&l){b.addEventListener("click",function(e){e.stopPropagation();l.classList.toggle("open");});document.addEventListener("click",function(e){if(!l.contains(e.target)&&e.target!==b)l.classList.remove("open");});}document.addEventListener("pointerdown",function(e){var t=e.target.closest(".sec-tab,.filter-chip,.chip-estado,.btn-primary,.hdr-menu-btn,.hdr-menu-list button,.dia-nav-btn");if(!t||t.disabled)return;var r=t.getBoundingClientRect(),d=Math.max(r.width,r.height),s=document.createElement("span");s.className="md-ripple";s.style.width=s.style.height=d+"px";s.style.left=(e.clientX-r.left-d/2)+"px";s.style.top=(e.clientY-r.top-d/2)+"px";t.appendChild(s);setTimeout(function(){s.remove();},500);});})();</script>
 </body>
 </html>
 
