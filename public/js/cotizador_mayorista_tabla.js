@@ -68,12 +68,13 @@ function renombrarSeccion(viejo, nuevo) {
   if (tp.seccion === viejo) tp.seccion = n;
   pintarTabla();
 }
-function agregarFila() {
-  const seccion = tp.seccion || (tp.filas[0] && tp.filas[0].seccion) || 'Otros';
+function agregarFila(seccionNueva = '') {
+  const seccion = seccionNueva || tp.seccion || (tp.filas[0] && tp.filas[0].seccion) || 'Otros';
   const fila = { _id: tp.sig++, cod: '', seccion, nombre: '', packQty: '', bultoQty: '', incluido: true, nueva: true, modoPack: 'plu' };
-  tp.filas = [...tp.filas, fila];
+  tp.filas = aplanar(agrupar([...tp.filas, fila]));
   tp.q = '';
   tp.estado = 'todos';
+  if (seccionNueva) tp.seccion = '';
   pintarTabla();
   const campo = document.querySelector(`[data-fila="${fila._id}"] input[data-campo="cod"]`);
   if (campo) { campo.scrollIntoView({ block: 'center' }); campo.focus(); }
@@ -146,7 +147,7 @@ function actualizarBarra() {
   $('btnGuardarTabla').disabled = !sucio || !tp.puede;
   $('btnGuardarTabla').title = motivo;
   $('btnDescartarTabla').disabled = !sucio;
-  ['btnAgregarProducto', 'btnImportar'].forEach(i => { $(i).disabled = !tp.puede || !tp.cargada; $(i).title = motivo; });
+  ['btnAgregarProducto', 'btnNuevaSeccion', 'btnImportar'].forEach(i => { $(i).disabled = !tp.puede || !tp.cargada; $(i).title = motivo; });
   $('btnAutocompletar').disabled = !tp.puede || !tp.cargada || sucio;
   $('btnAutocompletar').title = tp.puede ? (sucio ? 'Guardá o descartá los cambios antes de autocompletar' : '') : motivo;
   $('btnDescargarCodigos').disabled = !tp.cargada;
@@ -199,7 +200,12 @@ function iniciarTabla() {
   }));
   $('btnGuardarTabla').addEventListener('click', guardarTabla);
   $('btnDescartarTabla').addEventListener('click', descartarCambios);
-  $('btnAgregarProducto').addEventListener('click', agregarFila);
+  $('btnAgregarProducto').addEventListener('click', () => agregarFila());
+  // ponytail: una sección existe solo si tiene filas, así que se crea con un primer producto vacío.
+  $('btnNuevaSeccion').addEventListener('click', async () => {
+    const nombre = ((await apdPedir('Nombre de la nueva sección', '', { titulo: 'Nueva sección' })) || '').trim();
+    if (nombre) agregarFila(nombre);
+  });
   iniciarImportar();
   window.addEventListener('beforeunload', e => { if (hayCambios()) e.preventDefault(); });
 }
