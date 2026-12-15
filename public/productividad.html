@@ -220,9 +220,6 @@ td.pag button:disabled{opacity:.35;cursor:default}
 .btn-sec:hover{background:var(--verde);color:#fff}
 .btn-sec:active{background:var(--verde-hondo);color:#fff}
 .btn-sec:focus-visible, .btn-lim:focus-visible, .lnk:focus-visible{outline:2px solid var(--verde);outline-offset:2px}
-/* "Tiempos de la línea": análisis secundario, así que va al pie y como enlace, no como sección. */
-.pie-vista{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;padding-top:16px;
-  border-top:1px solid var(--linea-fuerte);font-size:12.5px;color:var(--suave)}
 .lnk{background:none;border:0;padding:0;font:inherit;font-size:13.5px;font-weight:700;color:var(--verde-hondo);
   cursor:pointer;text-decoration:underline;text-decoration-color:var(--verde-cont);text-underline-offset:4px}
 .lnk:hover{color:var(--verde);text-decoration-color:currentColor}
@@ -248,7 +245,7 @@ td.pag button:disabled{opacity:.35;cursor:default}
 .modal-x:focus-visible{outline:2px solid var(--verde);outline-offset:1px}
 /* El cuerpo scrollea solo y no arrastra el scroll de la página de atrás al llegar al final. */
 .modal-cuerpo{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 24px 26px}
-.modal-cuerpo h3{margin:26px 0 8px;font-size:17px;font-weight:700;color:var(--verde-hondo)}
+.modal-cuerpo h3, .sec > h3{margin:26px 0 8px;font-size:17px;font-weight:700;color:var(--verde-hondo)}
 .modal-cuerpo .sec-head{margin:26px 0 8px}
 .modal-cuerpo .sec-head h3{margin:0}
 .modal-cuerpo>:first-child{margin-top:0}
@@ -272,25 +269,7 @@ td.pag button:disabled{opacity:.35;cursor:default}
 .chip-filtro{margin-left:auto;background:var(--verde);color:#fff;border-radius:999px;
   padding:5px 14px;font-size:12px;font-weight:700}
 
-/* ── Tarjetas de tarea de línea (historial) ─────────────────────────────────
-   Envasado, etiquetado y empaquetado lado a lado: la barra compara las horas
-   de cada tarea contra la más larga, que es la lectura que importa. */
-.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:20px}
-.rol{background:var(--panel);border:1px solid var(--linea-fuerte);border-radius:var(--radio);
-  padding:16px 18px;box-shadow:none;position:relative;overflow:hidden}
-.rol .nom{font-family:system-ui,"Segoe UI",sans-serif;font-weight:700;font-size:19px;
-  color:var(--verde-hondo);text-transform:uppercase;letter-spacing:.05em}
-.rol .horas{font-family:system-ui,"Segoe UI",sans-serif;font-weight:800;font-size:32px;line-height:1.1;
-  color:var(--verde);font-variant-numeric:tabular-nums}
-.rol .via{height:5px;border-radius:3px;background:var(--sup3);position:relative;margin:10px 0 12px}
-.rol .via i{position:absolute;inset:0 auto 0 0;border-radius:3px;
-  background:linear-gradient(90deg,var(--verde),var(--verde-claro))}
-.rol .pie{font-size:12px;color:var(--suave);display:flex;flex-wrap:wrap;gap:4px 14px;
-  font-variant-numeric:tabular-nums}
-.rol .pie b{color:var(--verde-hondo);font-weight:700}
-
-/* Serie de barras con su línea de referencia. La usan la valorización por período y el envasado
-   lote por lote: meter una librería de gráficos para dos series de barras costaba más que dibujarlas.
+/* Serie de barras con su línea de referencia. La usa la valorización por período: meter una librería de gráficos para dos series de barras costaba más que dibujarlas.
    Scrollea a lo ancho cuando las columnas no entran, así ninguna se afina hasta desaparecer. */
 .graf{background:var(--panel);border:1px solid var(--linea-fuerte);border-radius:var(--radio);
   padding:16px 18px 12px}
@@ -328,7 +307,6 @@ td.pag button:disabled{opacity:.35;cursor:default}
   font-variant-numeric:tabular-nums;color:var(--suave)}
 .graf .col u.bien{color:var(--verde-hondo)}
 .graf .col u.mal{color:var(--rojo)}
-.graf.ancho .col span{writing-mode:horizontal-tb;font-size:10.5px}
 /* Barras que eligen período: una sola serie, así que el color no distingue nada salvo la
    selección. Todas en un verde apagado y la elegida en el verde pleno: es el mismo período que
    se ve abierto abajo. Van después del :hover general para ganarle con el mouse encima. */
@@ -455,7 +433,7 @@ td.pag button:disabled{opacity:.35;cursor:default}
 </div>
 
 <!-- Un solo diálogo para las salas medidas lote por lote: el detalle (por día, lotes,
-     tiempos de la línea) se abre encima del tablero en vez de estirarlo hacia abajo. El
+     grupos) se abre encima del tablero en vez de estirarlo hacia abajo. El
      contenido lo pinta el script según qué se abrió. -->
 <dialog id="modal" class="modal" aria-labelledby="modal-tit" tabindex="-1">
   <div class="modal-cab">
@@ -571,17 +549,6 @@ const COLS_TAREAS = [
   { k: 'hasta', t: 'Hasta' },
 ];
 // ── Columnas del historial de sala ────────────────────────────────────────────
-// Un producto por fila con su promedio en cada tarea de la línea. Las columnas de minutos las
-// arma historial_sala.js sobre los lotes que tienen esa tarea cronometrada: el lote sin hora
-// de fin no baja el promedio, queda afuera. Vacío ("—") = esa tarea nunca se registró.
-const COLS_PROD_HIST = [
-  { k: 'producto', t: 'Producto', clave: true },
-  { k: 'plu', t: 'PLU' },
-  { k: 'cargas', t: 'Lotes', num: true },
-  { k: 'minEnvasado', t: 'Envasado (min)', num: true, dec: 0 },
-  { k: 'minEtiquetado', t: 'Etiquetado (min)', num: true, dec: 0 },
-  { k: 'minEmpaquetado', t: 'Empaquetado (min)', num: true, dec: 0 },
-];
 // Una fila por lote, con la fecha adelante: en la tabla del período los renglones vienen de
 // días distintos y sin la fecha no se ubican.
 const colsHistConFecha = V => colsVista(V, [{ k: 'fecha', t: 'Fecha', html: f => escHtml(dm(f.fecha)) }, ...COLS_HIST]);
@@ -652,15 +619,15 @@ for (const V of Object.values(VISTAS)) {
   // los dos períodos que se comparan: null = todavía no se eligió, se toman los de por defecto;
   // '' en selB = se eligió no comparar.
   Object.assign(V, { datos: null, ref: null, opciones: null, unidad: 'semana', selA: null, selB: null,
-                     filtro: { tipo: '', valor: '' }, plu: '' });
+                     filtro: { tipo: '', valor: '' }, tarea: 'Etiquetado', semTarea: '' });
 }
 const $v = (V, base) => $(`${base}-${V.suf}`);
 
 // ── Plantilla del tablero ─────────────────────────────────────────────────────
 // El markup de las tres salas, una sola vez. `suf` e `intro` son constantes de VISTAS (no datos
 // del servidor), por eso van sin escapar: la intro trae su propio <b>/<code>.
-// La página queda corta a propósito: números, gráfico y qué se produjo. El detalle por día, los
-// lotes y los tiempos de la línea se abren en el modal.
+// La página queda corta a propósito: números, gráfico, qué se produjo y qué se etiquetó o
+// empaquetó por semana. El detalle por día y los lotes se abren en el modal.
 function htmlVista(suf, intro, soloEnvasado) {
   const id = base => `${base}-${suf}`;
   return `
@@ -735,64 +702,24 @@ function htmlVista(suf, intro, soloEnvasado) {
       <div class="panel"><table id="${id('t-grupos')}" class="barras filas-clic"></table></div>
     </div>
 
-    <div class="pie-vista">
-      <button type="button" class="lnk" id="${id('btn-tiempos')}" aria-haspopup="dialog">Tiempos de la línea</button>
-      <span>cuánto tarda cada tarea y cada producto, para planificar</span>
-    </div>`;
-}
-
-// Los tiempos de la línea son para afinar la planificación, no para leer cuánto se produjo: van
-// en el modal para que no compitan con la valorización. Los ids llevan el sufijo de la sala
-// porque los pintores ($v) son los mismos de siempre.
-function htmlTiempos(suf) {
-  const id = base => `${base}-${suf}`;
-  return `
-    <p class="desc">Sobre el rango de fechas elegido arriba.</p>
-    <h3>Tiempo por tarea de la línea</h3>
-    <p class="desc">Cuánto se llevó cada tarea y cuánto tarda en promedio por lote. Sumadas dan más
-      que las horas de sala porque muchas veces pasan a la vez; un lote sin las dos horas cargadas
-      suma al conteo pero no al promedio.</p>
-    <div class="roles" id="${id('roles')}"></div>
-
-    <div id="${id('sec-env')}" hidden>
+${soloEnvasado ? '' : `
+    <!-- Qué se etiquetó (o empaquetó) en la semana elegida: todos los productos, con sus
+         unidades. Fraccionado sólo mide envasado: ahí el bloque no existe. -->
+    <div class="sec" id="${id('sec-eti')}" hidden>
       <div class="sec-head">
-        <h3>Envasado lote por lote</h3>
-        <select id="${id('sel-env')}" aria-label="Producto"></select>
+        <h2>Qué se <span id="${id('tit-eti')}">etiquetó</span></h2>
+        <div class="acciones">
+          <select id="${id('sel-tarea')}" aria-label="Tarea">${TAREAS_LOTE.map(t =>
+            `<option value="${t}">${t}</option>`).join('')}</select>
+          <select id="${id('sel-eti')}" aria-label="Semana"></select>
+        </div>
       </div>
-      <p class="desc">Cada lote envasado del producto elegido, en orden de fecha, contra la línea de
-        referencia. El promedio solo no dice si el producto es parejo o si hay lotes que se van al
-        doble: acá se ve la dispersión, que es lo que sirve para estimar una jornada.</p>
-      <div class="graf ancho" id="${id('graf-env')}"></div>
-    </div>
-
-    <div class="sec-head">
-      <h3>Tiempo promedio por producto</h3>
-      <input class="buscador" id="${id('q-tprod')}" placeholder="Buscar producto o PLU" aria-label="Buscar producto o PLU">
-    </div>
-    <p class="desc">Cuánto lleva cada producto en cada tarea, promediado sobre los lotes que tienen
-      ese horario cargado${soloEnvasado ? ': el lote sin hora de fin de envasado no entra al promedio.'
-        : ': el lote al que le falta la hora de etiquetado no entra al promedio de etiquetado, pero sí al de las tareas que sí registró.'}</p>
-    <div class="panel"><table id="${id('t-tprod')}"></table></div>`;
-}
-
-// Tarjeta por tarea de la línea. La barra compara las horas de cada tarea contra la más larga:
-// es la lectura de un vistazo (envasar se lleva el doble que empaquetar). Los lotes sin hora
-// van al pie: sin ese dato el promedio parece salir de todos los lotes.
-function pintarRolesV(V) {
-  const lista = V.datos.roles || [];
-  const tope = Math.max(1, ...lista.map(r => r.horas || 0));
-  $v(V, 'roles').innerHTML = lista.map(r => `
-    <div class="rol">
-      <div class="nom">${escHtml(r.rol)}</div>
-      <div class="horas">${nf(r.horas, 0)} h</div>
-      <div class="via"><i style="width:${Math.round((r.horas || 0) / tope * 100)}%"></i></div>
-      <div class="pie">
-        <span><b>${nf(r.minPromedio, 0)}</b> min/lote</span>
-        <span><b>${nf(r.cargas)}</b> lotes</span>
-        <span><b>${nf(r.personas)}</b> personas</span>
-        ${r.sinHorario > 0 ? `<span><b>${nf(r.sinHorario)}</b> sin hora</span>` : ''}
-      </div>
-    </div>`).join('') || '<div class="panel"><div class="vacio">Sin tareas registradas</div></div>';
+      <p class="resumen medidas" id="${id('res-eti')}"></p>
+      <h3>Por empleado</h3>
+      <div class="panel"><table id="${id('t-eti-per')}"></table></div>
+      <h3>Por producto</h3>
+      <div class="panel"><table id="${id('t-eti')}"></table></div>
+    </div>`}`;
 }
 
 // ── Gráficos de barras ────────────────────────────────────────────────────────
@@ -1101,63 +1028,110 @@ function pintarValorizacion(V) {
   pintarQueSeProdujo(V);
 }
 
-// ── Envasado lote por lote ────────────────────────────────────────────────────
-// El promedio de la tabla esconde la dispersión: dos lotes de 20 minutos y uno de 80 promedian
-// 40 y ninguno se parece a 40. Acá se ven todos los lotes envasados del producto elegido contra
-// la referencia histórica de ese producto.
+// ── Qué se etiquetó / empaquetó por semana ────────────────────────────────────
+// Un renglón por producto con los lotes de la semana que tienen a alguien en la tarea elegida
+// (V.tarea). Cuenta el lote aunque no tenga horario: se etiquetó igual, sólo no se puede medir
+// cuánto tardó, así que los minutos salen de los lotes cronometrados nada más.
+const TAREAS_LOTE = ['Etiquetado', 'Empaquetado'];
+const VERBO_TAREA = { Etiquetado: 'etiquetó', Empaquetado: 'empaquetó' };
+const COLS_TAREA = [
+  { k: 'producto', t: 'Producto', clave: true },
+  { k: 'plu', t: 'PLU' },
+  { k: 'lotes', t: 'Lotes', num: true },
+  { k: 'unidades', t: 'Unidades', num: true },
+  { k: 'minutos', t: 'Minutos', num: true, dec: 0 },
+  { k: 'personas', t: 'Quién' },
+];
+const COLS_TAREA_PER = [
+  { k: 'persona', t: 'Empleado', clave: true,
+    html: f => `<button type="button" class="lnk-per" data-persona="${escHtml(f.persona)}">${escHtml(f.persona)}</button>` },
+  { k: 'lotes', t: 'Lotes', num: true },
+  { k: 'productos', t: 'Productos', num: true },
+  { k: 'unidades', t: 'Unidades', num: true },
+  { k: 'minutos', t: 'Minutos', num: true, dec: 0 },
+];
+// Detalle de un empleado: cada lote que hizo en la semana, día por día.
+const COLS_TAREA_LOTES = [
+  { k: 'fecha', t: 'Día', html: f => escHtml(fechaLarga(f.fecha)) },
+  { k: 'producto', t: 'Producto', clave: true },
+  { k: 'plu', t: 'PLU' },
+  { k: 'unidades', t: 'Unidades', num: true },
+  { k: 'horario', t: 'Horario' },
+  { k: 'minutos', t: 'Minutos', num: true, dec: 0 },
+];
+const TODOS_LOS_PRODUCTOS = 1000;   // las tablas no se paginan: se pidió ver todo junto
 
-// Lo que se hizo en ese lote, bajo la barra. Los pesables se miden en kilos y los envasados en
-// unidades: se muestra la cifra que el registro tiene cargada, no las dos.
-const cantidadLote = r => (r.unidades ? `${nf(r.unidades)} u` : r.kilos ? `${nf(r.kilos, 1)} kg` : '');
+const lotesConTarea = (V, desde, hasta) => (V.datos.registros || [])
+  .filter(r => r[V.tarea] && r.fecha >= desde && r.fecha <= hasta);
 
-const lotesEnvasados = (V, plu) => (V.datos.registros || [])
-  .filter(r => r.plu === plu && r.minEnvasado != null)
-  .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
-
-// Sólo entran los productos que tienen envasado cronometrado: elegir uno sin datos deja el
-// gráfico vacío sin explicar por qué. Alfabético, que es como se busca un producto, y la
-// elección previa se conserva si sigue en la lista.
-function pintarSelectorEnv(V) {
-  const conEnvasado = (V.datos.productos || []).filter(p => p.minEnvasado != null)
-    .sort((a, b) => String(a.producto).localeCompare(String(b.producto), 'es'));
-  if (!conEnvasado.some(p => p.plu === V.plu)) V.plu = (conEnvasado[0] || {}).plu || '';
-  $v(V, 'sel-env').innerHTML = conEnvasado.map(p =>
-    `<option value="${escHtml(p.plu)}"${p.plu === V.plu ? ' selected' : ''}>${escHtml(p.producto)}</option>`).join('');
-  $v(V, 'sec-env').hidden = !conEnvasado.length;
-  return conEnvasado.length;
+// Suma los lotes agrupados por `clave` (plu o persona). Los minutos salen sólo de los lotes
+// cronometrados: sin ninguno queda null ("—") en vez de un cero que parezca medido.
+function filasTarea(lotes, campo, clave) {
+  const acc = new Map();
+  for (const r of lotes) {
+    const k = clave(r);
+    const g = acc.get(k) || { producto: r.producto, plu: r.plu, persona: r[campo.slice(3)],
+                              lotes: 0, unidades: 0, minutos: null, gente: new Set(), plus: new Set() };
+    g.lotes += 1;
+    g.unidades += Number(r.unidades) || 0;
+    if (r[campo] != null) g.minutos = (g.minutos || 0) + r[campo];
+    g.gente.add(r[campo.slice(3)]);
+    g.plus.add(r.plu);
+    acc.set(k, g);
+  }
+  return [...acc.values()].map(({ gente, plus, ...g }) =>
+    ({ ...g, personas: [...gente].sort().join(', '), productos: plus.size }))
+    .sort((a, b) => b.unidades - a.unidades);
 }
 
-function pintarGrafEnvasado(V) {
-  if (!pintarSelectorEnv(V)) return;
-  const lotes = lotesEnvasados(V, V.plu);
-  const cont = $v(V, 'graf-env');
-  if (!lotes.length) {
-    cont.innerHTML = '<div class="vacio">Sin lotes con envasado cronometrado</div>';
-    return;
-  }
-  const minutos = lotes.map(r => r.minEnvasado);
-  const prom = minutos.reduce((s, m) => s + m, 0) / lotes.length;
-  // La línea es el envasado histórico de ESE producto, no el promedio de los lotes en pantalla:
-  // filtrar dos semanas no puede cambiar la vara. Un producto que la referencia todavía no
-  // conoce (cargado después del último recálculo) cae al promedio de lo que se está viendo.
-  const hist = ((V.ref && V.ref.productos[V.plu]) || {}).minEnvasado;
-  const ref = hist != null
-    ? { v: hist, texto: `referencia ${nf(hist, 0)} min` }
-    : { v: prom, texto: `promedio del rango ${nf(prom, 0)} min` };
-  const conFecha = lotes.length <= 30;
-  grafBarras(cont, lotes.map(r => ({
-    v: r.minEnvasado,
-    sobre: nf(r.minEnvasado, 0),
-    pie: cantidadLote(r),
-    rot: conFecha ? dm(r.fecha) : null,
-    tipValor: `${nf(r.minEnvasado, 0)} min`,
-    tipRot: `${fechaLarga(r.fecha)}${r.lote ? ' · lote ' + r.lote : ''} · ${nf(r.unidades)} u · ${nf(r.kilos, 1)} kg`,
-  })), ref, 38, { menosMejor: true, barra: 26 });
-  cont.insertAdjacentHTML('beforeend',
-    `<div class="pie-graf">${nf(lotes.length)} lotes envasados · del ${fechaLarga(lotes[0].fecha)} al `
-    + `${fechaLarga(lotes[lotes.length - 1].fecha)} · promedio de lo que se está viendo, `
-    + `${nf(prom, 0)} min · el más largo, ${nf(Math.max(...minutos), 0)} min · el más corto, `
-    + `${nf(Math.min(...minutos), 0)} min</div>`);
+const semanaTarea = V => (V.datos.porSemana || []).find(p => p.clave === V.semTarea) || null;
+
+function pintarModalTareaPersona(V) {
+  const sem = semanaTarea(V);
+  const lotes = (sem ? lotesConTarea(V, sem.desde, sem.hasta) : [])
+    .filter(r => r[V.tarea] === M.persona)
+    .map(r => ({ ...r, horario: r['hs' + V.tarea], minutos: r['min' + V.tarea] }))
+    .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || String(a.producto).localeCompare(String(b.producto), 'es'));
+  if (!lotes.length) return modalVacio(M.persona, `Sin lotes en ${V.tarea.toLowerCase()} esa semana`);
+  const unidades = lotes.reduce((s, r) => s + (Number(r.unidades) || 0), 0);
+  const minutos = lotes.reduce((s, r) => s + (r.minutos || 0), 0);
+  $('modal-tit').textContent = `${M.persona} · ${V.tarea.toLowerCase()}`;
+  $('modal-cuerpo').innerHTML = `
+    <p class="resumen medidas">${[
+      medida(escHtml(tituloPeriodo(sem))),
+      medida(`<b>${nf(unidades)}</b> unidades`),
+      medida(`<b>${nf(lotes.length)}</b> ${plural(lotes.length, 'lote', 'lotes')}`),
+      medida(`<b>${nf(new Set(lotes.map(r => r.fecha)).size)}</b> días`),
+      medida(minutos ? `<b>${nf(minutos, 0)}</b> min cronometrados` : ''),
+    ].join('')}</p>
+    <div class="panel"><table id="m-t-tarea-per"></table></div>`;
+  pintarTabla($('m-t-tarea-per'), COLS_TAREA_LOTES, lotes, '', TODOS_LOS_PRODUCTOS);
+}
+
+// Semanas con la tarea hecha, de la más nueva a la más vieja (porSemana ya viene así). La
+// elegida se conserva mientras siga en la lista; si no, la más reciente.
+function pintarTablaTarea(V) {
+  if (!$v(V, 'sec-eti')) return;   // fraccionado no tiene el bloque
+  $v(V, 'sel-tarea').value = V.tarea;
+  $v(V, 'tit-eti').textContent = VERBO_TAREA[V.tarea];
+  const semanas = (V.datos.porSemana || []).filter(p => lotesConTarea(V, p.desde, p.hasta).length);
+  $v(V, 'sec-eti').hidden = !(V.datos.registros || []).some(r => TAREAS_LOTE.some(t => r[t]));
+  if (!semanas.some(p => p.clave === V.semTarea)) V.semTarea = (semanas[0] || {}).clave || '';
+  $v(V, 'sel-eti').innerHTML = semanas.map(p =>
+    `<option value="${escHtml(p.clave)}"${p.clave === V.semTarea ? ' selected' : ''}>${escHtml(tituloPeriodo(p))}</option>`).join('');
+  $v(V, 'sel-eti').hidden = !semanas.length;
+  const sem = semanaTarea(V);
+  const lotes = sem ? lotesConTarea(V, sem.desde, sem.hasta) : [];
+  const campo = 'min' + V.tarea;
+  const filas = filasTarea(lotes, campo, r => r.plu);
+  const unidades = filas.reduce((s, f) => s + f.unidades, 0);
+  $v(V, 'res-eti').innerHTML = !filas.length ? `No se ${escHtml(VERBO_TAREA[V.tarea])} nada en este rango` : [
+    medida(`<b>${nf(unidades)}</b> unidades`),
+    medida(`<b>${nf(filas.length)}</b> ${plural(filas.length, 'producto', 'productos')}`),
+    medida(`<b>${nf(filas.reduce((s, f) => s + f.lotes, 0))}</b> lotes`),
+  ].join('');
+  pintarTabla($v(V, 't-eti'), COLS_TAREA, filas, '', TODOS_LOS_PRODUCTOS);
+  pintarTabla($v(V, 't-eti-per'), COLS_TAREA_PER, filasTarea(lotes, campo, r => r[V.tarea]), '', TODOS_LOS_PRODUCTOS);
 }
 
 // ── Referencia ────────────────────────────────────────────────────────────────
@@ -1174,10 +1148,8 @@ async function recalcularRef(V) {
     const r = await fetch(V.url + '/referencia', { method: 'POST' });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     V.ref = await r.json();
-    // Los gráficos se rehacen con la vara nueva; el resto del tablero no cambió. El de envasado
-    // sólo existe mientras el modal de tiempos está abierto.
+    // Los gráficos se rehacen con la vara nueva; el resto del tablero no cambió.
     pintarValorizacion(V);
-    if (modalDe(V, 'tiempos')) pintarGrafEnvasado(V);
   } catch (e) {
     $('error').textContent = 'No se pudo recalcular la referencia: ' + e.message;
     $('error').hidden = false;
@@ -1585,6 +1557,7 @@ function pintarVista(V) {
   ].join('');
   pintarLeyenda(V);
   pintarValorizacion(V);
+  pintarTablaTarea(V);
   pintarGrupos(V);
   // Una medición que llega con el modal abierto (se pidió antes de abrirlo) lo rehace con los
   // datos nuevos: si no, el modal mostraría un período que el tablero de atrás ya no tiene.
@@ -1593,12 +1566,13 @@ function pintarVista(V) {
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
 // Un solo <dialog> para todas las salas. `vista`: 'dias' (los días del período elegido), 'dia'
-// (uno de esos días), 'lotes' (los lotes del período) o 'tiempos' (tiempos de la línea).
+// (uno de esos días), 'lotes' (los lotes del período), 'grupos', 'grupo' o
+// 'tareaPersona' (los lotes que etiquetó o empaquetó una persona en la semana elegida).
 // `fecha` es el día abierto; `origen`, el botón al que vuelve el foco al cerrar.
 const MODAL = $('modal');
-const M = { V: null, vista: '', fecha: '', grupo: '', origen: null, desdeFondo: false };
+const M = { V: null, vista: '', fecha: '', grupo: '', persona: '', origen: null, desdeFondo: false };
 const modalDe = (V, vista) => MODAL.open && M.V === V && (!vista || M.vista === vista);
-const VISTAS_MODAL = { dias: pintarModalDias, dia: pintarModalDia, lotes: pintarModalLotes, tiempos: pintarModalTiempos,
+const VISTAS_MODAL = { dias: pintarModalDias, dia: pintarModalDia, lotes: pintarModalLotes, tareaPersona: pintarModalTareaPersona,
                        grupos: V => pintarModalGrupos(V), grupo: V => pintarModalGrupo(V) };
 
 function abrirModal(V, vista, origen) {
@@ -1698,20 +1672,6 @@ function pintarModalLotes(V) {
   if (tareas.length) pintarTabla($('m-t-tareas'), COLS_TAREAS, tareas);
 }
 
-const pintarTablaTiempos = V => pintarTabla(
-  $v(V, 't-tprod'), colsVista(V, COLS_PROD_HIST), V.datos.productos || [], $v(V, 'q-tprod').value, 10);
-
-function pintarModalTiempos(V) {
-  $('modal-tit').textContent = 'Tiempos de la línea';
-  $('modal-cuerpo').innerHTML = htmlTiempos(V.suf);
-  pintarRolesV(V);
-  pintarGrafEnvasado(V);
-  pintarTablaTiempos(V);
-  // El contenido es nuevo en cada apertura: los controles se enganchan acá y no al cargar.
-  $v(V, 'sel-env').onchange = e => { V.plu = e.target.value; pintarGrafEnvasado(V); };
-  $v(V, 'q-tprod').oninput = () => pintarTablaTiempos(V);
-}
-
 function verDia(fecha) {
   M.vista = 'dia';
   M.fecha = fecha;
@@ -1807,7 +1767,16 @@ for (const V of Object.values(VISTAS)) {
   };
   $v(V, 'btn-dias').onclick = e => abrirModal(V, 'dias', e.currentTarget);
   $v(V, 'btn-lotes').onclick = e => abrirModal(V, 'lotes', e.currentTarget);
-  $v(V, 'btn-tiempos').onclick = e => abrirModal(V, 'tiempos', e.currentTarget);
+  if ($v(V, 'sec-eti')) {
+    $v(V, 'sel-eti').onchange = e => { V.semTarea = e.target.value; pintarTablaTarea(V); };
+    $v(V, 'sel-tarea').onchange = e => { V.tarea = e.target.value; pintarTablaTarea(V); };
+    $v(V, 't-eti-per').onclick = e => {
+      const b = e.target.closest('[data-persona]');
+      if (!b || !V.datos) return;
+      M.persona = b.dataset.persona;
+      abrirModal(V, 'tareaPersona', b);
+    };
+  }
   $v(V, 'btn-grupos').onclick = e => abrirGrupos(V, e.currentTarget);
   // Cualquier parte del renglón de un grupo abre sus productos; el botón del nombre es para el teclado.
   $v(V, 't-grupos').onclick = e => {
