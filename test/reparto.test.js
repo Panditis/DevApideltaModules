@@ -91,7 +91,7 @@ test('facturacionesPendientes: estados, excluye procesado, incluye control sin f
 
 const FA = { comprobante: 'X-0001-00000020', fecha: '2026-12-10 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 2 }, { plu: 200, nombre: 'B', cant: 1 }] };
 const FB = { comprobante: 'X-0001-00000021', fecha: '2026-12-09 08:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 3 }, { plu: 300, nombre: 'C', cant: 0 }] };
-const abrirListaDe = (store, facturas, suc = 'riv') => rep.abrirLista(store, { suc, idSucursal: 5, facturas, usuario: 'ana', ts: 'T0' });
+const abrirListaDe = (store, facturas, suc = 'riv', desde = null) => rep.abrirLista(store, { suc, idSucursal: 5, facturas, desde, usuario: 'ana', ts: 'T0' });
 
 test('abrirLista: suma por PLU las facturas libres, fecha menor, LISTA-id; 409 si hay otra abierta; 400 sin libres; no muta', () => {
   const s0 = cerradoCon(vacio(), FACT);                             // FACT cerrado: queda aparte
@@ -199,6 +199,25 @@ test('separarLista: un control por comprobante, lo cargado repartido FIFO (más 
   assert.throws(() => sep({ ...control, estado: 'cerrado' }), e => e.status === 409);
   const suelto = abrirUno();
   assert.throws(() => rep.separarLista(suelto.store, suelto.control.id), e => e.status === 409);
+});
+
+test('corte (desde = último REC-SUC): abierto previo se oculta y no se absorbe; posterior sí; cerrado previo visible; lista vieja visible', () => {
+  const DESDE = '2026-12-08 10:00:00';
+  const VIEJO = { comprobante: 'X-0001-00000070', fecha: '2026-12-08 10:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 1 }] };   // = corte → oculto
+  const CERR = { comprobante: 'X-0001-00000071', fecha: '2026-12-01 09:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 1 }] };
+  let store = abrirUno(vacio(), VIEJO).store;                                         // id 1 abierto previo
+  store = cerradoCon(store, CERR);                                                    // id 2 cerrado previo
+  store = abrirUno(store, FACT).store;                                                // id 3 abierto posterior
+  const pend = rep.facturacionesPendientes([FACT, FA], store.controles, 'riv', DESDE);
+  assert.deepStrictEqual(pend.map(f => [f.comprobante, f.estado]), [[CERR.comprobante, 'cerrado'], [FACT.comprobante, 'abierto'], [FA.comprobante, 'sin_controlar']]);
+  assert.strictEqual(rep.facturacionesPendientes([], store.controles, 'riv').length, 3);   // sin desde no se oculta nada
+  const { store: s, control } = abrirListaDe(store, [FACT, FA], 'riv', DESDE);
+  assert.deepStrictEqual(control.comprobantes.map(x => x.comprobante), [FACT.comprobante, FA.comprobante]);
+  assert.deepStrictEqual(s.controles.map(c => [c.id, c.estado, c.tipo]), [[1, 'abierto', undefined], [2, 'cerrado', undefined], [4, 'abierto', 'lista']]);
+  assert.strictEqual(rep.sumarALista(control, [FACT, FA], s.controles, DESDE), control);   // el viejo no se absorbe al refrescar
+  assert.deepStrictEqual(rep.sumarALista(control, [], s.controles).comprobantes.length, 3);  // sin desde sí
+  const vieja = { ...control, fecha: '2026-12-01 00:00:00.000' };                    // lista con fecha vieja: no se oculta
+  assert.ok(rep.facturacionesPendientes([], rep.conControl(s, vieja).controles, 'riv', DESDE).some(f => f.tipo === 'lista'));
 });
 
 test('facturacionesPendientes: las facturas de una lista no se listan sueltas; la lista es una entrada', () => {

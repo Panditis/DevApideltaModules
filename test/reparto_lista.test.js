@@ -247,3 +247,26 @@ test('separarLista: un comprobante sin productos (todo cant 0) no genera un cont
   const r = rep.separarLista(store, control.id);
   assert.ok(r.controles.every(c => c.lineas.length > 0), 'control abierto sin renglones: se podría cerrar vacío');
 });
+
+test('rutas: GET /control y abrir-lista usan el último REC-SUC (desde) para ocultar/no absorber sueltos viejos', async (t) => {
+  const VIEJA = { comprobante: 'X-0001-00000001', fecha: '2026-12-07 09:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 9 }] };
+  const BORDE = { comprobante: 'X-0001-00000002', fecha: '2026-12-08 10:00:00.000', lineas: [{ plu: 100, nombre: 'Yerba', cant: 7 }] };   // = desde
+  const m = montar({ facturas: { riv: [F1] } }); t.after(m.limpiar);
+  let s = abrirSuelto(vacio(), VIEJA).store;
+  s = abrirSuelto(s, BORDE).store;
+  s = { ...s, controles: [...s.controles, { ...rep.cerrar(rep.tildar(abrirSuelto(vacio(), { ...VIEJA, comprobante: 'X-0001-00000003' }).control, 100).control), id: 99 }] };
+  m.escribir(s);
+  const g = await m.llamar('get', '/api/reparto/control');
+  assert.deepStrictEqual(g.body.facturaciones.map(f => [f.comprobante, f.estado]),
+    [['X-0001-00000003', 'cerrado'], [F1.comprobante, 'sin_controlar']]);                     // abiertos viejos ocultos; cerrado viejo visible
+  const r = await m.llamar('post', '/api/reparto/control/abrir-lista');
+  assert.strictEqual(r.code, 200);
+  assert.deepStrictEqual(r.body.control.comprobantes.map(c => c.comprobante), [F1.comprobante]);
+  assert.deepStrictEqual(r.body.control.lineas.map(l => [l.plu, l.enviado]), [[100, 2], [200, 1]]);   // sin los 9 + 7 viejos
+  const st = m.leer();
+  assert.deepStrictEqual(st.controles.filter(c => !c.tipo && c.estado === 'abierto').map(c => c.comprobante), [VIEJA.comprobante, BORDE.comprobante]);
+  // refresco con la lista abierta: sumarALista tampoco los absorbe
+  await m.llamar('get', `/api/reparto/control/${r.body.control.id}`);
+  assert.strictEqual(m.leer().controles.filter(c => !c.tipo && c.estado === 'abierto').length, 2);
+  assert.deepStrictEqual((await m.llamar('get', '/api/reparto/control')).body.facturaciones.map(f => f.comprobante), ['X-0001-00000003', `LISTA-${r.body.control.id}`]);
+});

@@ -94,7 +94,7 @@ module.exports = function crearRutasReparto(deps) {
     const { desde, facturas } = await facturasDe(suc);
     const store = rep.leer(RECEPCIONES_PATH);
     const lista = store.controles.find(c => c.suc === suc && c.tipo === 'lista' && c.estado === 'abierto');
-    const nueva = lista && rep.sumarALista(lista, facturas, store.controles);
+    const nueva = lista && rep.sumarALista(lista, facturas, store.controles, desde);
     if (!lista || nueva === lista) return { desde, facturas, store };
     const s = rep.conLista(store, nueva);   // saca los controles por facturación que absorbió
     rep.escribir(RECEPCIONES_PATH, s);
@@ -132,7 +132,7 @@ module.exports = function crearRutasReparto(deps) {
     const suc = sucObjetivo(ctx, req.query.suc);
     if (!suc) throw httpError(400, 'No hay sucursales de reparto configuradas.');
     const { desde, facturas, store } = await alDia(suc);
-    return { suc, desde, facturaciones: rep.facturacionesPendientes(facturas, store.controles, suc),
+    return { suc, desde, facturaciones: rep.facturacionesPendientes(facturas, store.controles, suc, desde),
       ...(ctx.esAdmin ? { sucursales: await listaSucursales() } : {}) };
   }));
 
@@ -146,8 +146,8 @@ module.exports = function crearRutasReparto(deps) {
     const ctx = contexto(req);
     const suc = sucObjetivo(ctx, b.suc);
     if (!suc) throw httpError(400, 'No hay sucursales de reparto configuradas.');
-    const { facturas } = await facturasDe(suc);
-    const r = rep.abrirLista(rep.leer(RECEPCIONES_PATH), { suc, idSucursal: sucursales()[suc].idSucursal, facturas, usuario: quien(ctx) });   // sin await
+    const { desde, facturas } = await facturasDe(suc);
+    const r = rep.abrirLista(rep.leer(RECEPCIONES_PATH), { suc, idSucursal: sucursales()[suc].idSucursal, facturas, desde, usuario: quien(ctx) });   // sin await
     rep.escribir(RECEPCIONES_PATH, r.store);
     return { control: r.control, resumen: rep.resumen(r.control) };
   }));
