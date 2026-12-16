@@ -50,9 +50,30 @@
     return `<tr><td class="${U.TD}">${celda}</td><td class="${U.TD}"></td><td class="${U.TD}"></td><td class="${U.TD} text-right tabular-nums">${x.importe == null ? SIN_COSTO : money(x.importe)}</td></tr>`;
   }
 
+  // Fila del producto etiquetado: fuente usada (Sistema / Última compra dd/mm / Manual), chips "hoy" y "auto", la otra fuente en gris
+  // y el cambio rápido de fuente (PUT del código, sin abrir el form). Con costo manual no hay nada que elegir.
+  function conceptoProducto(c, base) {
+    const manual = base.fuenteBase === 'manual' || (base.fuenteBase === undefined && c.costoManual != null);
+    const nombre = `Producto ${esc(base.plu || c.plu)}`;
+    if (manual) return `${nombre} (costo manual)`;
+    if (!base.fuenteBase) return nombre;
+    const uc = base.fuenteBase === 'ultimaCompra';
+    const fecha = base.fechaUltimaCompra ? M.fechaCorta(base.fechaUltimaCompra) : '';
+    const chip = (t, cls) => ` <span class="${U.CHIP} ${cls}">${t}</span>`;
+    const otra = uc ? ['Sistema', base.costoSistema] : ['Última compra', base.costoUltimaCompra];
+    const fuente = uc ? `Última compra${fecha ? ` (${fecha})` : ''}` : 'Sistema';
+    const btn = (v, t) => {
+      const act = (c.fuenteCosto || null) === v;
+      return `<button type="button" class="${U.BTN_SEC} !px-2 !py-0.5 text-xs${act ? ' font-bold' : ''}" data-cod="fuente-costo" data-plu="${esc(c.plu)}" data-fuente="${v || 'auto'}" aria-pressed="${act}">${t}</button>`;
+    };
+    return `${nombre} (${fuente})${base.ingresoHoy ? chip('hoy', 'bg-verde/10 text-verde') : ''}${base.automatico ? chip('auto', 'bg-bg text-gris border border-borde') : ''}
+      <div class="text-xs text-gris">${otra[0]}: ${otra[1] == null ? 'sin dato' : money(otra[1])}</div>
+      <div class="flex flex-wrap gap-1 mt-1" role="group" aria-label="Fuente del costo del producto">${btn(null, 'Auto')}${btn('sistema', 'Sistema')}${btn('ultimaCompra', 'Última compra')}</div>`;
+  }
+
   function lineasDesglose(c) {
     const { base, lineas } = c.costeo;
-    const concepto = etiquetado(c.dueno) && base.tipo !== 'codigoBase' ? `Producto ${esc(base.plu || c.plu)}${c.costoManual != null ? ' (costo manual)' : ''}`
+    const concepto = etiquetado(c.dueno) && base.tipo !== 'codigoBase' ? conceptoProducto(c, base)
       : base.tipo === 'codigoBase' ? `Código base ${esc(base.plu)}` : base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Base${base.plu ? ` ${esc(base.plu)}` : ''} (datos anteriores)`; // tolera caché vieja con base 'minorista'
     const fila = (txt, cant, cu, imp) => `<tr><td class="${U.TD}">${txt}</td><td class="${U.TD} text-right tabular-nums">${esc(cant)}</td>
       <td class="${U.TD} text-right tabular-nums">${cu == null ? SIN_COSTO : money(cu)}</td><td class="${U.TD} text-right tabular-nums">${imp == null ? SIN_COSTO : money(imp)}</td></tr>`;

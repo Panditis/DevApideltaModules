@@ -1324,3 +1324,54 @@ test('etiquetado: Vista general muestra el nombre de la familia y debajo "Solo e
   assert.strictEqual(G.duenoTexto({ dueno: { tipo: 'familia', id: 'f', nombre: 'Secos' } }), 'Familia · Secos');
   assert.strictEqual(G.duenoTexto({ dueno: { tipo: 'receta', id: 'r', nombre: 'Base' } }), 'Receta · Base');
 });
+
+// ── Etiquetado: fuente del costo del producto ───────────────────────────────────────────────────
+const BASE_FUENTE = { tipo: 'propio', plu: '600', cantidad: 1, costoUnit: 90, importe: 90, fuenteBase: 'sistema', automatico: true, costoSistema: 90, costoUltimaCompra: 120, ingresoHoy: false, fechaUltimaCompra: '2026-06-12' };
+
+test('etiquetado: fuenteCosto en borrador, validación y payload (nunca en variantes)', () => {
+  const { codModelo: M } = cargar();
+  assert.strictEqual(M.aBorrador(COD_ETIQ).fuenteCosto, null);
+  assert.strictEqual(M.aBorrador({ ...COD_ETIQ, fuenteCosto: 'ultimaCompra' }).fuenteCosto, 'ultimaCompra');
+  assert.strictEqual(M.aPayload(M.aBorrador(COD_ETIQ), ETIQ).fuenteCosto, null);
+  assert.strictEqual(M.aPayload({ ...M.aBorrador(COD_ETIQ), fuenteCosto: 'sistema' }, ETIQ).fuenteCosto, 'sistema');
+  assert.deepStrictEqual(plano(M.validar({ ...M.aBorrador(COD_ETIQ), fuenteCosto: 'sistema' }, ETIQ)), []);
+  assert.match(M.validar({ ...M.aBorrador(COD_ETIQ), fuenteCosto: 'otra' }, ETIQ).join(' '), /fuente del costo/);
+  const v = M.aPayload(M.aBorrador({ ...BULTO, dueno: COD_ETIQ.dueno, fuenteCosto: 'sistema' }), ETIQ);
+  assert.ok(!('fuenteCosto' in v));
+  assert.strictEqual(M.fechaCorta('2026-06-12'), '12/06');
+  assert.strictEqual(M.fechaCorta(null), '');
+});
+
+test('etiquetado: form con selector "Costo del producto" y valores de cada fuente', () => {
+  const ctx = { window: {}, esc: s => String(s ?? ''), fmtMoney: n => String(n), document: {} };
+  vm.createContext(ctx);
+  for (const n of ['prod2_ui', 'prod2_codigos_fraccionado', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_form']) vm.runInContext(leer(`public/js/${n}.js`), ctx);
+  const f = ctx.window.Prod2.codForm.fuenteCostoHtml;
+  const h = f(null, BASE_FUENTE);
+  assert.match(h, /value="auto"[^>]*checked/);
+  assert.match(h, /Sistema<\/b> <span[^>]*>— \$ 90/);
+  assert.match(h, /Última compra<\/b> <span[^>]*>— \$ 120 \(12\/06\)/);
+  assert.match(h, /pisa a todas/);
+  assert.match(f('ultimaCompra', null), /value="ultimaCompra"[^>]*checked/);
+  assert.doesNotMatch(f('sistema', null), /\$ \d/, 'sin costeo previo no hay valores');
+});
+
+test('etiquetado: desglose muestra la fuente usada, chips y cambio rápido', () => {
+  const { codVista: V } = cargar();
+  const arma = (base, extra = {}) => V.html({ cargando: false, error: null, seleccion: [], expandidos: ['600'], abiertos: [], mensaje: null, sucio: false, dueno: ETIQ,
+    lista: [{ ...COD_ETIQ, costoManual: null, ...extra, nombre: 'Miel', costeo: { base, lineas: [], manoObra: null, avisos: [], faltantes: [], costo: 90 }, fuente: { tipo: 'etiquetado', costoKg: null }, nombres: {}, fuentes: {} }] });
+  const sis = arma(BASE_FUENTE);
+  assert.match(sis, /Producto 600 \(Sistema\)/);
+  assert.match(sis, />auto</);
+  assert.doesNotMatch(sis, />hoy</);
+  assert.match(sis, /Última compra: \$ 120/);
+  assert.match(sis, /data-cod="fuente-costo"[^>]*data-fuente="ultimaCompra"/);
+  const uc = arma({ ...BASE_FUENTE, fuenteBase: 'ultimaCompra', automatico: false, ingresoHoy: true, costoUnit: 120 }, { fuenteCosto: 'ultimaCompra' });
+  assert.match(uc, /Producto 600 \(Última compra \(12\/06\)\)/);
+  assert.match(uc, />hoy</);
+  assert.doesNotMatch(uc, />auto</);
+  assert.match(uc, /data-fuente="ultimaCompra" aria-pressed="true"/);
+  const man = arma({ ...BASE_FUENTE, fuenteBase: 'manual', automatico: false });
+  assert.match(man, /Producto 600 \(costo manual\)/);
+  assert.doesNotMatch(man, /fuente-costo/);
+});

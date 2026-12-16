@@ -72,6 +72,20 @@
     }
   }
 
+  // Cambio rápido de fuente del costo (etiquetado): reusa el PUT del código con el resto tal cual.
+  async function cambiarFuente(plu, valor) {
+    const c = porPlu(plu);
+    if (!c) return;
+    try {
+      await P.api.codigos.guardar(plu, M.aPayload({ ...M.aBorrador(c), fuenteCosto: M.fuenteCostoDe(valor) }, dueno()));
+      guardado(`Costo del código ${plu}: fuente ${{ sistema: 'sistema', ultimaCompra: 'última compra' }[valor] || 'automática'}.`);
+    } catch (err) {
+      if (P.api.esConflictoVersion(err)) return alConflicto(err);
+      setEst({ mensaje: { tipo: 'error', texto: P.api.mensajeCodigo(err) } });
+      pintar();
+    }
+  }
+
   function masivo(opener) {
     const codigos = est.lista.filter(c => est.seleccion.includes(c.plu));
     if (!codigos.length) return;
@@ -99,6 +113,7 @@
       'cerrar-todo': () => repintarEnfocando({ abiertos: [] }, '[data-cod="cerrar-todo"]'),
       quitar: () => quitarCodigo(plu),
       masivo: () => masivo(boton),
+      'fuente-costo': () => cambiarFuente(plu, boton.dataset.fuente),
       recargar: () => cargar(null),
       costeo: () => { setEst({ expandidos: alternar(est.expandidos, plu) }); pintar(); el('p2Codigos').querySelector(`[data-cod="costeo"][data-plu="${plu}"]`)?.focus(); },
     }[boton.dataset.cod];

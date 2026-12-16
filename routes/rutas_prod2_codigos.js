@@ -13,10 +13,10 @@ const MODOS = ['reemplazar', 'agregar'];
 // Tipo de componente de la fórmula SIGA (envase/tapa/etiqueta/precinto/otro hoy) → rol v2. Sin rol v2 → 'otro'.
 const ROL_DE_TIPO = { envase: 'envase', tapa: 'tapa', etiqueta: 'etiqueta', bolsa: 'bolsa', sachet: 'bolsa', bobina: 'bolsa' };
 
-module.exports = function crearRutasCodigos({ store, costosMP, costosReventa, costeoFraccionado = () => ({ maquinas: [] }), plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }) {
+module.exports = function crearRutasCodigos({ store, costosMP, costosProductoSiga, costeoFraccionado = () => ({ maquinas: [] }), plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }) {
   const router = express.Router();
 
-  const costear = async datos => (await costearCodigos(datos, { costosMP, costosReventa, nombresDe, cf: costeoFraccionado() })).lista;
+  const costear = async datos => (await costearCodigos(datos, { costosMP, costosProductoSiga, nombresDe, cf: costeoFraccionado() })).lista;
 
   const codigoDe = (datos, plu) => {
     const c = datos.codigos.find(x => x.plu === String(plu));

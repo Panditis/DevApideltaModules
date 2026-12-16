@@ -1,5 +1,5 @@
 'use strict';
-// Solo etiquetado (spec docs/specs/prod2_solo_etiquetado.md): modelo, costosReventa, costeo y rutas.
+// Solo etiquetado (spec docs/specs/prod2_solo_etiquetado.md): modelo, costo del PLU propio, costeo y rutas.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -7,8 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const { validarCodigo, validarFamiliaEtiquetado } = require('../lib/prod2_modelo');
-const { costoCodigo } = require('../lib/prod2_costeo');
-const { costosReventa } = require('../lib/prod2_costos_mp');
+const { costoCodigo, costoPropioEtiquetado } = require('../lib/prod2_costeo');
+const { costosProductoSiga } = require('../lib/prod2_costos_mp');
 const { componentesDe } = require('../lib/prod2_revision');
 const crearRutasProd2 = require('../routes/rutas_prod2');
 const { crearStore } = require('../lib/prod2_store');
@@ -20,15 +20,11 @@ const base = (extra = {}) => ({ plu: '500', dueno: ETIQ, tipo: 'minorista', insu
 
 // ── Modelo ──
 test('modelo: dueño etiquetado = familia existente, kgMP null, venta presentacion, costoManual y manoObraMin', () => {
-  const c = validarCodigo(base({ kgMP: 3, costoManual: '800', manoObraMin: 2 }), { datos: DATOS });
+  const c = validarCodigo(base({ kgMP: 3, costoManual: '800', manoObraMin: 2, fuenteCosto: 'ultimaCompra' }), { datos: DATOS });
   assert.deepStrictEqual(c.dueno, ETIQ);
-  assert.strictEqual(c.kgMP, null); // kgMP enviado se ignora
-  assert.strictEqual(c.venta, 'presentacion');
-  assert.strictEqual(c.costoManual, 800);
-  assert.strictEqual(c.manoObraMin, 2);
-  const vacio = validarCodigo(base({ costoManual: '', manoObraMin: null }), { datos: DATOS });
-  assert.strictEqual(vacio.costoManual, null);
-  assert.strictEqual(vacio.manoObraMin, null);
+  assert.deepStrictEqual([c.kgMP, c.venta, c.costoManual, c.manoObraMin, c.fuenteCosto], [null, 'presentacion', 800, 2, 'ultimaCompra']); // kgMP enviado se ignora
+  const vacio = validarCodigo(base({ costoManual: '', manoObraMin: null, fuenteCosto: '' }), { datos: DATOS });
+  assert.deepStrictEqual([vacio.costoManual, vacio.manoObraMin, vacio.fuenteCosto], [null, null, null]); // fuenteCosto null = automático
   assert.throws(() => validarCodigo(base({ dueno: { tipo: 'etiquetado', id: 'otra' } }), { datos: DATOS }), /Familia inexistente/);
   assert.throws(() => validarCodigo(base({ dueno: { tipo: 'etiquetado' } }), { datos: DATOS }), /Familia inexistente/);
 });
@@ -53,45 +49,53 @@ test('modelo: etiquetado rechaza venta kg, fraccionado y costoManual/manoObraMin
   assert.throws(() => validarCodigo(base({ fraccionado: { tipo: 'manual', minutos: 1, insumo: 'bolsa' } }), { datos: DATOS }), /[Ff]raccionado/);
   assert.throws(() => validarCodigo(base({ costoManual: -1 }), { datos: DATOS }), /Costo manual/);
   assert.throws(() => validarCodigo(base({ manoObraMin: 'x' }), { datos: DATOS }), /Mano de obra/);
+  assert.throws(() => validarCodigo(base({ fuenteCosto: 'reventa' }), { datos: DATOS }), { status: 400, message: 'Fuente del costo: debe ser sistema o ultimaCompra' });
 });
 
 test('modelo: costoManual/manoObraMin se descartan en otros dueños; variante de etiquetado hereda y no acepta kg', () => {
   const datos = { recetas: [{ id: 'r1', nombre: 'R', ingredientes: [], insumos: [] }], familias: [], codigos: [] };
-  const r = validarCodigo({ plu: '600', dueno: { tipo: 'receta', id: 'r1' }, kgMP: 1, tipo: 'minorista', costoManual: 5, manoObraMin: 3 }, { datos });
-  assert.ok(!('costoManual' in r) && !('manoObraMin' in r));
+  const r = validarCodigo({ plu: '600', dueno: { tipo: 'receta', id: 'r1' }, kgMP: 1, tipo: 'minorista', costoManual: 5, manoObraMin: 3, fuenteCosto: 'x' }, { datos });
+  assert.ok(!('costoManual' in r) && !('manoObraMin' in r) && !('fuenteCosto' in r));
   const min = validarCodigo(base(), { datos: DATOS });
   const conMin = { ...DATOS, codigos: [min] };
-  const v = validarCodigo({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, costoManual: 9 }, { datos: conMin });
+  const v = validarCodigo({ plu: '800', tipo: 'mayorista', variante: { deMinorista: '500', tipo: 'bulto' }, costoManual: 9, fuenteCosto: 'x' }, { datos: conMin });
   assert.deepStrictEqual(v.dueno, ETIQ);
   assert.strictEqual(v.kgMP, null);
-  assert.ok(!('costoManual' in v));
+  assert.ok(!('costoManual' in v) && !('fuenteCosto' in v));
   assert.throws(() => validarCodigo({ plu: '800', tipo: 'mayorista', venta: 'kg', variante: { deMinorista: '500', tipo: 'bulto' } }, { datos: conMin }), /venta/);
-});
-
-// ── costosReventa ──
-const fila = (plu, rubro, costoSistema, costoMercaderia = null) => ({ plu, nombre: `P${plu}`, rubro, costoSistema, costoMercaderia });
-const siga = filas => async () => new Map(filas.map(f => [f.plu, f]));
-
-test('costosReventa: regla de Reventa aunque el rubro no sea Almacén; nunca fraccionado; sin fila → null', async () => {
-  const costeo = { costoPorProducto: { 1: 150 }, decisiones: { 2: { fuente: 'ultimaCompra' } }, fraccionado: { envasePorPeso: { 500: { bolsaPlu: '3' } } } };
-  const r = await costosReventa(['1', '2', '3', '9'], {
-    leerCosteo: () => costeo,
-    costosSiga: siga([fila('1', 'Lacteos', 100), fila('2', 'Almacen', 100, 120), fila('3', 'Pesables Deposito', 80)]),
-  });
-  assert.deepStrictEqual(r.get('1'), { costo: 150, fuente: 'reventa', porActualizar: false }); // manual de Reventa
-  assert.deepStrictEqual(r.get('2'), { costo: 120, fuente: 'reventa', porActualizar: false }); // decisión respetada
-  assert.deepStrictEqual(r.get('3'), { costo: 80, fuente: 'reventa', porActualizar: false }); // granel/insumo: igual que Reventa
-  assert.deepStrictEqual(r.get('9'), { costo: null, fuente: null, porActualizar: false });
 });
 
 // ── Costeo ──
 const COSTOS = { 301: 50 };
 const costoDe = p => COSTOS[p];
 const cod = (extra = {}) => ({ plu: '500', dueno: ETIQ, kgMP: null, tipo: 'minorista', insumos: [{ plu: '301', cantidad: 1, rol: 'etiqueta' }], manoObraMin: 2, ...extra });
+const sg = (costoSistema, costoUltimaCompra, ingresoHoy = false, fechaUltimaCompra = null) => ({ costoSistema, costoUltimaCompra, ingresoHoy, fechaUltimaCompra });
+const BASE = { tipo: 'propio', plu: '500', fuenteBase: 'sistema', cantidad: 1, costoUnit: 1000, importe: 1000, automatico: true, ...sg(1000, null) };
+
+test('costosProductoSiga: costos SIGA crudos sin leer costeo.json (la decisión de Reventa no aplica); sin fila → null', async () => {
+  const filas = new Map([['1767', { plu: '1767', rubro: 'Lacteos', costoSistema: 7000, costoMercaderia: 8500, fechaUltimaCompra: '2026-12-01', ingresoHoy: false }]]);
+  const r = await costosProductoSiga(['1767', 9], { leerCosteo: () => assert.fail('no debe leer costeo.json'), costosSiga: async () => filas });
+  assert.deepStrictEqual(r.get('1767'), sg(7000, 8500, false, '2026-12-01'));
+  assert.strictEqual(r.get('9'), null);
+});
+
+test('costo propio: automático sistema / última compra si hubo compra hoy; forzado; manual gana; fuente sin dato → faltante', () => {
+  const elegir = (extra, s) => { const p = costoPropioEtiquetado(cod(extra), s); return [p.costo, p.fuente, p.automatico]; };
+  assert.deepStrictEqual(elegir({}, sg(7000, 8500)), [7000, 'sistema', true]); // PLU 1767: sin compra hoy → sistema
+  assert.deepStrictEqual(elegir({}, sg(7000, 8500, true)), [8500, 'ultimaCompra', true]);
+  assert.deepStrictEqual(elegir({}, sg(7000, 0, true)), [7000, 'sistema', true]); // compra hoy sin costo → sistema
+  assert.deepStrictEqual(elegir({ fuenteCosto: 'sistema' }, sg(7000, 8500, true)), [7000, 'sistema', false]);
+  assert.deepStrictEqual(elegir({ fuenteCosto: 'ultimaCompra' }, sg(7000, 8500)), [8500, 'ultimaCompra', false]);
+  assert.deepStrictEqual(elegir({ costoManual: 800, fuenteCosto: 'ultimaCompra' }, sg(7000, 8500, true)), [800, 'manual', false]);
+  assert.deepStrictEqual(elegir({ fuenteCosto: 'ultimaCompra' }, sg(7000, null)), [null, 'ultimaCompra', false]); // no cae a sistema
+  assert.deepStrictEqual(elegir({}, null), [null, 'sistema', true]);
+  const c = cod({ fuenteCosto: 'sistema' }), r = costoCodigo(c, { costoDe, propio: costoPropioEtiquetado(c, sg(0, 8500, true)), cf: { costoHora: 9000 } });
+  assert.deepStrictEqual([r.costo, r.faltantes, r.base.fuenteBase, r.base.costoUltimaCompra], [null, ['base'], null, 8500]);
+});
 
 test('costeo: base propia 1000 + etiqueta 50 + 2 min a 9000 $/h = 1350', () => {
-  const r = costoCodigo(cod(), { costoDe, propio: { costo: 1000, fuente: 'reventa' }, cf: { costoHora: 9000 } });
-  assert.deepStrictEqual(r.base, { tipo: 'propio', plu: '500', fuenteBase: 'reventa', cantidad: 1, costoUnit: 1000, importe: 1000 });
+  const r = costoCodigo(cod(), { costoDe, propio: costoPropioEtiquetado(cod(), sg(1000, null)), cf: { costoHora: 9000 } });
+  assert.deepStrictEqual(r.base, BASE);
   assert.strictEqual(r.lineas[0].importe, 50);
   assert.deepStrictEqual(r.manoObra, { cantidad: 2, costoUnit: 9000, importe: 300 });
   assert.deepStrictEqual(r.avisos, []);
@@ -102,31 +106,27 @@ test('costeo: base propia 1000 + etiqueta 50 + 2 min a 9000 $/h = 1350', () => {
 
 test('costeo: + costos extra de la familia (por unidad)', () => {
   const familia = { ...FAM, costosExtra: [{ concepto: 'Caja', importe: 20 }, { concepto: 'Flete', importe: 30.5 }] };
-  const r = costoCodigo(cod(), { costoDe, propio: { costo: 1000, fuente: 'reventa' }, cf: { costoHora: 9000 }, familia });
+  const r = costoCodigo(cod(), { costoDe, propio: { costo: 1000, fuente: 'sistema' }, cf: { costoHora: 9000 }, familia });
   assert.deepStrictEqual(r.extras, { familia: 'Mieles', lineas: familia.costosExtra, importe: 50.5 });
   assert.strictEqual(r.costo, 1400.5);
-  const sinBase = costoCodigo(cod(), { costoDe, propio: { costo: null }, cf: {}, familia });
-  assert.strictEqual(sinBase.costo, null);
+  assert.strictEqual(costoCodigo(cod(), { costoDe, propio: { costo: null }, cf: {}, familia }).costo, null);
 });
 
 test('costeo: sin $/h → aviso costoHora y sin MO; sin costo propio → null y faltante base; sin minutos → manoObra null', () => {
-  const sinHora = costoCodigo(cod(), { costoDe, propio: { costo: 1000, fuente: 'reventa' }, cf: {} });
-  assert.deepStrictEqual(sinHora.avisos, ['costoHora']);
-  assert.strictEqual(sinHora.costo, 1050);
+  const sinHora = costoCodigo(cod(), { costoDe, propio: { costo: 1000, fuente: 'sistema' }, cf: {} });
+  assert.deepStrictEqual([sinHora.avisos, sinHora.costo], [['costoHora'], 1050]);
   const sinBase = costoCodigo(cod(), { costoDe, propio: { costo: null, fuente: null }, cf: { costoHora: 9000 } });
-  assert.strictEqual(sinBase.costo, null);
-  assert.deepStrictEqual(sinBase.faltantes, ['base']);
+  assert.deepStrictEqual([sinBase.costo, sinBase.faltantes], [null, ['base']]);
   const sinMO = costoCodigo(cod({ manoObraMin: null }), { costoDe, propio: { costo: 1000, fuente: 'manual' }, cf: { costoHora: 9000 } });
-  assert.strictEqual(sinMO.manoObra, null);
-  assert.strictEqual(sinMO.costo, 1050);
+  assert.deepStrictEqual([sinMO.manoObra, sinMO.costo], [null, 1050]);
 });
 
 test('revisión: componentes de un etiquetado = PLU propio + insumos + extras de la familia; la variante usa los del base', () => {
   const min = cod();
   const codigos = new Map([['500', min]]);
   const ctx = { recetas: new Map(), familias: new Map(), familiasEtiquetado: new Map([['fe1', { ...FAM, costosExtra: [{ concepto: 'Caja', importe: 20 }] }]]), codigos };
-  const deps = { entradaDe: p => ({ costo: COSTOS[p], fuente: 'siga' }), propioDe: p => (p === '500' ? { costo: 1000, fuente: 'reventa' } : null) };
-  const esperado = [{ plu: '500', costo: 1000, fuente: 'reventa', porActualizar: false }, { plu: '301', costo: 50, fuente: 'siga', porActualizar: false },
+  const deps = { entradaDe: p => ({ costo: COSTOS[p], fuente: 'siga' }), propioDe: p => (p === '500' ? { costo: 1000, fuente: 'sistema' } : null) };
+  const esperado = [{ plu: '500', costo: 1000, fuente: 'sistema', porActualizar: false }, { plu: '301', costo: 50, fuente: 'siga', porActualizar: false },
     { plu: 'extras:fe1', costo: 20, fuente: null, porActualizar: false }];
   assert.deepStrictEqual(componentesDe(min, ctx, deps), esperado);
   assert.deepStrictEqual(componentesDe({ plu: '800', dueno: ETIQ, variante: { deMinorista: '500', tipo: 'bulto' } }, ctx, deps), esperado);
@@ -137,8 +137,8 @@ async function montar() {
   const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prod2e-')), 'produccion_v2.json');
   fs.writeFileSync(ruta, JSON.stringify({ familiasEtiquetado: [FAM] }));
   const store = crearStore(ruta);
-  const estado = { propio: { 500: 1000 }, costoHora: 9000 };
-  const pedidosReventa = [];
+  const estado = { propio: { 500: 1000 }, ultima: {}, hoy: false, costoHora: 9000 };
+  const pedidosSiga = [];
   const app = express();
   app.use(express.json());
   app.use(crearRutasProd2({
@@ -147,7 +147,7 @@ async function montar() {
     plusEnSiga: async plus => new Set(plus),
     nombresSiga: async () => new Map([['500', 'Miel 500g']]),
     costosMP: async plus => new Map(plus.map(p => [p, { costo: COSTOS[p] ?? null, fuente: 'siga', porActualizar: false }])),
-    costosReventa: async plus => { pedidosReventa.push(...plus); return new Map(plus.map(p => [p, { costo: estado.propio[p] ?? null, fuente: estado.propio[p] == null ? null : 'reventa', porActualizar: false }])); },
+    costosProductoSiga: async plus => { pedidosSiga.push(...plus); return new Map(plus.map(p => [p, sg(estado.propio[p] ?? null, estado.ultima[p] ?? null, estado.hoy)])); },
     costeoFraccionado: () => ({ costoHora: estado.costoHora }),
     preciosSiga: async () => new Map([['500', 2000], ['800', 10000]]),
     vinculosSiga: async () => ({ vinculos: [] }),
@@ -159,7 +159,7 @@ async function montar() {
     const r = await fetch(url + u, { method: metodo, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  return { pedir, estado, pedidosReventa, cerrar: () => server.close() };
+  return { pedir, estado, pedidosSiga, cerrar: () => server.close() };
 }
 
 test('rutas: alta etiquetado, costo 1350, filtro ?dueno=etiquetado:fe1, variante hereda', async () => {
@@ -173,14 +173,21 @@ test('rutas: alta etiquetado, costo 1350, filtro ?dueno=etiquetado:fe1, variante
     const [min, bulto] = lista;
     assert.strictEqual(min.kgMP, null);
     assert.strictEqual(min.costeo.costo, 1350);
-    assert.deepStrictEqual(min.costeo.base, { tipo: 'propio', plu: '500', fuenteBase: 'reventa', cantidad: 1, costoUnit: 1000, importe: 1000 });
+    assert.deepStrictEqual(min.costeo.base, BASE);
     assert.deepStrictEqual(min.fuente, { tipo: 'etiquetado', id: 'fe1', costoKg: null });
-    assert.strictEqual(min.costoManual, null);
-    assert.strictEqual(min.manoObraMin, 2);
+    assert.deepStrictEqual([min.costoManual, min.manoObraMin], [null, 2]);
     assert.deepStrictEqual(min.costeo.manoObra, { cantidad: 2, costoUnit: 9000, importe: 300 });
     assert.strictEqual(bulto.costeo.costo, 1350);
     assert.deepStrictEqual(bulto.dueno, ETIQ);
-    assert.ok(t.pedidosReventa.includes('500') && !t.pedidosReventa.includes('800'));
+    assert.ok(t.pedidosSiga.includes('500') && !t.pedidosSiga.includes('800'));
+    t.estado.ultima[500] = 1100; t.estado.hoy = true; // compra cargada hoy → última compra (automático)
+    const auto = (await t.pedir('GET', '/codigos/500')).body;
+    assert.deepStrictEqual(auto.costeo.base, { ...BASE, fuenteBase: 'ultimaCompra', costoUnit: 1100, importe: 1100, costoUltimaCompra: 1100, ingresoHoy: true });
+    const forz = await t.pedir('PUT', '/codigos/500', { ...auto, fuenteCosto: 'sistema' });
+    assert.strictEqual(forz.status, 200, JSON.stringify(forz.body));
+    const b = (await t.pedir('GET', '/codigos/500')).body.costeo.base;
+    assert.deepStrictEqual([b.fuenteBase, b.costoUnit, b.automatico], ['sistema', 1000, false]);
+    assert.strictEqual((await t.pedir('POST', '/codigos', { ...base(), plu: '501', fuenteCosto: 'reventa' })).body.error, 'Fuente del costo: debe ser sistema o ultimaCompra');
     assert.strictEqual((await t.pedir('POST', '/codigos', { ...base(), plu: '501', venta: 'kg' })).status, 400);
     assert.strictEqual((await t.pedir('POST', '/codigos', { ...base(), plu: '501', fraccionado: { tipo: 'manual', minutos: 1, insumo: 'bolsa' } })).status, 400);
   } finally { t.cerrar(); }
@@ -191,8 +198,7 @@ test('rutas: costoManual pisa la fuente; sin $/h aviso; sin costo propio → nul
   try {
     await t.pedir('POST', '/codigos', base({ manoObraMin: 2, costoManual: 800 }));
     let min = (await t.pedir('GET', '/codigos/500')).body;
-    assert.strictEqual(min.costeo.base.costoUnit, 800);
-    assert.strictEqual(min.costeo.base.fuenteBase, 'manual');
+    assert.deepStrictEqual([min.costeo.base.costoUnit, min.costeo.base.fuenteBase, min.costeo.base.automatico], [800, 'manual', false]);
     assert.strictEqual(min.costeo.costo, 1150);
     t.estado.costoHora = null;
     min = (await t.pedir('GET', '/codigos/500')).body;

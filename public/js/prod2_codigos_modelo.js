@@ -29,13 +29,23 @@
 
   // Dueño "Solo etiquetado": sin kg de MP, sin fraccionado, venta fija; suma costo manual y mano de obra por unidad.
   const esEtiquetado = d => Boolean(d) && d.tipo === 'etiquetado';
+  // Fuente del costo del producto etiquetado: null = automático (sistema; última compra si hay compra hoy).
+  const FUENTES_COSTO = ['sistema', 'ultimaCompra'];
+  const fuenteCostoDe = v => (FUENTES_COSTO.includes(v) ? v : null);
+  // 'dd/mm' de una fecha ISO ('2026-06-12' o con hora); '' si no se puede leer.
+  function fechaCorta(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s(iso));
+    if (m) return `${m[3]}/${m[2]}`;
+    const d = new Date(iso);
+    return iso == null || Number.isNaN(d.getTime()) ? '' : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
   const opcional = v => (s(v).trim() === '' ? null : num(v));
 
   // Código del backend (o {} para un alta) → borrador del formulario.
   function aBorrador(c = {}) {
     return {
       plu: s(c.plu), actualizado: c.actualizado ?? null, tipo: c.tipo || 'minorista', kgMP: s(c.kgMP),
-      margenPct: c.margenPct ?? null, costoManual: s(c.costoManual), manoObraMin: s(c.manoObraMin), venta: ventaDe(c.venta), fraccionado: P.codFraccionado.aBorrador(c.fraccionado), variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
+      margenPct: c.margenPct ?? null, costoManual: s(c.costoManual), fuenteCosto: fuenteCostoDe(c.fuenteCosto), manoObraMin: s(c.manoObraMin), venta: ventaDe(c.venta), fraccionado: P.codFraccionado.aBorrador(c.fraccionado), variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
     };
   }
 
@@ -45,6 +55,7 @@
     const etiq = esEtiquetado(dueno || b.dueno);
     if (!esPlu(b.plu)) errores.push('El PLU debe ser un número (solo dígitos).');
     if (etiq && !b.variante) {
+      if (b.fuenteCosto != null && !FUENTES_COSTO.includes(b.fuenteCosto)) errores.push('La fuente del costo debe ser automática, sistema o última compra.');
       for (const [v, t] of [[b.costoManual, 'El costo manual'], [b.manoObraMin, 'Los minutos de mano de obra']]) {
         if (opcional(v) == null && s(v).trim() !== '') errores.push(`${t} debe ser un número.`);
         else if (opcional(v) != null && opcional(v) < 0) errores.push(`${t} no puede ser negativo.`);
@@ -62,7 +73,7 @@
     const comun = { plu: b.plu.trim(), insumos: aInsumos(b.insumos), margenPct: b.margenPct, venta: ventaDe(b.venta), ...(b.actualizado ? { actualizado: b.actualizado } : {}) };
     if (b.variante) { const { insumos, ...sin } = comun; return { ...sin, tipo: 'mayorista', variante: b.variante }; } // la variante no tiene insumos propios
     if (esEtiquetado(b.dueno || dueno)) { // sin kg, sin fraccionado, venta siempre por presentación
-      return { ...comun, venta: 'presentacion', tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: null, costoManual: opcional(b.costoManual), manoObraMin: opcional(b.manoObraMin) };
+      return { ...comun, venta: 'presentacion', tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: null, costoManual: opcional(b.costoManual), fuenteCosto: fuenteCostoDe(b.fuenteCosto), manoObraMin: opcional(b.manoObraMin) };
     }
     const fraccionado = P.codFraccionado.aPayload(b.fraccionado);
     return { ...comun, tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: num(b.kgMP), ...(fraccionado ? { fraccionado } : {}) };
@@ -120,7 +131,7 @@
   }
 
   P.codModelo = {
-    ROLES, TIPOS_VARIANTE, esEtiquetado, VENTAS, ventaDe, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
+    ROLES, TIPOS_VARIANTE, FUENTES_COSTO, fuenteCostoDe, fechaCorta, esEtiquetado, VENTAS, ventaDe, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
     validarVariante, payloadVariante, payloadEdicionVariante, agrupar, resumenVariantes, alternarAbierto, abrirTodos, textoVariantes, estaVisible, payloadMasivo, etiquetaTipo, infoInsumos,
   };
 })();

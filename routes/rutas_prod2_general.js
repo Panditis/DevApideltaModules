@@ -112,12 +112,12 @@ const exigirVersion = body => {
   return body.actualizado;
 };
 
-module.exports = function crearRutasGeneral({ store, costosMP, costosReventa, costeoFraccionado = () => ({}), nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }) {
+module.exports = function crearRutasGeneral({ store, costosMP, costosProductoSiga, costeoFraccionado = () => ({}), nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }) {
   const router = express.Router();
 
   // Una pasada: costeo masivo + componentes + estado por código.
   async function evaluar(datos) {
-    const { lista, costos, propios, recetas, familias, familiasEtiquetado } = await costearCodigos(datos, { costosMP, costosReventa, nombresDe, cf: costeoFraccionado() });
+    const { lista, costos, propios, recetas, familias, familiasEtiquetado } = await costearCodigos(datos, { costosMP, costosProductoSiga, nombresDe, cf: costeoFraccionado() });
     const ivaPct = ivaVentaPct();
     const { tolerancia, redondeo, margenLocales } = configDe(datos);
     const codigos = new Map(datos.codigos.map(c => [c.plu, c]));
