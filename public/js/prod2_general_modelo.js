@@ -35,7 +35,8 @@
   }
   const ventaClave = c => (c.venta === 'kg' ? 'kg' : 'presentacion');
   const duenoClave = c => (c.dueno ? `${c.dueno.tipo}:${c.dueno.id}` : '');
-  const duenoTexto = c => (c.dueno ? `${c.dueno.tipo === 'familia' ? 'Familia' : 'Receta'} · ${c.dueno.nombre || c.dueno.id}` : '—');
+  const duenoTipoTexto = d => ({ familia: 'Familia', etiquetado: 'Solo etiquetado' }[d.tipo] || 'Receta');
+  const duenoTexto = c => (c.dueno ? `${duenoTipoTexto(c.dueno)} · ${c.dueno.nombre || c.dueno.id}` : '—');
   const diferencia = (precio, siga) => (precio == null || siga == null ? null : { abs: r2(precio - siga), pct: siga ? r2(((precio - siga) / siga) * 100) : null });
   const conSigno = n => `${n > 0 ? '+' : ''}${num(n)}`;
   const textoDif = d => (d ? `${conSigno(d.abs)}${d.pct == null ? '' : ` (${conSigno(d.pct)} %)`}` : '—');
@@ -207,7 +208,7 @@
   }
 
   P.genModelo = {
-    listasExportCambios, hayCambio, precioRedondeado, costoRedondeado, ESTADOS, esVariante, esMayorista, esExclusivo, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoNombre, diferencia, textoDif,
+    listasExportCambios, hayCambio, precioRedondeado, costoRedondeado, ESTADOS, esVariante, esMayorista, esExclusivo, margenEfectivo, sinBase, parsearDescuento, num, pct, dinero, tipoClave, tipoTexto, ventaClave, duenoTexto, duenoTipoTexto, duenoNombre, diferencia, textoDif,
     parsearMargen, parsearTolerancia, parsearRedondeo, parsearMargenLocales, precioProduccionVivo, baseVarianteViva, factorUnidad, precioEquivalenteMinorista, ventaDe, chequearSigaProduccion, estadoPrecioProduccion, estadoVista, filtrarPorDueno, filtrar, ordenar, opcionesDueno, contar,
   };
 })();

@@ -603,6 +603,7 @@
     <div id="p2Modos" role="tablist" aria-label="Tipo de producto" class="flex gap-1 border-b border-borde mb-4">
       <button type="button" role="tab" id="p2Modo-recetas" data-modo="recetas" aria-selected="true" aria-controls="p2SecRecetas" class="px-4 py-2 text-sm font-semibold border-b-2 border-verde text-verde focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Con receta</button>
       <button type="button" role="tab" id="p2Modo-familias" data-modo="familias" aria-selected="false" aria-controls="p2SecFamilias" tabindex="-1" class="px-4 py-2 text-sm font-semibold border-b-2 border-transparent text-gris hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Solo envasado (familias)</button>
+      <button type="button" role="tab" id="p2Modo-etiquetado" data-modo="etiquetado" aria-selected="false" aria-controls="p2SecEtiquetado" tabindex="-1" class="px-4 py-2 text-sm font-semibold border-b-2 border-transparent text-gris hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Solo etiquetado</button>
       <button type="button" role="tab" id="p2Modo-general" data-modo="general" aria-selected="false" aria-controls="p2General" tabindex="-1" class="px-4 py-2 text-sm font-semibold border-b-2 border-transparent text-gris hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Vista general</button>
     </div>
     <div id="p2Maestro" class="grid grid-cols-[24rem_minmax(0,1fr)] gap-4 items-start">
@@ -628,6 +629,17 @@
             <input id="p2FamFiltro" type="search" class="w-full px-2 py-1 rounded-lg border border-borde bg-white text-sm focus:outline-none focus:border-verde focus:ring-2 focus:ring-verde/20" placeholder="Buscar familia" autocomplete="off">
           </div>
           <div id="p2FamItems" class="border-t border-borde max-h-[calc(100vh-18rem)] overflow-y-auto"></div>
+        </div>
+        <div id="p2SecEtiquetado" role="tabpanel" aria-labelledby="p2Modo-etiquetado" class="hidden">
+          <div class="px-4 pt-4 pb-3 flex items-center gap-2">
+            <h2 id="p2EtqTitulo" class="font-disp text-base font-bold text-ink">Familias</h2>
+            <button type="button" id="p2EtqNueva" class="ml-auto px-3 py-1.5 rounded-lg bg-verde text-white text-sm font-semibold hover:bg-verdeHover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde">Nueva familia</button>
+          </div>
+          <div class="px-4 pb-3">
+            <label for="p2EtqFiltro" class="sr-only">Buscar familia de etiquetado por nombre</label>
+            <input id="p2EtqFiltro" type="search" class="w-full px-2 py-1 rounded-lg border border-borde bg-white text-sm focus:outline-none focus:border-verde focus:ring-2 focus:ring-verde/20" placeholder="Buscar familia" autocomplete="off">
+          </div>
+          <div id="p2EtqItems" class="border-t border-borde max-h-[calc(100vh-18rem)] overflow-y-auto"></div>
         </div>
       </aside>
       <section id="p2Detalle" aria-label="Detalle del producto" class="bg-card rounded-xl shadow-fluent p-5 min-h-[20rem]"></section>
@@ -821,5 +833,6 @@
 <script src="/js/prod2_general.js"></script>
 <script src="/js/prod2_general_badge.js"></script>
 <script src="/js/prod2_margenes.js"></script>
+<script src="/js/prod2_etiquetado.js"></script>
 </body>
 </html>

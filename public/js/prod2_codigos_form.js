@@ -16,7 +16,22 @@
     familia: ['Kg de materia prima usados', 'Materia prima granel por unidad vendida, en kg.'],
   };
 
+  // Solo etiquetado: PLU (con "Traer fórmula": los insumos salen de SIGA) y tipo + costo manual ($/unid) y mano de obra (min/unidad); sin kg.
+  function htmlCamposEtiquetado(b, editando) {
+    const tipos = [['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo']]
+      .map(([v, t]) => `<option value="${v}"${v === b.tipo ? ' selected' : ''}>${t}</option>`).join('');
+    const num = (id, v, ayuda) => `<input id="${id}" class="${U.INPUT} w-full" value="${esc(v)}" type="number" min="0" step="any" aria-describedby="${id}Ayuda"><p id="${id}Ayuda" class="text-xs text-gris mt-1">${ayuda}</p>`;
+    return `<div class="grid grid-cols-2 gap-3">
+      ${campo('p2CodPlu', 'PLU del producto', `<input id="p2CodPlu" class="${U.INPUT} w-full" value="${esc(b.plu)}" inputmode="numeric" autocomplete="off"${editando ? ' readonly' : ''}>` +
+        `<button type="button" class="${U.BTN_SEC} mt-1 w-full" data-fm-traer>Traer fórmula de SIGA</button>`)}
+      ${campo('p2CodTipo', 'Tipo', `<select id="p2CodTipo" class="${U.INPUT} w-full">${tipos}</select>`)}
+      ${campo('p2CodCostoManual', 'Costo manual ($/unid, opcional)', num('p2CodCostoManual', b.costoManual, 'Si lo cargás, pisa al costo del producto (reventa o sistema).'))}
+      ${campo('p2CodManoObra', 'Mano de obra (min/unidad)', num('p2CodManoObra', b.manoObraMin, 'Se valúa con el costo por hora de Costos compartidos.'))}
+    </div>`;
+  }
+
   function htmlCampos(b, editando, tipoDueno) {
+    if (tipoDueno === 'etiquetado') return htmlCamposEtiquetado(b, editando);
     const [etiquetaKg, ayudaKg] = KG[tipoDueno] || KG.receta;
     const tipos = [['minorista', 'Minorista'], ['mayorista', 'Mayorista exclusivo']]
       .map(([v, t]) => `<option value="${v}"${v === b.tipo ? ' selected' : ''}>${t}</option>`).join('');
@@ -38,11 +53,10 @@
   const leerVenta = (name = 'p2CodVenta') => { const n = document.querySelector(`input[name="${name}"]:checked`); return n ? n.value : null; };
 
   function html(b, editando, editor, tipoDueno, panel) {
+    const etiq = tipoDueno === 'etiquetado';
     return `<form id="p2CodForm" novalidate>
       ${htmlCampos(b, editando, tipoDueno)}
-      ${ventaHtml(b.venta)}
-      ${FR.panelHtml(b.fraccionado)}
-      ${panel.html()}
+      ${etiq ? panel.html() : `${ventaHtml(b.venta)}${FR.panelHtml(b.fraccionado)}${panel.html()}`}
       <h4 class="font-disp text-sm font-bold text-ink mt-4 mb-1">Insumos del código</h4>
       ${editor.html()}
       <div id="p2CodError" class="mt-3"></div>
@@ -55,6 +69,9 @@
   // Lee los inputs del encabezado (PLU, tipo, kg) sobre el borrador.
   function leerCampos(b) {
     const v = id => { const n = document.getElementById(id); return n ? n.value : null; };
+    if (document.getElementById('p2CodManoObra')) {
+      return { ...b, plu: v('p2CodPlu') ?? b.plu, tipo: v('p2CodTipo') ?? b.tipo, costoManual: v('p2CodCostoManual') ?? b.costoManual, manoObraMin: v('p2CodManoObra') ?? b.manoObraMin };
+    }
     return { ...b, plu: v('p2CodPlu') ?? b.plu, tipo: v('p2CodTipo') ?? b.tipo, kgMP: v('p2CodKg') ?? b.kgMP, venta: leerVenta() ?? b.venta, fraccionado: FR.leer(b.fraccionado) };
   }
 
@@ -81,7 +98,7 @@
     const alEntrada = ev => { FR.alEntrada(ev); panel.alEntrada(ev); editor.alEntrada(ev); };
     async function enviar() {
       const b = { ...leerCampos(base), insumos: editor.filas() };
-      const errores = M.validar(b);
+      const errores = M.validar(b, o.dueno);
       if (errores.length) return D.error(errores.join(' '));
       D.error('');
       D.ocupado('p2CodGuardar', true, 'Guardando…');
@@ -98,10 +115,10 @@
     }
     D.abrir({
       titulo: editando ? `Editar código ${o.codigo.plu}` : 'Agregar código', html: html(base, editando, editor, o.dueno.tipo, panel),
-      foco: editando ? '#p2CodKg, [data-ins-k="plu"]' : '#p2CodPlu', opener: o.opener,
+      foco: editando ? '#p2CodKg, #p2CodManoObra, [data-ins-k="plu"]' : '#p2CodPlu', opener: o.opener,
       alClick, alEntrada, alEnviar: enviar,
     });
-    FR.iniciarPanel(base.fraccionado);
+    if (o.dueno.tipo !== 'etiquetado') FR.iniciarPanel(base.fraccionado);
     const cuerpo = document.getElementById('p2CodCuerpo');
     cuerpo.onkeydown = panel.alTecla;
     const campoPlu = document.getElementById('p2CodPlu');

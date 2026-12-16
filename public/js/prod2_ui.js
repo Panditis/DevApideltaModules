@@ -76,13 +76,14 @@
     // o = { campo, id, titulo, ayuda }
     html(b, o) {
       const lista = b[o.campo];
+      const u = o.unidad || 'kg';
       const fila = (it, i) => {
         const n = i + 1;
         const nom = it.concepto.trim() ? `concepto ${esc(it.concepto.trim())}` : `concepto ${n}`;
         const d = `data-cc-campo="${o.campo}" data-i="${i}"`;
         return `<tr>
           <td class="${P.ui.TD}"><input class="${P.ui.INPUT} w-full" ${d} data-cc="concepto" maxlength="${MAX_CONCEPTO}" autocomplete="off" value="${esc(it.concepto)}" aria-label="Concepto ${n}"></td>
-          <td class="${P.ui.TD} w-32"><input class="${P.ui.INPUT} w-full text-right tabular-nums" ${d} data-cc="importe" inputmode="decimal" autocomplete="off" value="${esc(it.importe)}" aria-label="Importe en $/kg del concepto ${n}"></td>
+          <td class="${P.ui.TD} w-32"><input class="${P.ui.INPUT} w-full text-right tabular-nums" ${d} data-cc="importe" inputmode="decimal" autocomplete="off" value="${esc(it.importe)}" aria-label="Importe en $/${u} del concepto ${n}"></td>
           <td class="${P.ui.TD} w-10 text-right"><button type="button" class="${P.ui.BTN_QUITAR}" data-cc-accion="quitar" data-cc-campo="${o.campo}" data-i="${i}" aria-label="Quitar ${nom}">✕</button></td>
         </tr>`;
       };
@@ -92,16 +93,16 @@
         <h3 id="${o.id}" class="font-disp text-sm font-bold text-ink">${o.titulo}</h3>
         <p class="text-xs text-gris mb-2">${o.ayuda}</p>
         <table class="w-full text-sm"><caption class="sr-only">${o.titulo}</caption>
-          <thead><tr><th scope="col" class="${P.ui.TH}">Concepto</th><th scope="col" class="${P.ui.TH} text-right">$/kg</th><th scope="col" class="${P.ui.TH}"><span class="sr-only">Acciones</span></th></tr></thead>
+          <thead><tr><th scope="col" class="${P.ui.TH}">Concepto</th><th scope="col" class="${P.ui.TH} text-right">$/${u}</th><th scope="col" class="${P.ui.TH}"><span class="sr-only">Acciones</span></th></tr></thead>
           <tbody>${cuerpo}</tbody></table>
         <div class="mt-2"><button type="button" class="${P.ui.BTN_SEC}" data-cc-accion="agregar" data-cc-campo="${o.campo}"${lista.length >= MAX_ITEMS ? ' disabled' : ''}>Agregar concepto</button></div>
         <dl class="mt-3 text-sm"><div class="flex justify-between"><dt class="text-gris">Subtotal de conceptos</dt><dd class="tabular-nums" data-cc-sub="${o.campo}"></dd></div></dl></section>`;
     },
     // Repinta los subtotales de root sin tocar los inputs. campos = nombres de listas del borrador.
-    pintarSub(root, b, campos) {
+    pintarSub(root, b, campos, unidad = 'kg') {
       for (const c of campos) {
         const n = root.querySelector(`[data-cc-sub="${c}"]`);
-        if (n) n.textContent = `$ ${fmtMoney(conceptos.subtotal(b[c]))} /kg`;
+        if (n) n.textContent = `$ ${fmtMoney(conceptos.subtotal(b[c]))} /${unidad}`;
       }
     },
     // acc = { editar(fn), estructura(fn, foco) }; fn recibe y devuelve el borrador entero.

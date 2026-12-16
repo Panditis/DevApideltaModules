@@ -5,6 +5,7 @@
   const BASE = '/api/precios/prod2/recetas';
   const BASE_COD = '/api/precios/prod2/codigos';
   const BASE_FAM = '/api/precios/prod2/familias';
+  const BASE_FAM_ETQ = '/api/precios/prod2/familias-etiquetado';
   const BASE_GEN = '/api/precios/prod2';
   const q = encodeURIComponent;
 
@@ -49,14 +50,18 @@
     return mensaje(err);
   }
 
-  const fam = (ruta, opciones) => pedir(ruta, opciones, BASE_FAM);
-  const familias = {
-    listar: () => fam(''),
-    leer: id => fam(`/${q(id)}`),
-    crear: familia => fam('', { method: 'POST', body: familia }),
-    guardar: (id, familia) => fam(`/${q(id)}`, { method: 'PUT', body: familia }),
-    eliminar: (id, actualizado) => fam(`/${q(id)}?actualizado=${q(actualizado)}`, { method: 'DELETE' }),
+  const crudFamilias = base => {
+    const fam = (ruta, opciones) => pedir(ruta, opciones, base);
+    return {
+      listar: () => fam(''),
+      leer: id => fam(`/${q(id)}`),
+      crear: familia => fam('', { method: 'POST', body: familia }),
+      guardar: (id, familia) => fam(`/${q(id)}`, { method: 'PUT', body: familia }),
+      eliminar: (id, actualizado) => fam(`/${q(id)}?actualizado=${q(actualizado)}`, { method: 'DELETE' }),
+    };
   };
+  const familias = crudFamilias(BASE_FAM);
+  const familiasEtiquetado = crudFamilias(BASE_FAM_ETQ);
 
   const cod = (ruta, opciones) => pedir(ruta, opciones, BASE_COD);
   const codigos = {
@@ -86,6 +91,7 @@
     general,
     codigos,
     familias,
+    familiasEtiquetado,
     mensajeCodigo,
     mensajeFamilia,
     listar: () => pedir(''),

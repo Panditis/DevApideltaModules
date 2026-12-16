@@ -15,7 +15,7 @@ const JS_DIR = path.join(RAIZ, 'public/js');
 const nuevos = fs.readdirSync(JS_DIR).filter(f => /^prod2_.*\.js$/.test(f));
 const CODIGOS = ['fraccionado', 'modelo', 'dialogo', 'insumos', 'formula', 'form', 'variantes', 'masivo', 'vista', ''].map(n => (n ? `prod2_codigos_${n}` : 'prod2_codigos'));
 const GENERAL = ['prod2_general_modelo', 'prod2_general_vista', 'prod2_general', 'prod2_general_badge', 'prod2_margenes'];
-const ORDEN = ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_import_modal', ...CODIGOS, 'prod2_recetas', 'prod2_familias', ...GENERAL];
+const ORDEN = ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_import_modal', ...CODIGOS, 'prod2_recetas', 'prod2_familias', ...GENERAL, 'prod2_etiquetado'];
 
 test('shell: navtab, badge, panel master-detail y modal de importación', () => {
   assert.match(html, /<button class="navtab" data-tipo="prod2">Producción <span id="tabProd2Badge" class="hidden /);
@@ -73,7 +73,7 @@ test('endpoints usados existen en el backend de recetas', () => {
 function cargar() {
   const ctx = { window: {}, esc: s => String(s ?? ''), fmtMoney: n => String(n) };
   vm.createContext(ctx);
-  for (const n of ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_codigos_fraccionado', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_vista', 'prod2_general_modelo', 'prod2_general_vista']) {
+  for (const n of ['prod2_ui', 'prod2_api', 'prod2_receta_costeo', 'prod2_receta_editor', 'prod2_familia_modelo', 'prod2_familia_editor', 'prod2_codigos_fraccionado', 'prod2_codigos_modelo', 'prod2_codigos_formula', 'prod2_codigos_vista', 'prod2_general_modelo', 'prod2_general_vista', 'prod2_etiquetado']) {
     vm.runInContext(leer(`public/js/${n}.js`), ctx, { filename: n });
   }
   return ctx.window.Prod2;
@@ -310,7 +310,7 @@ test('familias: shell con selector Con receta | Solo envasado, lista, scripts y 
   const js = leer('public/js/prod2_familias.js');
   assert.match(js, /P\.modoFamilias/);
   assert.match(js, /ArrowRight/);
-  assert.match(leer('public/js/prod2_recetas.js'), /if \(P\.modoFamilias\) return;/);
+  assert.match(leer('public/js/prod2_recetas.js'), /if \(P\.modoFamilias \|\| P\.modoEtiquetado\) return;/);
 });
 
 test('API de familias: rutas, verbos y mensajes (409 de versión, 409 con códigos, 503)', () => {
@@ -565,7 +565,7 @@ test('general: controlador de solo lectura (sin edición) y modo general en el s
   assert.match(js, /guardarConfig\(a\.cuerpo\(t\.valor\)\)/);
   assert.doesNotMatch(leer('public/js/prod2_general_vista.js'), /pintarVivo|data-gen-margen|data-gen-validar/);
   const fam = leer('public/js/prod2_familias.js');
-  assert.match(fam, /MODOS = \['recetas', 'familias', 'general'\]/);
+  assert.match(fam, /MODOS = \['recetas', 'familias', 'etiquetado', 'general'\]/);
   assert.match(fam, /P\.general\.abrir\(\)/);
   assert.match(html, /id="p2Modo-general"[^>]*aria-selected="false"[^>]*tabindex="-1"[^>]*>Vista general/);
   assert.match(html, /<section id="p2General" role="tabpanel" aria-labelledby="p2Modo-general" class="hidden /);
@@ -1164,4 +1164,163 @@ test('Márgenes: igualar en minorista sin margen queda habilitado; en variante s
   const vr = permisos({ ...base, variante: { tipo: 'pack' }, precioSinDescuento: null });
   assert.strictEqual(vr.off, true);
   assert.strictEqual(vr.tip, 'El minorista no tiene precio en SIGA');
+});
+
+// ── Solo etiquetado ──────────────────────────────────────────────────────────────────────────────
+const ETIQ = { tipo: 'etiquetado', id: 'fe1' };
+const COD_ETIQ = {
+  plu: '600', actualizado: 'E1', dueno: { ...ETIQ, nombre: 'Solo etiquetado' }, kgMP: null, tipo: 'minorista', margenPct: 20, venta: 'presentacion',
+  costoManual: 800, manoObraMin: 2, insumos: [{ plu: '301', cantidad: 1, rol: 'etiqueta' }],
+};
+
+test('etiquetado: shell maestro-detalle con tab, lista de familias y sin sección a ancho completo', () => {
+  assert.match(html, /id="p2Modo-etiquetado"[^>]*aria-selected="false"[^>]*aria-controls="p2SecEtiquetado"[^>]*tabindex="-1"[^>]*>Solo etiquetado</);
+  assert.match(html, /id="p2SecEtiquetado"[^>]*class="hidden"/);
+  for (const id of ['p2EtqNueva', 'p2EtqFiltro', 'p2EtqItems']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(html, /<label for="p2EtqFiltro"/);
+  assert.doesNotMatch(html, /id="p2Etiquetado"/);
+  assert.ok(html.indexOf('id="p2SecEtiquetado"') > html.indexOf('id="p2Maestro"') && html.indexOf('id="p2SecEtiquetado"') < html.indexOf('id="p2Detalle"'), 'dentro del maestro');
+  assert.ok(html.indexOf('id="p2Modo-familias"') < html.indexOf('id="p2Modo-etiquetado"') && html.indexOf('id="p2Modo-etiquetado"') < html.indexOf('id="p2Modo-general"'));
+  const fam = leer('public/js/prod2_familias.js');
+  assert.match(fam, /MODOS = \['recetas', 'familias', 'etiquetado', 'general'\]/);
+  assert.match(fam, /P\.modoEtiquetado = modo === 'etiquetado'/);
+  assert.match(fam, /classList\.toggle\('hidden', modo === 'general'\)/);
+  assert.doesNotMatch(fam, /A_ANCHO_COMPLETO|p2Etiquetado/);
+  assert.match(leer('public/js/prod2_recetas.js'), /if \(P\.modoFamilias \|\| P\.modoEtiquetado\) return;/);
+  const js = leer('public/js/prod2_etiquetado.js');
+  assert.match(js, /P\.codigos\.montar\(\{ \.\.\.dueno, actualizado/);
+  assert.match(js, /P\.margenes\.montar\(dueno\)/);
+  assert.match(js, /tipo: 'etiquetado', id: est\.borrador\.id/);
+  assert.match(js, /ArrowRight/);
+  assert.doesNotMatch(js, /\b(confirm|alert|prompt)\(/);
+});
+
+test('API de familias de etiquetado: rutas, verbos y versión', () => {
+  const api = leer('public/js/prod2_api.js');
+  assert.match(api, /BASE_FAM_ETQ = '\/api\/precios\/prod2\/familias-etiquetado'/);
+  const { api: a } = cargar();
+  for (const m of ['listar', 'leer', 'crear', 'guardar', 'eliminar']) assert.strictEqual(typeof a.familiasEtiquetado[m], 'function', m);
+});
+
+test('familia de etiquetado: borrador, validación y payload', () => {
+  const { etiquetado: E } = cargar();
+  const f = { id: 'fe1', actualizado: 'V1', nombre: ' Miel ', costosExtra: [{ concepto: 'Caja', importe: 25 }], extrasUnid: 25, cantCodigos: 2 };
+  const b = E.aBorrador(f);
+  assert.deepStrictEqual(plano(b.costosExtra), [{ concepto: 'Caja', importe: '25' }]);
+  assert.deepStrictEqual(plano(E.validar(b)), []);
+  assert.deepStrictEqual(plano(E.validar(E.aBorrador())), ['La familia necesita un nombre.'], 'la familia es obligatoria');
+  assert.match(E.validar({ ...b, costosExtra: [{ concepto: '', importe: '1' }] }).join(' '), /Costos extra/);
+  assert.match(E.validar({ ...b, costosExtra: [{ concepto: 'a', importe: '-1' }] }).join(' '), /mayor o igual a 0/);
+  assert.deepStrictEqual(plano(E.aPayload(b)), { nombre: 'Miel', costosExtra: [{ concepto: 'Caja', importe: 25 }], actualizado: 'V1' });
+  assert.deepStrictEqual(Object.keys(plano(E.aPayload(E.aBorrador({ nombre: 'x' })))), ['nombre', 'costosExtra'], 'POST sin actualizado');
+});
+
+test('familia de etiquetado: lista con "N códigos · $ X extra/unid", filtro, carga, vacío y error', () => {
+  const { etiquetado: E } = cargar();
+  const base = { familias: [{ id: 'a', nombre: 'Miel', extrasUnid: 25, cantCodigos: 2 }, { id: 'b', nombre: 'Aceite', extrasUnid: 0, cantCodigos: 1 }], cargandoLista: false, errorLista: null, filtro: '', seleccion: 'a' };
+  const h = E.htmlLista(base);
+  assert.match(h, /2 códigos · \$ 25 extra\/unid/);
+  assert.match(h, /1 código · \$ 0 extra\/unid/);
+  assert.match(h, /data-efid="a" aria-current="true"/);
+  assert.ok(h.indexOf('Aceite') < h.indexOf('Miel'), 'orden alfabético');
+  assert.doesNotMatch(E.htmlLista({ ...base, filtro: 'mie' }), /Aceite/);
+  assert.match(E.htmlLista({ ...base, filtro: 'zzz' }), /Ninguna familia coincide/);
+  assert.match(E.htmlLista({ ...base, cargandoLista: true }), /Cargando familias/);
+  assert.match(E.htmlLista({ ...base, familias: [] }), /Todavía no hay familias/);
+  assert.match(E.htmlLista({ ...base, errorLista: 'boom' }), /role="alert"[^>]*>boom[\s\S]*data-eaccion="recargar-lista"/);
+});
+
+test('familia de etiquetado: editor con pestañas accesibles, costos extra en $/unid y acciones', () => {
+  const { etiquetado: E } = cargar();
+  const b = E.aBorrador({ id: 'fe1', actualizado: 'V1', nombre: 'Miel', costosExtra: [{ concepto: 'Caja', importe: 25 }] });
+  const h = E.htmlEditor({ borrador: b, tab: 'familia', mensaje: null, guardando: false });
+  assert.match(h, /role="tab" id="p2e-tab-familia"[^>]*aria-selected="true"[^>]*tabindex="0"/);
+  assert.match(h, /id="p2e-tab-codigos"[^>]*aria-selected="false"[^>]*tabindex="-1"/);
+  assert.match(h, /id="p2e-tab-margenes"/);
+  assert.match(h, /<label for="p2e-nombre"/);
+  assert.match(h, /Costos extra \(\$\/unid\)/);
+  assert.match(h, /Importe en \$\/unid del concepto 1/);
+  assert.doesNotMatch(h, /\$\/kg|data-faccion|data-ftab|data-fcampo/, 'no se cruza con el editor de familias');
+  assert.match(h, /data-eaccion="eliminar"/);
+  assert.match(h, /Solo etiquetado · <span data-ecalc="extra">\$ 25<\/span> extra\/unid/);
+  assert.match(E.htmlEditor({ borrador: E.aBorrador(), tab: 'familia', mensaje: null, guardando: false }), /data-eaccion="descartar"/);
+  const cod = E.htmlEditor({ borrador: b, tab: 'codigos', mensaje: { tipo: 'ok', texto: 'ok' }, guardando: true });
+  assert.match(cod, /<div id="p2Codigos"><\/div>/);
+  assert.match(cod, /data-eaccion="guardar" disabled>Guardando…/);
+  assert.match(E.htmlEditor({ borrador: b, tab: 'margenes', mensaje: null, guardando: false }), /<div id="p2Margenes"><\/div>/);
+});
+
+test('etiquetado: modelo — borrador, validación y payload sin kg, fraccionado ni venta por kg', () => {
+  const { codModelo: M } = cargar();
+  assert.strictEqual(M.esEtiquetado(ETIQ), true);
+  assert.strictEqual(M.esEtiquetado({ tipo: 'receta' }), false);
+  const b = M.aBorrador(COD_ETIQ);
+  assert.strictEqual(b.costoManual, '800');
+  assert.strictEqual(b.manoObraMin, '2');
+  assert.deepStrictEqual(plano(M.validar({ ...b, kgMP: '' }, ETIQ)), [], 'no exige kg');
+  assert.ok(M.validar({ ...M.aBorrador({ plu: '600' }), manoObraMin: '-1' }, ETIQ).some(e => /negativo/.test(e)));
+  assert.ok(M.validar({ ...M.aBorrador({ plu: '600' }), costoManual: 'abc' }, ETIQ).some(e => /número/.test(e)));
+  assert.ok(M.validar(M.aBorrador({ plu: '600' }), { tipo: 'receta', id: 'r1' }).some(e => /kg/.test(e)), 'otros dueños siguen exigiendo kg');
+  const p = plano(M.aPayload({ ...b, venta: 'kg', kgMP: '3' }, ETIQ));
+  assert.strictEqual(p.kgMP, null);
+  assert.strictEqual(p.venta, 'presentacion');
+  assert.strictEqual(p.costoManual, 800);
+  assert.strictEqual(p.manoObraMin, 2);
+  assert.ok(!('fraccionado' in p));
+  const vacio = plano(M.aPayload(M.aBorrador({ plu: '601' }), ETIQ));
+  assert.strictEqual(vacio.costoManual, null);
+  assert.strictEqual(vacio.manoObraMin, null);
+  assert.deepStrictEqual(Object.keys(plano(M.aPayload(M.aBorrador(COD), { tipo: 'receta', id: 'r1' }))).includes('costoManual'), false);
+});
+
+test('etiquetado: formulario sin kg ni fraccionado; trae la fórmula de SIGA (también al salir del PLU); costo manual y mano de obra', () => {
+  const f = leer('public/js/prod2_codigos_form.js');
+  assert.match(f, /Costo manual \(\$\/unid, opcional\)/);
+  assert.match(f, /Mano de obra \(min\/unidad\)/);
+  assert.match(f, /etiq \? panel\.html\(\) : `\$\{ventaHtml/);
+  assert.match(f, /'PLU del producto'[^\n]*\+\s*`<button[^`]*data-fm-traer>Traer fórmula de SIGA/);
+  assert.match(f, /if \(campoPlu && !editando\) \{/);
+  assert.match(f, /for="\$\{id\}"|campo\('p2CodManoObra'/);
+});
+
+test('etiquetado: vista de códigos — columna, desglose con producto, insumos y mano de obra, aviso costoHora', () => {
+  const { codVista: V } = cargar();
+  const costeo = {
+    base: { tipo: 'propio', plu: '600', cantidad: 1, costoUnit: 800, importe: 800 },
+    lineas: [{ plu: '301', cantidad: 1, rol: 'etiqueta', costoUnit: 50, importe: 50 }],
+    manoObra: { cantidad: 2, costoUnit: 9000, importe: 300 }, avisos: [], faltantes: [], costo: 1150,
+  };
+  const c = { ...COD_ETIQ, nombre: 'Miel', costeo, fuente: { tipo: 'etiquetado', costoKg: null }, nombres: { 301: 'Etiqueta' }, fuentes: {} };
+  const est = { cargando: false, error: null, lista: [c], seleccion: [], expandidos: ['600'], abiertos: [], mensaje: null, sucio: false, dueno: ETIQ };
+  const h = V.html(est);
+  assert.match(h, />Mano de obra</);
+  assert.doesNotMatch(h, /Kg de receta|Kg de materia prima/);
+  assert.match(h, /Producto 600 \(costo manual\)/);
+  assert.match(h, /Etiqueta · PLU 301 · etiqueta/);
+  assert.match(h, /Producto \+ insumos/);
+  assert.match(h, /2 min/);
+  assert.match(h, /Códigos de la familia/);
+  assert.doesNotMatch(h, /Receta \(kg usados\)/);
+  const extras = { familia: 'Miel', lineas: [{ concepto: 'Caja', importe: 20 }, { concepto: 'Cinta', importe: 5 }], importe: 25 };
+  const conExtras = V.html({ ...est, lista: [{ ...c, dueno: { ...ETIQ, id: 'fe1', nombre: 'Miel' }, costeo: { ...costeo, extras, costo: 1175 } }] });
+  assert.match(conExtras, /<summary[^>]*>Costos extra \(familia Miel\)<\/summary>/);
+  assert.match(conExtras, /Caja[\s\S]*\$ 20[\s\S]*Cinta[\s\S]*\$ 5/);
+  assert.match(conExtras, /\$ 25<\/td>/);
+  assert.match(V.html({ ...est, lista: [{ ...c, costeo: { ...costeo, extras: { familia: 'Miel', lineas: [], importe: 0 } } }] }), />Costos extra \(familia Miel\)<\/td>/, 'sin conceptos no hay desplegable');
+  assert.doesNotMatch(V.html(est), /Costos extra/, 'sin costeo.extras no hay fila');
+  const sinHora = V.html({ ...est, lista: [{ ...c, costeo: { ...costeo, manoObra: { cantidad: 2, costoUnit: null, importe: 0 }, avisos: ['costoHora'] } }] });
+  assert.match(sinHora, /Falta el costo por hora/);
+  assert.match(V.html({ ...est, lista: [] }), /La familia todavía no tiene códigos/);
+  const variante = { ...BULTO, dueno: COD_ETIQ.dueno, costeo: { base: { tipo: 'codigoBase', plu: '600', cantidad: 6, costoUnit: 1, importe: 6 }, lineas: [], costo: 6 }, fuente: { tipo: 'etiquetado' }, nombres: {}, fuentes: {} };
+  assert.doesNotMatch(V.html({ ...est, lista: [c, { ...variante, variante: { deMinorista: '600', tipo: 'bulto' } }], abiertos: ['600'] }), /data-cod="venta"/, 'la variante etiquetada no cambia venta');
+});
+
+test('etiquetado: Vista general muestra el nombre de la familia y debajo "Solo etiquetado"', () => {
+  const { genModelo: G } = cargar();
+  const c = { plu: '600', dueno: { tipo: 'etiquetado', id: 'fe1', nombre: 'Miel' } };
+  assert.strictEqual(G.duenoTexto(c), 'Solo etiquetado · Miel');
+  assert.strictEqual(G.duenoNombre(c), 'Miel');
+  assert.strictEqual(G.duenoTipoTexto(c.dueno), 'Solo etiquetado');
+  assert.strictEqual(G.duenoTexto({ dueno: { tipo: 'familia', id: 'f', nombre: 'Secos' } }), 'Familia · Secos');
+  assert.strictEqual(G.duenoTexto({ dueno: { tipo: 'receta', id: 'r', nombre: 'Base' } }), 'Receta · Base');
 });

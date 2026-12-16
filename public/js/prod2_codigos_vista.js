@@ -10,16 +10,19 @@
   const SIN_COSTO = `<span class="${U.CHIP} bg-crit/10 text-crit">Sin costo</span>`;
   const TIPO_CHIP = { minorista: 'bg-verde/10 text-verde', 'mayorista exclusivo': 'bg-warn/10 text-warn' };
 
+  const etiquetado = d => M.esEtiquetado(d);
   const nombreDe = (c, plu) => (c.nombres || {})[plu] || ((c.fuentes || {})[plu] || {}).nombre || null;
 
   function fuenteTxt(c) {
     const f = c.fuente || {};
+    if (f.tipo === 'etiquetado') return 'Producto + insumos';
     const origen = f.tipo === 'familia' ? 'Familia' : 'Receta';
     return f.costoKg == null ? `${origen} (sin costo)` : `${origen} · ${money(f.costoKg)}/kg`;
   }
 
   function usoTxt(c) {
     if (c.variante) return `vinculado a ${esc(c.variante.deMinorista)}`;
+    if (etiquetado(c.dueno)) return c.manoObraMin == null ? '—' : `${fmtMoney(c.manoObraMin)} min`;
     return c.kgMP == null ? '—' : `${fmtMoney(c.kgMP)} kg`;
   }
 
@@ -29,13 +32,32 @@
   }
 
   // ── desglose de costeo ─────────────────────────────────────────────────────────────────────────
+  // Mano de obra de un código etiquetado ($ = min/unid × costo hora, calculado por el backend en costeo.manoObra).
+  function filaManoObra(c, fila) {
+    const mo = c.costeo.manoObra;
+    if (!etiquetado(c.dueno) || !mo) return '';
+    return fila('Mano de obra', `${fmtMoney(mo.cantidad)} min`, mo.costoUnit, mo.importe);
+  }
+
+  // Costos extra de la familia de etiquetado (importe por unidad, calculado por el backend en costeo.extras).
+  function filaExtras(c) {
+    const x = c.costeo.extras;
+    if (!etiquetado(c.dueno) || !x) return '';
+    const nombre = esc(x.familia || (c.dueno && c.dueno.nombre) || '');
+    const lineas = (x.lineas || []).map(l => `<li class="flex justify-between gap-4"><span>${esc(l.concepto)}</span><span class="tabular-nums">${money(l.importe)}</span></li>`).join('');
+    const rotulo = `Costos extra (familia ${nombre})`;
+    const celda = lineas ? `<details><summary class="cursor-pointer">${rotulo}</summary><ul class="mt-1 text-xs text-gris">${lineas}</ul></details>` : rotulo;
+    return `<tr><td class="${U.TD}">${celda}</td><td class="${U.TD}"></td><td class="${U.TD}"></td><td class="${U.TD} text-right tabular-nums">${x.importe == null ? SIN_COSTO : money(x.importe)}</td></tr>`;
+  }
+
   function lineasDesglose(c) {
     const { base, lineas } = c.costeo;
-    const concepto = base.tipo === 'codigoBase' ? `Código base ${esc(base.plu)}` : base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Base${base.plu ? ` ${esc(base.plu)}` : ''} (datos anteriores)`; // tolera caché vieja con base 'minorista'
+    const concepto = etiquetado(c.dueno) && base.tipo !== 'codigoBase' ? `Producto ${esc(base.plu || c.plu)}${c.costoManual != null ? ' (costo manual)' : ''}`
+      : base.tipo === 'codigoBase' ? `Código base ${esc(base.plu)}` : base.tipo === 'mp' ? `${c.fuente && c.fuente.tipo === 'familia' ? 'Materia prima' : 'Receta'} (kg usados)` : `Base${base.plu ? ` ${esc(base.plu)}` : ''} (datos anteriores)`; // tolera caché vieja con base 'minorista'
     const fila = (txt, cant, cu, imp) => `<tr><td class="${U.TD}">${txt}</td><td class="${U.TD} text-right tabular-nums">${esc(cant)}</td>
       <td class="${U.TD} text-right tabular-nums">${cu == null ? SIN_COSTO : money(cu)}</td><td class="${U.TD} text-right tabular-nums">${imp == null ? SIN_COSTO : money(imp)}</td></tr>`;
     const ins = lineas.map(l => fila(`${esc(nombreDe(c, l.plu) || '—')} · PLU ${esc(l.plu)} · ${esc(l.rol)}`, l.cantidad, l.costoUnit, l.importe));
-    return [fila(concepto, base.cantidad, base.costoUnit, base.importe), ...ins].join('');
+    return [fila(concepto, base.cantidad, base.costoUnit, base.importe), ...ins, filaExtras(c), filaManoObra(c, fila)].join('');
   }
 
   // ── costo de fraccionado (calculado por el backend con el costeo de Fraccionado; solo lectura) ──
@@ -73,19 +95,22 @@
     return `${nota ? `<p class="mt-2 px-2 text-xs text-gris">${nota}</p>` : ''}${avisos}`;
   }
 
+  const avisosEtiq = c => (etiquetado(c.dueno) ? (c.costeo.avisos || []) : []).filter(a => a === 'costoHora')
+    .map(() => `<div class="mt-2">${U.aviso('warn', AVISOS_FR.costoHora)}</div>`).join('');
+
   function desglose(c) {
     const cab = ['Concepto', 'Cantidad', 'Costo unit.', 'Importe'].map((h, n) => `<th scope="col" class="${U.TH}${n ? ' text-right' : ''}">${h}</th>`).join('');
     return `<table class="w-full text-sm"><caption class="sr-only">Costeo del código ${esc(c.plu)}</caption><thead><tr>${cab}</tr></thead>
       <tbody>${lineasDesglose(c)}${filasFraccionado(c)}</tbody>
       <tfoot><tr><th scope="row" colspan="3" class="px-2 pt-2 text-right font-bold">Costo del código</th>
-      <td class="px-2 pt-2 text-right font-bold tabular-nums text-verde">${c.costeo.costo == null ? SIN_COSTO : money(c.costeo.costo)}</td></tr></tfoot></table>${notaFraccionado(c)}`;
+      <td class="px-2 pt-2 text-right font-bold tabular-nums text-verde">${c.costeo.costo == null ? SIN_COSTO : money(c.costeo.costo)}</td></tr></tfoot></table>${notaFraccionado(c)}${avisosEtiq(c)}`;
   }
 
   // ── tabla ──────────────────────────────────────────────────────────────────────────────────────
   function acciones(c) {
     const b = (txt, cod, extra = '') => `<button type="button" class="${U.BTN_SEC} !px-2 !py-1 text-xs" data-cod="${cod}" data-plu="${esc(c.plu)}"${extra}>${txt}</button>`;
     const traer = !c.variante && c.tipo === 'minorista' ? b('Traer bulto/pack', 'variantes') : '';
-    const editar = c.variante ? b('Cambiar venta', 'venta') : b('Editar', 'editar'); // la variante solo cambia cómo se vende
+    const editar = c.variante ? (etiquetado(c.dueno) ? '' : b('Cambiar venta', 'venta')) : b('Editar', 'editar'); // la variante solo cambia cómo se vende
     return `<div class="flex flex-wrap gap-1 justify-end">${traer}${editar}
       <button type="button" class="${U.BTN_QUITAR} !w-auto px-2 text-xs" data-cod="quitar" data-plu="${esc(c.plu)}" aria-label="Quitar código ${esc(c.plu)}">Quitar</button></div>`;
   }
@@ -122,16 +147,18 @@
   }
 
   const tipoDe = est => (est.dueno && est.dueno.tipo) || 'receta';
+  // Texto del dueño en frases ("Códigos de la receta"): la familia de etiquetado se dice "familia".
+  const duenoFrase = est => (tipoDe(est) === 'etiquetado' ? 'familia' : tipoDe(est));
 
   function tabla(est) {
     const filas = M.agrupar(est.lista);
     const resumen = M.resumenVariantes(est.lista);
     const todos = filas.length > 0 && filas.every(({ c }) => est.seleccion.includes(c.plu));
-    const cab = [['Todos', true], ['PLU'], ['Producto'], ['Tipo'], [tipoDe(est) === 'familia' ? 'Kg de materia prima' : 'Kg de receta'], ['Insumos'], ['Costo', 'der'], ['Fuente del costo'], ['']].map(([h, esTodos]) => {
+    const cab = [['Todos', true], ['PLU'], ['Producto'], ['Tipo'], [{ familia: 'Kg de materia prima', etiquetado: 'Mano de obra' }[tipoDe(est)] || 'Kg de receta'], ['Insumos'], ['Costo', 'der'], ['Fuente del costo'], ['']].map(([h, esTodos]) => {
       if (esTodos === true) return `<th scope="col" class="${U.TH} w-8"><input type="checkbox" data-cod-todos${todos ? ' checked' : ''} aria-label="Seleccionar todos los códigos"></th>`;
       return `<th scope="col" class="${U.TH}${esTodos === 'der' ? ' text-right' : ''}">${h || '<span class="sr-only">Acciones</span>'}</th>`;
     }).join('');
-    return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Códigos de la ${tipoDe(est)}</caption><thead><tr>${cab}</tr></thead>
+    return `<div class="overflow-x-auto"><table class="w-full text-sm"><caption class="sr-only">Códigos de la ${duenoFrase(est)}</caption><thead><tr>${cab}</tr></thead>
       <tbody>${filas.map(f => filaCodigo(f, est, resumen[f.c.plu])).join('')}</tbody></table></div>`;
   }
 
@@ -141,7 +168,7 @@
     const global = hayVariantes ? `<button type="button" class="${U.BTN_SEC}" data-cod="abrir-todo">Expandir todo</button>
         <button type="button" class="${U.BTN_SEC}" data-cod="cerrar-todo">Contraer todo</button>` : '';
     return `<div class="flex items-center gap-2 flex-wrap mb-3">
-      <h3 class="font-disp text-sm font-bold text-ink">Códigos de la ${tipoDe(est)}</h3>
+      <h3 class="font-disp text-sm font-bold text-ink">Códigos de la ${duenoFrase(est)}</h3>
       <div class="ml-auto flex gap-2 flex-wrap">${global}
         <button type="button" class="${U.BTN_SEC}" data-cod="masivo"${n ? '' : ' disabled'}>Aplicar juego de insumos…${n ? ` (${n})` : ''}</button>
         <button type="button" class="${U.BTN_PRIM}" data-cod="nuevo">Agregar código</button>
@@ -151,16 +178,16 @@
   // est = { cargando, error, lista, seleccion, expandidos (costeo abierto), abiertos (minoristas con variantes visibles), mensaje, sucio }
   function html(est) {
     const msg = est.mensaje ? `<div class="mb-3">${U.aviso(est.mensaje.tipo, est.mensaje.texto)}</div>` : '';
-    const sucio = est.sucio ? `<div class="mb-3">${U.aviso('info', `La ${tipoDe(est)} tiene cambios sin guardar: los costos de los códigos usan la versión guardada.`)}</div>` : '';
+    const sucio = est.sucio ? `<div class="mb-3">${U.aviso('info', `La ${duenoFrase(est)} tiene cambios sin guardar: los costos de los códigos usan la versión guardada.`)}</div>` : '';
     let cuerpo;
     if (est.cargando && !est.lista.length) cuerpo = '<p class="py-4 text-sm text-gris">Cargando códigos…</p>';
     else if (est.error) cuerpo = `${U.aviso('error', est.error)}<button type="button" class="${U.BTN_SEC} mt-2" data-cod="recargar">Reintentar</button>`;
-    else if (!est.lista.length) cuerpo = `<p class="py-4 text-sm text-gris">La ${tipoDe(est)} todavía no tiene códigos. Agregá el primero con «Agregar código».</p>`;
+    else if (!est.lista.length) cuerpo = `<p class="py-4 text-sm text-gris">La ${duenoFrase(est)} todavía no tiene códigos. Agregá el primero con «Agregar código».</p>`;
     else cuerpo = tabla(est);
     return `${msg}${sucio}${barra(est)}${cuerpo}`;
   }
 
-  const htmlSinGuardar = (tipo = 'receta') => U.aviso('info', `Guardá la ${tipo} para poder crear sus códigos.`);
+  const htmlSinGuardar = (tipo = 'receta') => U.aviso('info', `Guardá la ${tipo === 'etiquetado' ? 'familia' : tipo} para poder crear sus códigos.`);
 
   P.codVista = { html, htmlSinGuardar, desglose };
 })();

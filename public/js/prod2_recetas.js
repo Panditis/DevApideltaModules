@@ -49,7 +49,7 @@
 
   // ── editor ─────────────────────────────────────────────────────────────────────────────────────
   function pintarEditor() {
-    if (P.modoFamilias) return; // el detalle lo tiene la sección de familias
+    if (P.modoFamilias || P.modoEtiquetado) return; // el detalle lo tiene la sección de familias o de etiquetado
     const raiz = el('p2Detalle');
     if (est.cargandoDetalle) { raiz.innerHTML = '<p class="p-6 text-sm text-gris">Cargando receta…</p>'; return; }
     if (!est.borrador) {
@@ -72,8 +72,9 @@
 
   const enfocar = sel => { const n = document.querySelector(sel); if (n) n.focus(); };
 
-  function editarBorrador(fn) { setEst({ borrador: fn(est.borrador) }); refrescarCalculos(); }
+  function editarBorrador(fn) { if (P.modoFamilias || P.modoEtiquetado) return; setEst({ borrador: fn(est.borrador) }); refrescarCalculos(); }
   function cambiarEstructura(fn, lista, foco) {
+    if (P.modoFamilias || P.modoEtiquetado) return;
     setEst({ borrador: fn(est.borrador) });
     pintarEditor();
     if (foco) enfocar(foco);
@@ -129,7 +130,7 @@
     setEst({ seleccion: null, borrador: null, base: '', costos: new Map(), cargandoDetalle: false });
     pintarLista();
     pintarEditor();
-    if (mensaje && !P.modoFamilias) el('p2Detalle').insertAdjacentHTML('afterbegin', `<div class="p-4">${U.aviso(mensaje.tipo, mensaje.texto)}</div>`);
+    if (mensaje && !P.modoFamilias && !P.modoEtiquetado) el('p2Detalle').insertAdjacentHTML('afterbegin', `<div class="p-4">${U.aviso(mensaje.tipo, mensaje.texto)}</div>`);
   }
 
   async function descartar() { if (await confirmarDescarte()) cerrarEditor(); }

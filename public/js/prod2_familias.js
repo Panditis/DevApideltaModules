@@ -72,8 +72,9 @@
   function refrescar() { E.pintarCalculos(el('p2Detalle'), { ...est, sucio: sucio() }); }
 
   const enfocar = sel => { const n = document.querySelector(sel); if (n) n.focus(); };
-  const editarBorrador = fn => { setEst({ borrador: fn(est.borrador) }); refrescar(); };
+  const editarBorrador = fn => { if (!P.modoFamilias || !est.borrador) return; setEst({ borrador: fn(est.borrador) }); refrescar(); };
   function cambiarEstructura(fn, foco) {
+    if (!P.modoFamilias || !est.borrador) return;
     setEst({ borrador: fn(est.borrador) });
     pintarEditor();
     if (foco) enfocar(foco);
@@ -165,8 +166,8 @@
   }
 
   // ── modo (Con receta | Solo envasado) ──────────────────────────────────────────────────────────
-  const MODOS = ['recetas', 'familias', 'general'];
-  const SECCION = { recetas: 'p2SecRecetas', familias: 'p2SecFamilias' }; // 'general' no usa la columna: ocupa todo el panel
+  const MODOS = ['recetas', 'familias', 'etiquetado', 'general'];
+  const SECCION = { recetas: 'p2SecRecetas', familias: 'p2SecFamilias', etiquetado: 'p2SecEtiquetado' }; // 'general' no usa la columna: ocupa todo el panel
   let iniciado = false;
 
   function iniciar() {
@@ -186,6 +187,7 @@
   function cambiarModo(modo) {
     const fam = modo === 'familias';
     P.modoFamilias = fam;
+    P.modoEtiquetado = modo === 'etiquetado';
     for (const m of MODOS) {
       const on = m === modo;
       const t = el(`p2Modo-${m}`);
@@ -199,7 +201,8 @@
     }
     el('p2Maestro').classList.toggle('hidden', modo === 'general');
     el('p2General').classList.toggle('hidden', modo !== 'general');
-    if (modo === 'general') P.general.abrir();
+    if (modo === 'etiquetado') P.etiquetado.abrir();
+    else if (modo === 'general') P.general.abrir();
     else if (fam) { iniciar(); pintarEditor(); } else P.recetasVista.repintar();
   }
 

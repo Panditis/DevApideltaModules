@@ -112,25 +112,25 @@ const exigirVersion = body => {
   return body.actualizado;
 };
 
-module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado = () => ({}), nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }) {
+module.exports = function crearRutasGeneral({ store, costosMP, costosReventa, costeoFraccionado = () => ({}), nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }) {
   const router = express.Router();
 
   // Una pasada: costeo masivo + componentes + estado por código.
   async function evaluar(datos) {
-    const { lista, costos, recetas, familias } = await costearCodigos(datos, { costosMP, nombresDe, cf: costeoFraccionado() });
+    const { lista, costos, propios, recetas, familias, familiasEtiquetado } = await costearCodigos(datos, { costosMP, costosReventa, nombresDe, cf: costeoFraccionado() });
     const ivaPct = ivaVentaPct();
     const { tolerancia, redondeo, margenLocales } = configDe(datos);
     const codigos = new Map(datos.codigos.map(c => [c.plu, c]));
     const filas = lista.map(c => {
       const costo = c.costeo.costo;
-      const componentes = componentesDe(c, { recetas, familias, codigos }, { entradaDe: p => costos.get(p) });
+      const componentes = componentesDe(c, { recetas, familias, familiasEtiquetado, codigos }, { entradaDe: p => costos.get(p), propioDe: p => propios.get(p) });
       // Estado y snapshot siguen con el costo del código; el precio sale del costo de venta (por kg o por presentación).
       const costoVenta = costoDeVenta(c, costo, c.variante ? (codigos.get(c.variante.deMinorista) || {}).kgMP : null);
       const exacto = precioDeVenta(costoVenta, c.margenPct, { ivaPct, conIva: conIvaDe(c) });
       const precio = exacto == null ? null : redondearMultiplo(exacto, redondeo);
       return { c, costo, costoVenta, componentes, precio, ...estadoDe({ costo, margenPct: c.margenPct, componentes, validado: c.validado || null, tolerancia }) };
     });
-    return { filas, ivaPct, tolerancia, redondeo, margenLocales, recetas, familias, codigos };
+    return { filas, ivaPct, tolerancia, redondeo, margenLocales, recetas, familias, familiasEtiquetado, codigos };
   }
 
   async function codigoDe(plu) {
@@ -296,10 +296,11 @@ module.exports = function crearRutasGeneral({ store, costosMP, costeoFraccionado
 
   router.get(`${BASE}/general`, ruta(async () => {
     const ev = await evaluar(await store.leer());
-    const { filas, ivaPct, tolerancia, redondeo, margenLocales, recetas, familias } = ev;
+    const { filas, ivaPct, tolerancia, redondeo, margenLocales, recetas, familias, familiasEtiquetado } = ev;
     const { precios, sigaDisponible } = await preciosDe([...new Set(filas.flatMap(f => plusDe(f.c)))]);
+    const porTipo = { receta: recetas, familia: familias, etiquetado: familiasEtiquetado };
     const duenoDe = d => {
-      const e = d && (d.tipo === 'receta' ? recetas : familias).get(d.id);
+      const e = d && (porTipo[d.tipo] || new Map()).get(d.id);
       return d ? { tipo: d.tipo, id: d.id, nombre: e ? e.nombre : null } : null;
     };
     const codigos = filas.map(fila => {

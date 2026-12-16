@@ -1,7 +1,7 @@
 // Producción v2 · controlador de la pestaña Códigos del editor de recetas y de familias: carga los códigos del dueño
 // {tipo:'receta'|'familia', id} (GET /codigos?dueno=<tipo>:<id>), selección múltiple, expandir costeo, alta/edición/baja y flujos de diálogo.
 // Estado inmutable (`est` se reemplaza entero). Los códigos solo se crean sobre un dueño ya guardado.
-// P.codigos.montar() lo llaman prod2_recetas.js y prod2_familias.js cada vez que repintan el editor en la pestaña Códigos;
+// P.codigos.montar() lo llaman prod2_recetas.js, prod2_familias.js y prod2_etiquetado.js cada vez que repintan el editor en la pestaña Códigos;
 // solo recarga si cambió el dueño o su versión (guardarlo cambia el costo de los códigos).
 // Se carga después de los módulos de diálogo y antes de prod2_recetas.js. Usa confirmar() de precios_config.js.
 (() => {
@@ -61,7 +61,7 @@
 
   async function quitarCodigo(plu) {
     const c = porPlu(plu);
-    if (!c || !(await confirmar(`¿Quitar el código ${plu} de la ${est.dueno.tipo}? No se puede deshacer.`, { textoOk: 'Quitar' }))) return;
+    if (!c || !(await confirmar(`¿Quitar el código ${plu} de la ${est.dueno.tipo === 'etiquetado' ? 'familia' : est.dueno.tipo}? No se puede deshacer.`, { textoOk: 'Quitar' }))) return;
     try {
       await P.api.codigos.eliminar(plu, c.actualizado);
       guardado(`Código ${plu} quitado.`);
@@ -119,7 +119,7 @@
     if (iniciado) return;
     iniciado = true;
     P.dialogo.iniciar();
-    const raiz = el('p2Detalle');
+    const raiz = el('panel-prod2'); // el panel entero: Solo etiquetado monta los códigos fuera de #p2Detalle
     raiz.addEventListener('click', ev => { const b = ev.target.closest('[data-cod]'); if (b) accion(b); });
     raiz.addEventListener('change', alCambiar);
   }

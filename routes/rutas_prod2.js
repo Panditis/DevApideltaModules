@@ -1,7 +1,7 @@
 'use strict';
 // Producción v2 › recetas, costeo e importación de fórmulas SIGA (/api/precios/prod2/...).
 // Acceso: el prefijo /api/precios ya lo cubre el módulo 'precios' (lib/auth) y guardPrecios (server.js).
-// Dependencias inyectadas (server.js / tests): store, costosMP, plusEnSiga, formulaSiga, plusV2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct.
+// Dependencias inyectadas (server.js / tests): store, costosMP, costosReventa (PLU propio de Solo etiquetado), plusEnSiga, formulaSiga, plusV2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct.
 // Los códigos (rutas_prod2_codigos.js) se montan acá para compartir el store (una sola cola de escritura).
 const express = require('express');
 const { crearStore, ErrorProd2 } = require('../lib/prod2_store');
@@ -9,6 +9,7 @@ const { validarReceta, validarReglasReceta } = require('../lib/prod2_modelo');
 const { costeadorRecetas, esSubreceta, plusDeReceta, armarFuentes, conceptosDe, catalogoEquipos } = require('../lib/prod2_costeo');
 const crearRutasCodigos = require('./rutas_prod2_codigos');
 const crearRutasFamilias = require('./rutas_prod2_familias');
+const crearRutasFamiliasEtiquetado = require('./rutas_prod2_familias_etiquetado');
 const crearRutasGeneral = require('./rutas_prod2_general');
 const { plusProd2 } = require('../lib/prod2_plus');
 
@@ -111,7 +112,7 @@ const kgDe = body => {
 };
 
 module.exports = function crearRutasProd2(deps = {}) {
-  const { store = crearStore(), costosMP, plusEnSiga, formulaSiga, plusV2 = plusProd2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct = ivaDelEsquema, costeoFraccionado = fraccionadoDelCosteo } = deps;
+  const { store = crearStore(), costosMP, costosReventa, plusEnSiga, formulaSiga, plusV2 = plusProd2, nombresSiga, vinculosSiga, preciosSiga, ivaVentaPct = ivaDelEsquema, costeoFraccionado = fraccionadoDelCosteo } = deps;
   const router = express.Router();
 
   const ruta = fn => async (req, res) => {
@@ -224,9 +225,10 @@ module.exports = function crearRutasProd2(deps = {}) {
     return store.guardar('recetas', receta);
   }));
 
-  router.use(crearRutasCodigos({ store, costosMP, costeoFraccionado, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }));
+  router.use(crearRutasCodigos({ store, costosMP, costosReventa, costeoFraccionado, plusEnSiga, nombresDe, vinculosSiga, formulaSiga, ruta, sigaCaido }));
   router.use(crearRutasFamilias({ store, costosMP, costeoFraccionado, plusEnSiga, plusV2, nombresDe, ruta, sigaCaido }));
-  router.use(crearRutasGeneral({ store, costosMP, costeoFraccionado, nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }));
+  router.use(crearRutasFamiliasEtiquetado({ store, ruta }));
+  router.use(crearRutasGeneral({ store, costosMP, costosReventa, costeoFraccionado, nombresDe, preciosSiga, ivaVentaPct, ruta, sigaCaido }));
   return router;
 };
 module.exports.crearPlusEnSiga = crearPlusEnSiga;

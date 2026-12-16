@@ -27,20 +27,32 @@
   const VENTAS = [['presentacion', 'Producto final', 'Se vende por presentación.'], ['kg', 'Fraccionado', 'Se vende por peso: el precio es por kg.']];
   const ventaDe = v => (v === 'kg' ? 'kg' : 'presentacion');
 
+  // Dueño "Solo etiquetado": sin kg de MP, sin fraccionado, venta fija; suma costo manual y mano de obra por unidad.
+  const esEtiquetado = d => Boolean(d) && d.tipo === 'etiquetado';
+  const opcional = v => (s(v).trim() === '' ? null : num(v));
+
   // Código del backend (o {} para un alta) → borrador del formulario.
   function aBorrador(c = {}) {
     return {
       plu: s(c.plu), actualizado: c.actualizado ?? null, tipo: c.tipo || 'minorista', kgMP: s(c.kgMP),
-      margenPct: c.margenPct ?? null, venta: ventaDe(c.venta), fraccionado: P.codFraccionado.aBorrador(c.fraccionado), variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
+      margenPct: c.margenPct ?? null, costoManual: s(c.costoManual), manoObraMin: s(c.manoObraMin), venta: ventaDe(c.venta), fraccionado: P.codFraccionado.aBorrador(c.fraccionado), variante: c.variante || null, dueno: c.dueno || null, insumos: aFilas(c.insumos),
     };
   }
 
   // Errores de cliente del formulario de alta/edición (el backend revalida todo).
-  function validar(b) {
+  function validar(b, dueno) {
     const errores = [];
+    const etiq = esEtiquetado(dueno || b.dueno);
     if (!esPlu(b.plu)) errores.push('El PLU debe ser un número (solo dígitos).');
-    if (!b.variante && !(num(b.kgMP) > 0)) errores.push('Los kg de receta usados deben ser mayores a 0.');
-    if (!b.variante) errores.push(...P.codFraccionado.validar(b.fraccionado));
+    if (etiq && !b.variante) {
+      for (const [v, t] of [[b.costoManual, 'El costo manual'], [b.manoObraMin, 'Los minutos de mano de obra']]) {
+        if (opcional(v) == null && s(v).trim() !== '') errores.push(`${t} debe ser un número.`);
+        else if (opcional(v) != null && opcional(v) < 0) errores.push(`${t} no puede ser negativo.`);
+      }
+    } else if (!b.variante) {
+      if (!(num(b.kgMP) > 0)) errores.push('Los kg de receta usados deben ser mayores a 0.');
+      errores.push(...P.codFraccionado.validar(b.fraccionado));
+    }
     const e = errorFilas(b.insumos);
     return e ? [...errores, e] : errores;
   }
@@ -49,6 +61,9 @@
   function aPayload(b, dueno) {
     const comun = { plu: b.plu.trim(), insumos: aInsumos(b.insumos), margenPct: b.margenPct, venta: ventaDe(b.venta), ...(b.actualizado ? { actualizado: b.actualizado } : {}) };
     if (b.variante) { const { insumos, ...sin } = comun; return { ...sin, tipo: 'mayorista', variante: b.variante }; } // la variante no tiene insumos propios
+    if (esEtiquetado(b.dueno || dueno)) { // sin kg, sin fraccionado, venta siempre por presentación
+      return { ...comun, venta: 'presentacion', tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: null, costoManual: opcional(b.costoManual), manoObraMin: opcional(b.manoObraMin) };
+    }
     const fraccionado = P.codFraccionado.aPayload(b.fraccionado);
     return { ...comun, tipo: b.tipo, dueno: b.dueno || { tipo: dueno.tipo, id: dueno.id }, kgMP: num(b.kgMP), ...(fraccionado ? { fraccionado } : {}) };
   }
@@ -105,7 +120,7 @@
   }
 
   P.codModelo = {
-    ROLES, TIPOS_VARIANTE, VENTAS, ventaDe, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
+    ROLES, TIPOS_VARIANTE, esEtiquetado, VENTAS, ventaDe, esPlu, filaInsumo, aFilas, errorFilas, aBorrador, validar, aPayload,
     validarVariante, payloadVariante, payloadEdicionVariante, agrupar, resumenVariantes, alternarAbierto, abrirTodos, textoVariantes, estaVisible, payloadMasivo, etiquetaTipo, infoInsumos,
   };
 })();

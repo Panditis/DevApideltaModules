@@ -213,7 +213,7 @@
   /** @param {{tipo:string, id:string|null}} d dueño del editor abierto */
   function montar(d) {
     if (!el('p2Margenes')) return;
-    if (!d.id) { el('p2Margenes').innerHTML = `<p class="p-6 text-sm text-gris">Guardá la ${d.tipo === 'familia' ? 'familia' : 'receta'} primero para ver y editar los márgenes de sus códigos.</p>`; return; }
+    if (!d.id) { el('p2Margenes').innerHTML = `<p class="p-6 text-sm text-gris">Guardá la ${d.tipo === 'receta' ? 'receta' : 'familia'} primero para ver y editar los márgenes de sus códigos.</p>`; return; }
     est = { ...est, dueno: { tipo: d.tipo, id: d.id }, codigos: [], filaEst: {}, ocupado: [], aviso: null, error: null };
     cargar(true);
   }
@@ -333,7 +333,7 @@
 
   let enlazado = false;
   function iniciar() {
-    const raiz = el('p2Detalle');
+    const raiz = el('panel-prod2'); // panel entero: Solo etiquetado monta los márgenes fuera de #p2Detalle
     if (enlazado || !raiz) return;
     enlazado = true;
     const guardar = (t, refoco) => (t.dataset.mp ? guardarMargen(t.dataset.mp, t.value, refoco) : guardarDescuento(t.dataset.desc, t.value, refoco));
