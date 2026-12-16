@@ -114,6 +114,7 @@ function montarPackBulto() {
   const app = express();
   app.use(express.json());
   app.use(require('../routes/rutas_precios_pack_bulto')({ apiRoute, query, leerJSON, guardarJSON, DATA_DIR: dir, LISTA_PRECIOS_VENTA: 0,
+    plusProd2: () => new Set(), // aislado de data/produccion_v2.json real (en produccion 91031 es código v2)
     FORMULA_ACTIVA_SQL: '/*FORMULA_ACTIVA*/1=1', SIN_FORMULA_GENERICO_SQL: '/*SIN_GENERICO*/1=1' }));
   return new Promise(ok => {
     const server = app.listen(0, () => ok({ server, dir, sqls, base: `http://127.0.0.1:${server.address().port}/api/precios` }));
