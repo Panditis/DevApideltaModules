@@ -177,17 +177,17 @@ test('calcularFactLive: mismo shape que antes (recByKey + Set de plu por sucursa
   assert.doesNotMatch(sqlVentas, /IdCliente = 102/);   // urq sin REC-SUC no consulta
 });
 
-test('marcarPrep: parcial deja enviar numérico = meta − cant; completo/cotizado → Prep; Fact no se toca', (t) => {
+test('marcarPrep: parcial deja enviar numérico = meta − cant; completo → Prep; cotizado → Fact; Fact no se toca', (t) => {
   const m = montar(); t.after(m.limpiar);
   const filas = [{ plu: 100, enviar: { riv: 8, sucursal9: 5, urq: 'Fact' }, factSucs: ['urq'] }];
   const tot = { riv: { 100: { cant: 5, meta: 8, estado: 'parcial' } }, urq: { 100: { cant: 3, meta: 3, estado: 'completo' } },
     ramallo: { 100: { cant: 9, meta: 5, estado: 'cotizado' } } };
   m.int.marcarPrep(filas, tot, suc => ({ riv: 'riv', urq: 'urq', ramallo: 'sucursal9' })[suc]);
   const [f] = filas;
-  assert.deepStrictEqual(f.enviar, { riv: 3, sucursal9: 'Prep', urq: 'Fact' });
-  assert.deepStrictEqual([...f.prepSucs].sort(), ['riv', 'sucursal9']);
+  assert.deepStrictEqual(f.enviar, { riv: 3, sucursal9: 'Fact', urq: 'Fact' });
+  assert.deepStrictEqual([...f.prepSucs].sort(), ['riv']);
   assert.deepStrictEqual(f.prep.riv, { cant: 5, meta: 8, estado: 'parcial' });
-  assert.deepStrictEqual(f.factSucs, ['urq']);
+  assert.deepStrictEqual(f.factSucs, ['urq', 'sucursal9']);
   // parcial pasado de la meta no da negativo
   const g = [{ plu: 100, enviar: { riv: 8 } }];
   m.int.marcarPrep(g, { riv: { 100: { cant: 9, meta: 8, estado: 'parcial' } } }, s => s);

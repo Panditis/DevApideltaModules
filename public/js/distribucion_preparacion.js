@@ -37,6 +37,7 @@ async function prepCargarTodas() {
   PREP = Object.fromEntries(PREP_SUCS.map(([k], i) => [k, res[i]]));
   const pill = document.getElementById('pillPrep');
   if (pill) pill.textContent = Object.values(PREP).reduce((s, m) => s + Object.values(m).filter(f => f.estado !== 'cotizado').length, 0);
+  prepRenderLista();
 }
 async function prepPost(accion, body) {
   try {
@@ -58,9 +59,50 @@ function prepVigente(suc, plu, v) {
   return v === 'Prep' ? { estado: 'completo', cant: 0, meta: 0 } : null;
 }
 const prepCompleta = (suc, plu, v) => { const f = prepVigente(suc, plu, v); return !!f && f.estado === 'completo'; };
-function prepTxt(f) { return f.estado === 'parcial' && f.meta ? `Prep ${fmt(f.cant)}/${fmt(f.meta)}` : 'Prep'; }
-// ¿Alguna de las sucursales visibles tiene Prep (parcial o completo) para la fila?
-const prepTieneAlguna = (r, sucs, vis) => sucs.some(([k]) => vis.has(k) && !!prepVigente(prepKey(k), r.plu, r.enviar[k]));
+// Exceso: preparado supera en más de PREP_TOPE_EXCESO lo pedido para esa sucursal (extras sin meta no cuentan).
+const PREP_TOPE_EXCESO = 0.2;
+const prepExcede = (f) => !!f && f.meta > 0 && f.cant > f.meta * (1 + PREP_TOPE_EXCESO);
+const prepClase = (f) => prepExcede(f) ? ' exceso' : f.estado === 'parcial' ? ' parcial' : '';
+function prepTxt(f) { return (f.estado === 'parcial' || prepExcede(f)) && f.meta ? `Prep ${fmt(f.cant)}/${fmt(f.meta)}` : 'Prep'; }
+// Modal de alerta si el último registro dejó el PLU por encima del tope. Llamar con PREP[suc] ya recargado.
+async function prepAvisarExceso(suc, plu) {
+  const f = (PREP[suc] || {})[Number(plu)];
+  if (!prepExcede(f)) return;
+  const nom = f.nombre || prepNombre(f.plu) || f.plu;
+  const pct = Math.round((f.cant / f.meta - 1) * 100);
+  prepFeedback('exceso', `⚠ DE MÁS: ${nom} — preparado ${fmt(f.cant)} / pedido ${fmt(f.meta)} (+${pct}%)`);
+  await prepModalExceso(suc, nom, f, pct);
+}
+// Modal propio (no apdAvisar): tiene que cortar el ritmo del escaneo, así que es grande, rojo y suena.
+function prepModalExceso(suc, nom, f, pct) {
+  const d = document.createElement('dialog');
+  d.className = 'prep-exc-dlg';
+  d.innerHTML = `<div class="prep-exc-head"><span class="prep-exc-ico" aria-hidden="true">⚠</span>SE ESTÁ MANDANDO DE MÁS</div>
+    <div class="prep-exc-body">
+      <div class="prep-exc-suc">${escHtml(prepLabel(suc))}</div>
+      <div class="prep-exc-prod">${escHtml(String(nom))}</div>
+      <div class="prep-exc-nums">
+        <div><span>Pedido</span><b>${fmt(f.meta)}</b></div>
+        <div class="mal"><span>Preparado</span><b>${fmt(f.cant)}</b></div>
+        <div class="mal"><span>Exceso</span><b>+${pct}%</b></div>
+      </div>
+      <p>Supera el tope de +${PREP_TOPE_EXCESO * 100}% sobre lo pedido. Revisá la cantidad o usá “Deshacer último”.</p>
+    </div>
+    <div class="prep-exc-foot"><button type="button">Entendido</button></div>`;
+  document.body.appendChild(d);
+  prepBeep([[880, 220, 'square'], [440, 220, 'square'], [880, 220, 'square'], [440, 320, 'square']]);
+  const btn = d.querySelector('button');
+  // ponytail: 1 s bloqueado para que el Enter de una lectura en curso del lector no lo cierre sin leerlo.
+  let bloqueado = true;
+  btn.disabled = true;
+  setTimeout(() => { bloqueado = false; btn.disabled = false; btn.focus(); }, 1000);
+  return new Promise(resolve => {
+    btn.onclick = () => d.close();
+    d.addEventListener('cancel', (e) => { if (bloqueado) e.preventDefault(); });
+    d.addEventListener('close', () => { d.remove(); resolve(); });
+    d.showModal();
+  });
+}
 
 // ── Sonido (Web Audio, sin archivos) ────────────────────────────────────────
 let prepAudio = null;
@@ -84,6 +126,7 @@ const PREP_SONIDO = {
   nopedido: [[420, 110, 'square'], [420, 110, 'square']],
   desc: [[180, 380, 'sawtooth']],
   err: [[180, 380, 'sawtooth']],
+  exceso: [],   // suena el modal de exceso
 };
 function prepFeedback(tipo, texto) {
   const el = document.getElementById('prep-feedback');
@@ -110,7 +153,32 @@ async function prepAbrirModo() {
   const faltan = [];
   if (typeof datos !== 'undefined' && !datos.length) faltan.push(cargar());
   if (typeof pCargado !== 'undefined' && !pCargado) faltan.push(cargarP());
+  prepRenderLista();   // lo ya conocido al instante; se repinta al terminar la carga
   await Promise.all([prepCargarTodas(), ...faltan]);
+  prepRenderLista();   // nombres de datos/datosP pueden llegar después de PREP
+}
+async function prepRecargar(suc) {
+  PREP[suc] = await prepCargarSuc(suc);
+  prepRenderLista();
+}
+// Lista del modo preparación: lo preparado vigente de la sucursal elegida. Los cotizados no van: en las
+// listas ya figuran como Fact y se limpian con el REC-SUC. Excesos arriba.
+function prepRenderLista() {
+  const box = document.getElementById('prep-lista');
+  if (!box || !prepAbierto()) return;
+  const suc = prepSucActual();
+  const filas = Object.values(PREP[suc] || {}).filter(f => f.estado !== 'cotizado')
+    .map(f => ({ ...f, nom: f.nombre || prepNombre(f.plu) || String(f.plu) }))
+    .sort((a, b) => prepExcede(b) - prepExcede(a) || a.nom.localeCompare(b.nom));
+  document.getElementById('prep-lista-tit').textContent = `En preparación · ${prepLabel(suc)} (${filas.length})`;
+  box.innerHTML = filas.length ? `<table class="prep-lista-t"><tbody>${filas.map(f => `<tr${prepExcede(f) ? ' class="prep-exceso"' : ''}>
+      <td class="plu">${f.plu}</td>
+      <td class="l">${escHtml(f.nom)}${f.extra ? ' <span class="prep-extra">extra</span>' : ''}</td>
+      <td class="r">${fmt(f.cant)}${f.meta ? ' / ' + fmt(f.meta) : ''}</td>
+      <td><span class="prep-badge${prepClase(f)}">${prepExcede(f) ? 'De más' : PREP_ESTADO_TXT[f.estado] || escHtml(f.estado)}</span></td>
+      <td class="r"><button onclick="prepEditar(${f.plu},'${suc}')">Editar</button> <button onclick="prepEliminar(${f.plu},'${suc}')" title="Eliminar este registro" style="color:var(--error)">🗑</button></td>
+    </tr>`).join('')}</tbody></table>`
+    : '<div class="prep-vacio">Todavía no hay nada preparado para esta sucursal.</div>';
 }
 function prepCerrarModo() {
   document.getElementById('prep-modo').classList.remove('open');
@@ -173,7 +241,9 @@ async function prepProcesarCodigo(codigo) {
       ? prepFeedback('completo', `Completo: ${nom} (${fmt(f.cant)}/${fmt(f.meta)})`)
       : prepFeedback('ok', `OK: ${nom} ${f.meta ? `(${fmt(f.cant)}/${fmt(f.meta)})` : ''}`);
   }
-  PREP[suc] = await prepCargarSuc(suc);
+  await prepRecargar(suc);
+  const pluReg = (r.fila && r.fila.plu) ?? r.plu;
+  if (pluReg != null) await prepAvisarExceso(suc, pluReg);
 }
 function prepEscanear(codigo) {
   prepCola = prepCola.then(() => prepProcesarCodigo(codigo)).catch(e => prepFeedback('err', e.message)).then(() => { if (prepAbierto()) prepFoco(); });
@@ -183,7 +253,7 @@ async function prepDeshacer() {
   const suc = prepSucActual();
   const r = await prepPost('deshacer', { suc });
   r._ok ? prepFeedback('ok', 'Deshecho el último registro') : prepFeedback('err', r.error || 'Nada para deshacer');
-  PREP[suc] = await prepCargarSuc(suc);
+  await prepRecargar(suc);
   prepRenderTab();
 }
 async function prepEditar(plu, suc) {
@@ -197,7 +267,21 @@ async function prepEditar(plu, suc) {
   if (!isFinite(cant) || cant < 0) return apdAvisar('Ingresá una cantidad válida (0 o mayor).', { titulo: 'Cantidad inválida' });
   const r = await prepPost('editar', { suc, plu, cant });
   if (!r._ok) return apdAvisar(r.error || 'No se pudo editar la cantidad.', { titulo: 'Error' });
-  PREP[suc] = await prepCargarSuc(suc);
+  await prepRecargar(suc);
+  await prepAvisarExceso(suc, plu);
+  prepRenderTab();
+}
+
+// Eliminar = editar a 0: queda un evento 'ajuste' auditado y la fila sale de la lista (totales omite cant ≤ 0).
+async function prepEliminar(plu, suc) {
+  const f = (PREP[suc] || {})[plu];
+  const nom = (f && f.nombre) || prepNombre(plu) || plu;
+  const ok = await apdConfirmar(`¿Eliminar el preparado de "${nom}" (${fmt(f ? f.cant : 0)}) para ${prepLabel(suc)}?`,
+    { titulo: 'Eliminar registro', aceptar: 'Eliminar', peligro: true });
+  if (!ok) return;
+  const r = await prepPost('editar', { suc, plu, cant: 0 });
+  if (!r._ok) return apdAvisar(r.error || 'No se pudo eliminar el registro.', { titulo: 'Error' });
+  await prepRecargar(suc);
   prepRenderTab();
 }
 
@@ -242,8 +326,11 @@ async function prepAgregarManual() {
   const r = await prepPost('agregar', { suc, plu: prepSel.plu, cant, extra: !pedido });
   if (!r._ok) { err.textContent = r.error || 'No se pudo agregar.'; return; }
   prepFeedback('ok', `Agregado: ${prepSel.nombre} (+${fmt(cant)})`);
+  const plu = prepSel.plu;
   prepCerrarManual();
-  PREP[suc] = await prepCargarSuc(suc);
+  await prepRecargar(suc);
+  await prepAvisarExceso(suc, plu);
+  if (prepAbierto()) prepFoco();
 }
 
 // ── Tab "Preparados" ────────────────────────────────────────────────────────
@@ -280,13 +367,13 @@ async function prepRenderTab() {
   document.getElementById('prepT-deshacer').title = sf ? `Anula el último registro tuyo en ${prepLabel(sf)}` : 'Elegí una sucursal para deshacer su último registro';
   st.style.display = filas.length ? 'none' : 'flex';
   if (!filas.length) { st.className = 'state'; st.textContent = 'No hay preparados con estos filtros.'; }
-  body.innerHTML = filas.map(f => `<tr>
+  body.innerHTML = filas.map(f => `<tr${prepExcede(f) ? ' class="prep-exceso" title="Se está mandando más del 20% sobre lo pedido"' : ''}>
     <td class="l">${escHtml(prepLabel(f.suc))}</td>
     <td class="l plu">${f.plu}</td>
     <td class="l">${escHtml(f.nom)}${f.extra ? ' <span class="prep-extra">extra</span>' : ''}</td>
     <td>${fmt(f.cant)}${f.meta ? ' / ' + fmt(f.meta) : ''}</td>
-    <td><span class="prep-badge${f.estado === 'completo' ? '' : ' parcial'}${f.estado === 'cotizado' ? ' cot' : ''}${f.estado === 'vencido' ? ' venc' : ''}"${f.estado === 'vencido' ? ` title="Liberado: se facturó y recibió un envío sin este producto. Último escaneo ${escHtml(String(f.ultimo || '').replace('T', ' ').slice(0, 16))}"` : ''}>${PREP_ESTADO_TXT[f.estado] || escHtml(f.estado)}</span></td>
-    <td>${f.estado === 'cotizado' || f.estado === 'vencido' ? '' : `<button onclick="prepEditar(${f.plu},'${f.suc}')">Editar</button>`}</td>
+    <td><span class="prep-badge${prepExcede(f) ? ' exceso' : f.estado === 'completo' ? '' : ' parcial'}${f.estado === 'cotizado' ? ' cot' : ''}${f.estado === 'vencido' ? ' venc' : ''}"${f.estado === 'vencido' ? ` title="Liberado: se facturó y recibió un envío sin este producto. Último escaneo ${escHtml(String(f.ultimo || '').replace('T', ' ').slice(0, 16))}"` : ''}>${PREP_ESTADO_TXT[f.estado] || escHtml(f.estado)}</span></td>
+    <td>${f.estado === 'cotizado' || f.estado === 'vencido' ? '' : `<button onclick="prepEditar(${f.plu},'${f.suc}')">Editar</button> <button onclick="prepEliminar(${f.plu},'${f.suc}')" title="Eliminar este registro" style="color:var(--error)">🗑 Eliminar</button>`}</td>
   </tr>`).join('');
 }
 
@@ -295,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const $ = (id) => document.getElementById(id);
   $('btn-prep').onclick = prepAbrirModo;
   $('prep-cerrar').onclick = prepCerrarModo;
-  $('prep-suc').onchange = () => { localStorage.setItem(PREP_SUC_LS, prepSucActual()); prepFoco(); };
+  $('prep-suc').onchange = () => { localStorage.setItem(PREP_SUC_LS, prepSucActual()); prepRenderLista(); prepFoco(); };
   $('prep-deshacer').onclick = async () => { await prepDeshacer(); prepFoco(); };
   $('prep-manual').onclick = () => prepAbrirManual('');
   $('prep-input').addEventListener('keydown', (e) => {
@@ -331,5 +418,4 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!r._ok) await apdAvisar(r.error || 'No hay nada para deshacer en esta sucursal.', { titulo: 'Deshacer' });
     prepRenderTab();
   };
-  $('soloPrep').onchange = () => prepRefrescarListas();
 });

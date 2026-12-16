@@ -1503,7 +1503,8 @@ function estadoPreparadosOVacio() {
   });
 }
 // Marca Prep en las filas del motor. keyDe: clave config → enviar-key de la fila.
-// Completo/cotizado → enviar 'Prep'. Parcial → enviar numérico = lo que falta (meta − cant, piso 0),
+// Completo → enviar 'Prep'. Cotizado → 'Fact' (ya salió en Siga; se limpia con el REC-SUC como el resto
+// de los Fact). Parcial → enviar numérico = lo que falta (meta − cant, piso 0),
 // así la fila sigue contando como pendiente en totales, filtros y CSV; el badge sale de prep.
 // Celda 'Fact' no se toca: facturado → Fact y sigue su curso normal.
 function marcarPrep(filas, tot, keyDe) {
@@ -1512,6 +1513,7 @@ function marcarPrep(filas, tot, keyDe) {
     for (const [suc, porPlu] of Object.entries(tot)) {
       const g = porPlu[String(f.plu)]; const ek = keyDe(suc);
       if (!g || !ek || f.enviar[ek] === undefined || f.enviar[ek] === 'Fact') continue;
+      if (g.estado === 'cotizado') { f.enviar[ek] = 'Fact'; if (f.factSucs) f.factSucs.push(ek); continue; }
       f.enviar[ek] = g.estado === 'parcial' ? Math.max(0, Math.round((g.meta - g.cant) * 1000) / 1000) : 'Prep';
       f.prepSucs.push(ek); f.prep[ek] = { cant: g.cant, meta: g.meta, estado: g.estado };
     }
